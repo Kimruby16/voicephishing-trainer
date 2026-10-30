@@ -1,0 +1,13 @@
+@use '../styles/variables' as *;
+
+.home {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: $status-bar-height $side-padding 0;
+}
+
+.cta {
+  margin-top: auto;
+  margin-bottom: 26px;
+}
