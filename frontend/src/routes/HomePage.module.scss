@@ -133,6 +133,19 @@
   left: 0;
   width: 282px;
   height: 188px;
+  animation: bob 3.2s ease-in-out infinite;
+}
+
+// 배가 물결에 따라 위아래로 살짝 흔들린다.
+@keyframes bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+
+  50% {
+    transform: translateY(3px) rotate(-1deg);
+  }
 }
 
 .bag {
@@ -140,11 +153,45 @@
   left: 23px;
   width: 140px;
   height: 127px;
-  transform: rotate(-8deg);
+  // 낚싯줄이 닿는 지점을 축으로 흔들려서 줄과 떨어지지 않는다.
+  transform-origin: 125px 64px;
+  animation: sway 2.6s ease-in-out infinite;
+}
+
+@keyframes sway {
+  0%,
+  100% {
+    transform: rotate(-8deg);
+  }
+
+  50% {
+    transform: rotate(-3deg);
+  }
 }
 
 .bubble {
   transform: scaleX(-1) rotate(-9deg);
+  animation: float 3s ease-in-out infinite;
+}
+
+// 기포가 위아래로 떠다닌다 (기포마다 시작 시점이 다름).
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0) scaleX(-1) rotate(-9deg);
+  }
+
+  50% {
+    transform: translateY(-8px) scaleX(-1) rotate(-9deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boat,
+  .bag,
+  .bubble {
+    animation: none;
+  }
 }
 
 .speech {

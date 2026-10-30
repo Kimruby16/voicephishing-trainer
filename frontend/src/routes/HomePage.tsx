@@ -75,7 +75,14 @@ function HomePage() {
               key={index}
               className={styles.bubble}
               src="/assets/images/bubble.png"
-              style={{ top: bubble.top, left: bubble.left, width: bubble.size, height: bubble.size, opacity: bubble.opacity }}
+              style={{
+                top: bubble.top,
+                left: bubble.left,
+                width: bubble.size,
+                height: bubble.size,
+                opacity: bubble.opacity,
+                animationDelay: `${index * -0.37}s`,
+              }}
               alt=""
             />
           ))}
