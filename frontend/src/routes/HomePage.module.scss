@@ -1,4 +1,4 @@
-@use '../styles/variables' as *;
+@use "../styles/variables" as *;
 
 // 위(제목·토글) / 가운데(낚시 그림) / 아래(버튼) 세 덩어리로 쌓는다.
 // 화면이 짧으면 가운데 그림만 통째로 작아진다.
@@ -35,7 +35,7 @@
 
 .toggle {
   position: absolute;
-  top: 105px;
+  top: 85px;
   right: 8px;
   display: flex;
   align-items: center;
@@ -58,7 +58,7 @@
   transition: background 0.2s ease;
 
   &::after {
-    content: '';
+    content: "";
     position: absolute;
     top: 3px;
     left: 3px;
@@ -209,7 +209,7 @@
 
   // 왼쪽을 가리키는 말풍선 꼬리
   &::before {
-    content: '';
+    content: "";
     position: absolute;
     top: 50%;
     left: -8px;
@@ -223,5 +223,5 @@
 .footer {
   position: relative;
   flex-shrink: 0;
-  padding: 0 $side-padding 44px;
+  padding: 0 60px 44px;
 }

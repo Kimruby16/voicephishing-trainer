@@ -52,7 +52,7 @@ function HomePage() {
     <div className={styles.home}>
       <div className={styles.header}>
         <p className={styles.weekly}>
-          이번 주 훈련 <em>{weeklyCount}번</em> 했어요
+          이번 주 훈련 <em>{weeklyCount}번</em> 했어요.
         </p>
         <button type="button" className={styles.toggle} onClick={toggleRandomCall} aria-pressed={randomCall}>
           아무때나 전화오기
