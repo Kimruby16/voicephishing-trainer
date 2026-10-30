@@ -1,10 +1,24 @@
 import { createBrowserRouter } from 'react-router'
 import RootLayout from './RootLayout.tsx'
+import TabLayout from './TabLayout.tsx'
 import HomePage from './HomePage.tsx'
+import WrongNotesPage from './WrongNotesPage.tsx'
+import PreventionPage from './PreventionPage.tsx'
+import HelpPage from './HelpPage.tsx'
 
 export const router = createBrowserRouter([
   {
     element: <RootLayout />,
-    children: [{ path: '/', element: <HomePage /> }],
+    children: [
+      {
+        element: <TabLayout />,
+        children: [
+          { path: '/', element: <HomePage /> },
+          { path: '/wrong-notes', element: <WrongNotesPage /> },
+          { path: '/prevention', element: <PreventionPage /> },
+          { path: '/help', element: <HelpPage /> },
+        ],
+      },
+    ],
   },
 ])
