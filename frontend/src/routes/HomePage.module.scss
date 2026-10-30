@@ -1,13 +1,137 @@
 @use '../styles/variables' as *;
 
+// 낚시 그림은 Figma 좌표(÷ 1.905)대로 겹쳐 배치한다.
 .home {
-  display: flex;
-  flex-direction: column;
+  position: relative;
   height: 100%;
-  padding: $status-bar-height $side-padding 0;
+  overflow: hidden;
+}
+
+.scene > * {
+  position: absolute;
+  max-width: none;
+}
+
+.water {
+  top: 183px;
+  left: -37px;
+  width: 431px;
+  height: 567px;
+}
+
+.line {
+  top: 0;
+  left: 0;
+}
+
+.boat {
+  top: 164px;
+  left: -1px;
+  width: 228px;
+  height: 173px;
+}
+
+.bag {
+  top: 386px;
+  left: 23px;
+  width: 140px;
+  height: 127px;
+  transform: rotate(-8deg);
+}
+
+.bubble {
+  transform: scaleX(-1) rotate(-9deg);
+}
+
+.speech {
+  top: 428px;
+  left: 200px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
+  color: $color-bg;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 22px;
+  text-align: center;
+
+  // 왼쪽을 가리키는 말풍선 꼬리
+  &::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: -8px;
+    border-top: 9px solid transparent;
+    border-right: 10px solid #fff;
+    border-bottom: 9px solid transparent;
+    transform: translateY(-50%);
+  }
+}
+
+.weekly {
+  position: absolute;
+  top: 56px;
+  left: 16px;
+  font-size: 16px;
+  line-height: 24px;
+
+  em {
+    font-style: normal;
+    font-weight: 700;
+    color: $color-accent;
+  }
+}
+
+.toggle {
+  position: absolute;
+  top: 105px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 7px 8px 7px 14px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.switch {
+  position: relative;
+  width: 44px;
+  height: 26px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.25);
+  transition: background 0.2s ease;
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 0.2s ease;
+  }
+}
+
+.on {
+  background: $color-accent;
+
+  &::after {
+    transform: translateX(18px);
+  }
 }
 
 .cta {
-  margin-top: auto;
-  margin-bottom: 26px;
+  position: absolute;
+  right: $side-padding;
+  bottom: 44px;
+  left: $side-padding;
+  width: auto;
 }
