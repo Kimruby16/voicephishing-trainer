@@ -1,72 +1,22 @@
 @use '../styles/variables' as *;
 
-// 낚시 그림은 Figma 좌표(÷ 1.905)대로 겹쳐 배치한다.
+// 위(제목·토글) / 가운데(낚시 그림) / 아래(버튼) 세 덩어리로 쌓는다.
+// 화면이 짧으면 가운데 그림만 통째로 작아진다.
 .home {
-  position: relative;
+  display: flex;
+  flex-direction: column;
   height: 100%;
   overflow: hidden;
+  // 화면이 길어 물 이미지가 버튼 아래까지 닿지 않을 때 보이는 색 (물 이미지 바닥색)
+  background: #289fdc;
 }
 
-.scene > * {
-  position: absolute;
-  max-width: none;
-}
-
-.water {
-  top: 183px;
-  left: -37px;
-  width: 431px;
-  height: 567px;
-}
-
-.line {
-  top: 0;
-  left: 0;
-}
-
-.boat {
-  top: 164px;
-  left: -1px;
-  width: 228px;
-  height: 173px;
-}
-
-.bag {
-  top: 386px;
-  left: 23px;
-  width: 140px;
-  height: 127px;
-  transform: rotate(-8deg);
-}
-
-.bubble {
-  transform: scaleX(-1) rotate(-9deg);
-}
-
-.speech {
-  top: 428px;
-  left: 200px;
-  padding: 10px 14px;
-  border-radius: 14px;
-  background: #fff;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
-  color: $color-bg;
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 22px;
-  text-align: center;
-
-  // 왼쪽을 가리키는 말풍선 꼬리
-  &::before {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: -8px;
-    border-top: 9px solid transparent;
-    border-right: 10px solid #fff;
-    border-bottom: 9px solid transparent;
-    transform: translateY(-50%);
-  }
+.header {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  height: 150px;
+  background: $color-bg;
 }
 
 .weekly {
@@ -128,10 +78,102 @@
   }
 }
 
-.cta {
+// 그림이 들어갈 남는 공간. 물은 아래 버튼 뒤까지 이어진다.
+.sceneArea {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: $color-bg;
+}
+
+// Figma 좌표(÷ 1.905)에서 y 150~550 구간을 360 × 400 캔버스로 옮겼다.
+.canvas {
   position: absolute;
-  right: $side-padding;
-  bottom: 44px;
-  left: $side-padding;
-  width: auto;
+  top: 0;
+  left: 50%;
+  width: 360px;
+  height: 400px;
+  transform-origin: top center;
+
+  > * {
+    position: absolute;
+    max-width: none;
+  }
+}
+
+// 물 이미지 양옆에 좌우 반전 사본을 붙여, 화면이 넓거나 그림이 작아져도 빈틈이 없게 한다.
+.water {
+  top: 33px;
+  width: 431px;
+  height: 567px;
+}
+
+.waterLeft {
+  left: -468px;
+  transform: scaleX(-1);
+}
+
+.waterCenter {
+  left: -37px;
+}
+
+.waterRight {
+  left: 394px;
+  transform: scaleX(-1);
+}
+
+.line {
+  top: 0;
+  left: 0;
+}
+
+.boat {
+  top: 14px;
+  left: -1px;
+  width: 228px;
+  height: 173px;
+}
+
+.bag {
+  top: 236px;
+  left: 23px;
+  width: 140px;
+  height: 127px;
+  transform: rotate(-8deg);
+}
+
+.bubble {
+  transform: scaleX(-1) rotate(-9deg);
+}
+
+.speech {
+  top: 278px;
+  left: 200px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
+  color: $color-bg;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 22px;
+  text-align: center;
+
+  // 왼쪽을 가리키는 말풍선 꼬리
+  &::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: -8px;
+    border-top: 9px solid transparent;
+    border-right: 10px solid #fff;
+    border-bottom: 9px solid transparent;
+    transform: translateY(-50%);
+  }
+}
+
+.footer {
+  position: relative;
+  flex-shrink: 0;
+  padding: 0 $side-padding 44px;
 }
