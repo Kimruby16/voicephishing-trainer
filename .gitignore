@@ -221,3 +221,6 @@ __marimo__/
 
 # Personal reference (design captures, plans)
 /etc/
+
+# Frontend source folder (exception to the Python lib/ rule above)
+!frontend/src/lib/
