@@ -5,7 +5,32 @@
   padding-top: 82px;
 }
 
+// 카드 뒤집기: 앞면·뒷면을 겹쳐 두고 안쪽을 Y축으로 180도 돌린다.
+// 지금 보이는 면만 높이를 차지해서, 앞면은 Figma 크기를 그대로 유지한다.
+.flip {
+  width: 100%;
+  perspective: 1000px;
+  text-align: left;
+}
+
+.inner {
+  position: relative;
+  display: block;
+  transform-style: preserve-3d;
+  transition: transform 0.5s ease;
+}
+
+.flipped {
+  transform: rotateY(180deg);
+}
+
+.hidden {
+  position: absolute;
+  inset: 0;
+}
+
 .card {
+  backface-visibility: hidden;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -41,8 +66,9 @@
   line-height: 20px;
 }
 
-// 뒷면: 노란 카드
+// 뒷면: 노란 카드 (미리 180도 돌려 둔다)
 .back {
+  transform: rotateY(180deg);
   background: $color-accent;
   color: $color-bg;
 
@@ -68,5 +94,11 @@
   img {
     width: 22px;
     height: 22px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inner {
+    transition: none;
   }
 }
