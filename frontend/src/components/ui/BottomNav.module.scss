@@ -4,8 +4,8 @@
   display: flex;
   flex-shrink: 0;
   align-items: flex-start;
-  height: 86px;
-  padding: 10px 8px 0;
+  height: 100px;
+  padding: 14px 8px 0;
   background: $color-tab-bar;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
@@ -15,16 +15,16 @@
   flex: 1;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   color: rgba(255, 255, 255, 0.5);
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 500;
-  line-height: 18px;
+  line-height: 21px;
   text-decoration: none;
 
   .icon {
-    width: 24px;
-    height: 24px;
+    width: 28px;
+    height: 28px;
     opacity: 0.5;
   }
 }
