@@ -125,6 +125,9 @@
 .line {
   top: 0;
   left: 0;
+  // 낚싯대 끝과 줄 시작점이 어긋나지 않도록 배와 같은 모션을 사용한다.
+  transform-origin: 0 0;
+  animation: bob 3.2s ease-in-out infinite;
 }
 
 // 배 전체가 보이도록 Figma보다 오른쪽으로 옮겼다 (크기는 Figma와 같은 비율).
@@ -133,6 +136,7 @@
   left: 0;
   width: 282px;
   height: 188px;
+  transform-origin: 0 0;
   animation: bob 3.2s ease-in-out infinite;
 }
 
@@ -153,20 +157,9 @@
   left: 25px;
   width: 140px;
   height: 127px;
-  // 매듭 중심을 축으로, 몸통이 갈고리 아래에 매달린 것처럼 흔들린다.
-  transform-origin: 78px 42px;
-  animation: sway 2.6s ease-in-out infinite;
-}
-
-@keyframes sway {
-  0%,
-  100% {
-    transform: rotate(1deg);
-  }
-
-  50% {
-    transform: rotate(5deg);
-  }
+  // 배·낚싯줄과 같은 기준으로 움직여 갈고리에 매달린 연결감을 유지한다.
+  transform-origin: 0 0;
+  animation: bob 3.2s ease-in-out infinite;
 }
 
 .bubble {
@@ -188,6 +181,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .boat,
+  .line,
   .bag,
   .bubble {
     animation: none;
