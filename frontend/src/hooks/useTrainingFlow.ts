@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { mockScenario } from '../mocks/scenario.ts'
 import { saveResult } from '../lib/resultStorage.ts'
-import type { TrainingPhase, TrainingResult, TrainingSession } from '../types/training.ts'
+import type { RedFlagId, TrainingPhase, TrainingResult, TrainingSession } from '../types/training.ts'
 
 const RESULT_DELAY_MS = 2000
 
@@ -74,7 +74,19 @@ export function useTrainingFlow() {
     setPhase('paused')
   }
 
+  // 지금 시점에 나오고 있는 Red Flag를 찾은 것으로 기록한다.
+  const markRedFlag = () => {
+    if (phase !== 'calling' || connectedAt === null) return
+    const elapsedSec = (Date.now() - connectedAt) / 1000
+    const current = scenario.redFlags.find((flag) => elapsedSec >= flag.startSec && elapsedSec < flag.endSec)
+    if (!current) return
+    const id: RedFlagId = current.id
+    setSession((prev) =>
+      prev && !prev.foundRedFlags.includes(id) ? { ...prev, foundRedFlags: [...prev.foundRedFlags, id] } : prev,
+    )
+  }
+
   const goHome = () => navigate('/', { replace: true })
 
-  return { scenario, session, connectedAt, endedAt, result, accept, quit, goHome }
+  return { scenario, session, connectedAt, endedAt, result, accept, quit, markRedFlag, goHome }
 }

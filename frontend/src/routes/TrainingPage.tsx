@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Navigate, useBlocker } from 'react-router'
 import { useTrainingFlow } from '../hooks/useTrainingFlow.ts'
 import { useCallTimer } from '../hooks/useCallTimer.ts'
+import { useRedFlagKeys } from '../hooks/useRedFlagKeys.ts'
 import IncomingCall from '../components/training/IncomingCall.tsx'
 import InCall from '../components/training/InCall.tsx'
 import CallEnded from '../components/training/CallEnded.tsx'
@@ -11,8 +12,9 @@ import Modal from '../components/ui/Modal.tsx'
 import Button from '../components/ui/Button.tsx'
 
 function TrainingPage() {
-  const { scenario, session, connectedAt, endedAt, result, accept, quit, goHome } = useTrainingFlow()
+  const { scenario, session, connectedAt, endedAt, result, accept, quit, markRedFlag, goHome } = useTrainingFlow()
   const [quitOpen, setQuitOpen] = useState(false)
+  const [redFlagCount, setRedFlagCount] = useState(0)
 
   const phase = session?.phase
   const calling = phase === 'calling'
@@ -20,6 +22,11 @@ function TrainingPage() {
 
   // 통화 중에 브라우저 뒤로가기를 누르면 이동을 막고 중단 확인 창을 띄운다.
   const blocker = useBlocker(calling)
+
+  useRedFlagKeys(calling, () => {
+    markRedFlag()
+    setRedFlagCount((count) => count + 1)
+  })
 
   if (!session) return <Navigate to="/" replace />
 
@@ -50,7 +57,7 @@ function TrainingPage() {
           callerName={scenario.callerName}
           callerNumber={scenario.callerNumber}
           seconds={seconds}
-          redFlagCount={0}
+          redFlagCount={redFlagCount}
           onEnd={() => setQuitOpen(true)}
         />
       )}
