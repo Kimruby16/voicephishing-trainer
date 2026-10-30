@@ -60,40 +60,29 @@
   white-space: pre-line;
 }
 
-// 첫 카드에만 뜨는 터치 표시(하얀 점 + 퍼지는 원). 카드를 하나라도 뒤집으면 사라진다
+// 첫 카드에만 뜨는 터치 표시("뒤집기" + 손가락 아이콘). 카드를 하나라도 뒤집으면 사라진다
 .card:has(.tap) {
-  padding-right: 60px;
+  padding-right: 96px;
 }
 
 .tap {
   position: absolute;
   top: 50%;
-  right: 34px;
-  width: 12px;
-  height: 12px;
-  margin-top: -6px;
-  border-radius: 50%;
-  background: #fff;
+  right: 26px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  transform: translateY(-50%);
+  opacity: 0.6;
+  color: $color-accent;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
 
-  &::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: 50%;
-    background: #fff;
-    animation: tap-pulse 1.6s ease-out infinite;
-  }
-}
-
-@keyframes tap-pulse {
-  from {
-    transform: scale(1);
-    opacity: 0.6;
-  }
-
-  to {
-    transform: scale(3);
-    opacity: 0;
+  img {
+    width: 24px;
+    height: 24px;
   }
 }
 
@@ -127,9 +116,5 @@
 @media (prefers-reduced-motion: reduce) {
   .inner {
     transition: none;
-  }
-
-  .tap::after {
-    animation: none;
   }
 }

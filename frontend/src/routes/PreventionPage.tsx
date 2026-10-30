@@ -25,7 +25,12 @@ function PreventionPage() {
                 <span className={isBack ? `${styles.card} ${styles.hidden}` : styles.card} aria-hidden={isBack}>
                   <span className={styles.badge}>수상한 말 {index + 1}</span>
                   <span className={styles.body}>{flag.title}</span>
-                  {index === 0 && flipped.length === 0 && <span className={styles.tap} />}
+                  {index === 0 && flipped.length === 0 && (
+                    <span className={styles.tap}>
+                      뒤집기
+                      <img src="/assets/icons/tap-hand.svg" alt="" />
+                    </span>
+                  )}
                 </span>
                 <span className={isBack ? `${styles.card} ${styles.back}` : `${styles.card} ${styles.back} ${styles.hidden}`} aria-hidden={!isBack}>
                   <span className={styles.badge}>이렇게 하세요</span>
