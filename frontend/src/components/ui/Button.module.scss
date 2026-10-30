@@ -1,0 +1,39 @@
+@use '../../styles/variables' as *;
+
+.button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  font-weight: 700;
+}
+
+.large {
+  height: 58px;
+  border-radius: 16px;
+  font-size: 18px;
+  line-height: 26px;
+}
+
+.medium {
+  height: 54px;
+  border-radius: 14px;
+  font-size: 17px;
+  line-height: 24px;
+}
+
+.primary {
+  background: $color-accent;
+  color: $color-bg;
+}
+
+.secondary {
+  background: rgba(255, 255, 255, 0.12);
+  color: $color-text;
+}
+
+.icon {
+  width: 20px;
+  height: 20px;
+}
