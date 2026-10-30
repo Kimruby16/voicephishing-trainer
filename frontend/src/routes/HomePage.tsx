@@ -70,8 +70,8 @@ function HomePage() {
           {/* Figma 원본의 C자 곡선에서 줄 끝을 갈고리로 자연스럽게 연결 */}
           <svg className={styles.line} width="360" height="400" viewBox="0 0 360 400" fill="none" aria-hidden="true">
             <path
-              d="M263 14C314 66 327 125 304 176C279 220 207 243 103 278V285C103 290 100 293 96 292C92 291 91 287 94 284"
-              stroke="#B78355"
+              d="M268 19C314 66 327 125 304 176C279 220 207 243 103 278V285C103 290 100 293 96 292C92 291 91 287 94 284"
+              stroke="#A9B9CC"
               strokeWidth="1.8"
               strokeLinecap="round"
               strokeLinejoin="round"
