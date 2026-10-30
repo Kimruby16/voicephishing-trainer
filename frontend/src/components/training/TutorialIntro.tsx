@@ -22,7 +22,7 @@ function TutorialIntro({ onStart }: TutorialIntroProps) {
     <div className={styles.intro}>
       <div ref={posterRef} className={styles.posterArea}>
         <div className={styles.canvas} style={{ transform: `translateX(-50%) scale(${scale})` }}>
-          <img className={styles.photo} src="/assets/images/intro-bg.png" alt="" />
+          <img className={styles.photo} src="/assets/images/intro-bg.jpg" alt="" />
           <h1 className={styles.title}>
             알면서도 당하는
             <br />
