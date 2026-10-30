@@ -5,6 +5,17 @@ $color-card: #3c5474;
 $color-accent: #fab95b;
 $color-muted: #a9b9cc;
 $color-text: #ffffff;
+$color-tab-bar: #1a3253;
+
+// PC에서 폰 박스 바깥 배경
+$color-page: #0f1d30;
 
 // 폰트
 $font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+
+// 화면 크기 (Figma 686px 프레임 = 360px, 수치는 ÷ 1.905)
+$frame-width: 360px;
+$frame-height: 780px;
+$mobile-breakpoint: 480px;
+$status-bar-height: 42px;
+$side-padding: 20px;
