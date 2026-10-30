@@ -40,6 +40,15 @@
   pointer-events: none;
 }
 
+// 화면이 data-home-bar 속성으로 홈 바를 숨기거나 흐리게 할 수 있다.
+.frame:has([data-home-bar='hidden']) .homeBar {
+  display: none;
+}
+
+.frame:has([data-home-bar='dim']) .homeBar {
+  background: rgba(255, 255, 255, 0.36);
+}
+
 @media (max-width: $mobile-breakpoint) {
   .page {
     align-items: stretch;
