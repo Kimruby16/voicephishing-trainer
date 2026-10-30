@@ -71,7 +71,7 @@ function HomePage() {
           <svg className={styles.line} width="360" height="400" viewBox="0 0 360 400" fill="none" aria-hidden="true">
             <path
               d="M263 14C314 66 327 125 304 176C279 220 207 243 103 278V285C103 290 100 293 96 292C92 291 91 287 94 284"
-              stroke="#A9B9CC"
+              stroke="#B78355"
               strokeWidth="1.8"
               strokeLinecap="round"
               strokeLinejoin="round"
