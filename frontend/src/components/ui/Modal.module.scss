@@ -26,7 +26,11 @@
   font-size: 22px;
   font-weight: 700;
   line-height: 32px;
-  white-space: pre-line;
+
+  em {
+    font-style: normal;
+    color: $color-accent;
+  }
 }
 
 .description {

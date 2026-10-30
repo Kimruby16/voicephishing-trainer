@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import styles from './Modal.module.scss'
 
 type ModalProps = {
-  title: string
+  title: ReactNode
   description?: string
   actions: ReactNode
 }
