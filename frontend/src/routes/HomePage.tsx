@@ -63,7 +63,7 @@ function HomePage() {
           <img className={`${styles.water} ${styles.waterCenter}`} src="/assets/images/underwater-bg.png" alt="" />
           <img className={`${styles.water} ${styles.waterRight}`} src="/assets/images/underwater-bg.png" alt="" />
           <svg className={styles.line} width="360" height="400" viewBox="0 0 360 400" fill="none" aria-hidden="true">
-            <path d="M218 16C292 48 290 185 148 300" stroke="#A9B9CC" strokeWidth="4.8" strokeLinecap="round" />
+            <path d="M263 14C333 45 320 185 148 300" stroke="#A9B9CC" strokeWidth="4.8" strokeLinecap="round" />
           </svg>
           <img className={styles.boat} src="/assets/images/fisherman-boat.png" alt="" />
           <img className={styles.bag} src="/assets/images/money-bag.png" alt="" />

@@ -127,11 +127,12 @@
   left: 0;
 }
 
+// 배 전체가 보이도록 Figma보다 오른쪽으로 옮겼다 (크기는 Figma와 같은 비율).
 .boat {
-  top: 14px;
-  left: -1px;
-  width: 228px;
-  height: 173px;
+  top: 7px;
+  left: 0;
+  width: 282px;
+  height: 188px;
 }
 
 .bag {
