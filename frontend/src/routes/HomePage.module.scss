@@ -149,44 +149,28 @@
 }
 
 .bag {
-  top: 236px;
-  left: 23px;
+  top: 239px;
+  left: 25px;
   width: 140px;
   height: 127px;
-  // 바늘이 걸린 매듭을 축으로 시계추처럼 흔들려서 바늘과 떨어지지 않는다.
-  transform-origin: 62px 42px;
+  // 매듭 중심을 축으로, 몸통이 갈고리 아래에 매달린 것처럼 흔들린다.
+  transform-origin: 78px 42px;
   animation: sway 2.6s ease-in-out infinite;
 }
 
 @keyframes sway {
   0%,
   100% {
-    transform: rotate(-11deg);
+    transform: rotate(1deg);
   }
 
   50% {
-    transform: rotate(-5deg);
-  }
-}
-
-// 찌가 물결에 맞춰 위아래로 출렁인다.
-.bobber {
-  animation: bobber 2.2s ease-in-out infinite;
-}
-
-@keyframes bobber {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-
-  50% {
-    transform: translateY(2px);
+    transform: rotate(5deg);
   }
 }
 
 .bubble {
-  transform: scaleX(-1) rotate(-9deg);
+  transform: scaleX(-1) rotate(-3deg);
   animation: float 3s ease-in-out infinite;
 }
 
@@ -194,19 +178,18 @@
 @keyframes float {
   0%,
   100% {
-    transform: translateY(0) scaleX(-1) rotate(-9deg);
+    transform: translateY(0) scaleX(-1) rotate(-3deg);
   }
 
   50% {
-    transform: translateY(-8px) scaleX(-1) rotate(-9deg);
+    transform: translateY(-8px) scaleX(-1) rotate(-3deg);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .boat,
   .bag,
-  .bubble,
-  .bobber {
+  .bubble {
     animation: none;
   }
 }
