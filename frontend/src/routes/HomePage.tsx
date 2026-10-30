@@ -65,11 +65,25 @@ function HomePage() {
           <img className={`${styles.water} ${styles.waterLeft}`} src="/assets/images/underwater-bg.png" alt="" />
           <img className={`${styles.water} ${styles.waterCenter}`} src="/assets/images/underwater-bg.png" alt="" />
           <img className={`${styles.water} ${styles.waterRight}`} src="/assets/images/underwater-bg.png" alt="" />
-          <svg className={styles.line} width="360" height="400" viewBox="0 0 360 400" fill="none" aria-hidden="true">
-            <path d="M263 14C333 45 320 185 148 300" stroke="#A9B9CC" strokeWidth="4.8" strokeLinecap="round" />
-          </svg>
           <img className={styles.boat} src="/assets/images/fisherman-boat.png" alt="" />
           <img className={styles.bag} src="/assets/images/money-bag.png" alt="" />
+          {/* 낚싯대 끝 → 물 위의 찌 → 물속 → 돈주머니 매듭에 걸린 바늘 */}
+          <svg className={styles.line} width="360" height="400" viewBox="0 0 360 400" fill="none" aria-hidden="true">
+            <path d="M263 14Q302 72 300 155" stroke="rgba(255, 255, 255, 0.75)" strokeWidth="1.5" strokeLinecap="round" />
+            <path d="M300 177Q205 204 87 264" stroke="rgba(230, 245, 255, 0.45)" strokeWidth="1.3" strokeLinecap="round" />
+            <g className={styles.bobber}>
+              <path d="M300 153V160" stroke="#3a3a3a" strokeWidth="1.4" strokeLinecap="round" />
+              <circle cx="300" cy="153" r="1.6" fill="#ff5a4e" />
+              <path d="M295 168a5 8 0 0 1 10 0Z" fill="#e53935" />
+              {/* 물에 잠긴 아랫부분은 흐리게 */}
+              <path d="M295 168a5 8 0 0 0 10 0Z" fill="#f5f5f5" opacity="0.4" />
+              <path d="M295 168H305" stroke="#2b2b2b" strokeWidth="1" />
+            </g>
+            <g stroke="#c9ced6" strokeWidth="1.6" strokeLinecap="round" fill="none">
+              <circle cx="87" cy="266" r="2" />
+              <path d="M87 268V279Q87 285 82 285Q77 285 77 280" />
+            </g>
+          </svg>
           {bubbles.map((bubble, index) => (
             <img
               key={index}

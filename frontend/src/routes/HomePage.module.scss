@@ -153,19 +153,35 @@
   left: 23px;
   width: 140px;
   height: 127px;
-  // 낚싯줄이 닿는 지점을 축으로 흔들려서 줄과 떨어지지 않는다.
-  transform-origin: 125px 64px;
+  // 바늘이 걸린 매듭을 축으로 시계추처럼 흔들려서 바늘과 떨어지지 않는다.
+  transform-origin: 62px 42px;
   animation: sway 2.6s ease-in-out infinite;
 }
 
 @keyframes sway {
   0%,
   100% {
-    transform: rotate(-8deg);
+    transform: rotate(-11deg);
   }
 
   50% {
-    transform: rotate(-3deg);
+    transform: rotate(-5deg);
+  }
+}
+
+// 찌가 물결에 맞춰 위아래로 출렁인다.
+.bobber {
+  animation: bobber 2.2s ease-in-out infinite;
+}
+
+@keyframes bobber {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(2px);
   }
 }
 
@@ -189,7 +205,8 @@
 @media (prefers-reduced-motion: reduce) {
   .boat,
   .bag,
-  .bubble {
+  .bubble,
+  .bobber {
     animation: none;
   }
 }
