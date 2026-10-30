@@ -4,18 +4,19 @@ import screen from './CallScreen.module.scss'
 import styles from './IncomingCall.module.scss'
 
 type IncomingCallProps = {
+  status?: string
   callerName: string
   callerNumber: string
   onAccept: () => void
   onDecline: () => void
 }
 
-function IncomingCall({ callerName, callerNumber, onAccept, onDecline }: IncomingCallProps) {
+function IncomingCall({ status = 'Incoming call', callerName, callerNumber, onAccept, onDecline }: IncomingCallProps) {
   return (
     <div className={screen.screen} data-home-bar="hidden">
       <CallBackground />
       <div className={screen.content}>
-        <CallerInfo status="Incoming call" name={callerName} number={callerNumber} />
+        <CallerInfo status={status} name={callerName} number={callerNumber} />
 
         <div className={styles.bottom}>
           <div className={styles.assist}>

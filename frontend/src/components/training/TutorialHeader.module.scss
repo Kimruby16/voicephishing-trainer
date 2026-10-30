@@ -1,0 +1,22 @@
+// 상태바 아래 뒤로가기 + 진행바. 화면 위에 겹쳐 둔다.
+.header {
+  position: absolute;
+  top: 50px;
+  right: 20px;
+  left: 14px;
+  z-index: 5;
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.progress {
+  display: flex;
+  flex: 1;
+  margin-top: 10px;
+}
+
+// 뒤로가기가 없는 화면도 진행바 위치는 같게 둔다.
+.spacer {
+  width: 26px;
+}

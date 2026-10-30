@@ -4,7 +4,7 @@ import page from './TabPage.module.scss'
 import styles from './HelpPage.module.scss'
 
 const items = [
-  { to: '/tutorial', icon: '/assets/icons/help-replay.svg', title: '튜토리얼 다시 보기', sub: '소리 버튼 누르는 법' },
+  { to: '/tutorial?replay=1', icon: '/assets/icons/help-replay.svg', title: '튜토리얼 다시 보기', sub: '소리 버튼 누르는 법' },
   { to: '/help/faq', icon: '/assets/icons/help-faq.svg', title: '자주 묻는 질문', sub: '훈련이 안전한지 궁금할 때' },
 ]
 

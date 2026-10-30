@@ -1,0 +1,188 @@
+@use '../../styles/variables' as *;
+
+.intro {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  background: #fff;
+}
+
+// 사진·제목·그래프 영역. 높이가 부족하면 360 × 624 캔버스를 통째로 줄인다.
+.posterArea {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.canvas {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 360px;
+  height: 624px;
+  transform-origin: top center;
+
+  > * {
+    position: absolute;
+    max-width: none;
+  }
+}
+
+// 사진은 위에서 아래로 갈수록 흐려지며 흰 배경과 섞인다.
+.photo {
+  top: -2px;
+  left: -57px;
+  width: 459px;
+  height: 833px;
+  mask-image: linear-gradient(180deg, #000 0%, transparent 105%);
+}
+
+.title {
+  top: 124px;
+  left: 24px;
+  color: #fff;
+  font-size: 31.5px;
+  font-weight: 700;
+  line-height: 42.5px;
+  letter-spacing: -0.015em;
+}
+
+// 그래프 카드 (안쪽 좌표는 카드 기준)
+.chart {
+  top: 246px;
+  left: 25px;
+  width: 293px;
+  height: 322px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.82);
+  color: #000;
+
+  > * {
+    position: absolute;
+    max-width: none;
+  }
+}
+
+.chartTitle {
+  top: 13px;
+  right: 0;
+  left: 0;
+  font-size: 20.7px;
+  font-weight: 700;
+  line-height: 36px;
+  text-align: center;
+}
+
+.bar {
+  width: 56px;
+  border-radius: 2px 2px 0 0;
+  background: linear-gradient(0deg, #191f28 0%, #3a485d 50%, #596e8e 100%);
+}
+
+.barRed {
+  background: linear-gradient(180deg, rgba(206, 37, 51, 0.94) 0%, rgba(104, 19, 26, 0.94) 100%);
+}
+
+.value {
+  width: 91px;
+  font-size: 20.7px;
+  font-weight: 700;
+  line-height: 35px;
+  text-align: center;
+}
+
+.valueRed {
+  color: #ce2533;
+}
+
+.baseline {
+  top: 274px;
+  left: 30px;
+  width: 243px;
+  border-top: 0.5px solid #000;
+}
+
+.year {
+  top: 274px;
+  width: 55px;
+  font-size: 12.4px;
+  line-height: 26px;
+  text-align: center;
+}
+
+.tag {
+  top: 55px;
+  left: 177px;
+  width: 102px;
+  height: 50px;
+  border-radius: 2px;
+  background: #ce2533;
+  color: #fff;
+  font-weight: 700;
+  text-align: center;
+
+  // 아래를 가리키는 꼬리
+  &::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 45px;
+    border-top: 10px solid #ce2533;
+    border-right: 6px solid transparent;
+    border-left: 6px solid transparent;
+  }
+
+  span {
+    display: block;
+  }
+}
+
+.tagSmall {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 16px;
+}
+
+.tagLarge {
+  font-size: 17px;
+  line-height: 20px;
+}
+
+.arrow {
+  top: 141px;
+  left: 40px;
+  width: 223px;
+  height: 112px;
+}
+
+.source {
+  top: 287px;
+  left: 6px;
+  font-size: 6px;
+  font-weight: 200;
+  line-height: 16px;
+}
+
+// 아래 남색 영역 + 흰 버튼
+.footer {
+  display: flex;
+  flex-shrink: 0;
+  align-items: flex-start;
+  justify-content: center;
+  height: 156px;
+  padding-top: 44px;
+  background: $color-bg;
+}
+
+.cta {
+  width: 262px;
+  height: 57px;
+  border-radius: 10px;
+  background: #fff;
+  color: $color-bg;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 30px;
+}

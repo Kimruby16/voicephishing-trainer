@@ -1,0 +1,126 @@
+@use '../styles/variables' as *;
+
+.tutorial {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.muted {
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.largeSub {
+  font-size: 18px;
+  line-height: 24px;
+}
+
+// 가운데 이미지: 공간이 부족하면 비율을 유지하며 줄어든다.
+.image {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: cover;
+}
+
+.volume {
+  composes: image;
+  height: 278px;
+  margin-top: 38px;
+  aspect-ratio: 304 / 278;
+  cursor: pointer;
+}
+
+.volumePressed {
+  aspect-ratio: 276 / 278;
+}
+
+.check {
+  composes: image;
+  height: 226px;
+  margin-top: 28px;
+  aspect-ratio: 472 / 431;
+}
+
+.shield {
+  composes: image;
+  height: 281px;
+  margin-top: 34px;
+  aspect-ratio: 1;
+}
+
+.shieldOff {
+  margin-top: 8px;
+}
+
+.safetyList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  margin-top: 24px;
+  padding: 0 8px;
+}
+
+.safetyItem {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 25px;
+  white-space: pre-line;
+}
+
+.safetyCheck {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: $color-accent;
+
+  img {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  margin-top: 91px;
+}
+
+.yes {
+  position: relative;
+
+  // 오른쪽 화살표
+  &::after {
+    content: '→';
+    position: absolute;
+    right: 18px;
+    font-size: 22px;
+  }
+}
+
+.no {
+  height: 58px;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  border-radius: 16px;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 24px;
+}
+
+.startFooter {
+  margin-bottom: 11px;
+}

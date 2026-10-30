@@ -20,25 +20,29 @@ type InCallProps = {
   seconds: number
   // Red Flag를 입력할 때마다 바뀌는 값. 바뀌면 안내 문구를 다시 보여준다.
   redFlagCount: number
+  // 튜토리얼에서는 상태 줄 자리에 진행바가 있어서 숨긴다.
+  showStatus?: boolean
   onEnd: () => void
 }
 
-function InCall({ callerName, callerNumber, seconds, redFlagCount, onEnd }: InCallProps) {
+function InCall({ callerName, callerNumber, seconds, redFlagCount, showStatus = true, onEnd }: InCallProps) {
   return (
     <div className={screen.screen}>
       <CallBackground dimmed />
       <div className={screen.content}>
         <CallerInfo
           status={
-            <span className={styles.status}>
-              <img className={styles.statusIcon} src="/assets/icons/call-status.svg" alt="" />
-              {formatCallTime(seconds)}
-            </span>
+            showStatus && (
+              <span className={styles.status}>
+                <img className={styles.statusIcon} src="/assets/icons/call-status.svg" alt="" />
+                {formatCallTime(seconds)}
+              </span>
+            )
           }
           name={callerName}
           number={callerNumber}
         />
-        <img className={styles.video} src="/assets/icons/call-video-small.svg" alt="" />
+        {showStatus && <img className={styles.video} src="/assets/icons/call-video-small.svg" alt="" />}
 
         {redFlagCount > 0 && (
           <p key={redFlagCount} className={styles.toast}>
