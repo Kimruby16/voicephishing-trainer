@@ -22,7 +22,7 @@ export const mockScenario: Scenario = {
       title: '다른 기관으로\n전화를 넘겨요',
       quote: '"담당 검사님께\n바로 연결해 드리겠습니다."',
       why: '진짜 기관은 전화를 다른 기관으로\n넘겨 수사하지 않아요.',
-      howTo: '전화를 넘긴다고 하면\n바로 끊으세요.',
+      howTo: '넘겨준 번호 말고,\n직접 찾은 대표번호로\n다시 거세요.',
       startSec: 15,
       endSec: 27,
     },
