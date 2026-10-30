@@ -25,12 +25,11 @@ function PreventionPage() {
                 <span className={isBack ? `${styles.card} ${styles.hidden}` : styles.card} aria-hidden={isBack}>
                   <span className={styles.badge}>수상한 말 {index + 1}</span>
                   <span className={styles.body}>{flag.title}</span>
-                  <span className={styles.link}>눌러서 보기 ↻</span>
+                  {index === 0 && flipped.length === 0 && <span className={styles.tap} />}
                 </span>
                 <span className={isBack ? `${styles.card} ${styles.back}` : `${styles.card} ${styles.back} ${styles.hidden}`} aria-hidden={!isBack}>
                   <span className={styles.badge}>이렇게 하세요</span>
                   <span className={styles.body}>{flag.howTo}</span>
-                  <span className={styles.link}>앞면 보기 ↻</span>
                 </span>
               </span>
             </button>

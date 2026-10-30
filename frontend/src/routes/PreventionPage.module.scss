@@ -59,11 +59,41 @@
   white-space: pre-line;
 }
 
-.link {
-  color: $color-accent;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
+// 첫 카드에만 뜨는 터치 표시(하얀 점 + 퍼지는 원). 카드를 하나라도 뒤집으면 사라진다
+.card:has(.tap) {
+  padding-right: 52px;
+}
+
+.tap {
+  position: absolute;
+  top: 50%;
+  right: 22px;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: #fff;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: #fff;
+    animation: tap-pulse 1.6s ease-out infinite;
+  }
+}
+
+@keyframes tap-pulse {
+  from {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+
+  to {
+    transform: scale(3);
+    opacity: 0;
+  }
 }
 
 // 뒷면: 노란 카드 (미리 180도 돌려 둔다)
@@ -74,10 +104,6 @@
 
   .badge {
     background: $color-bg;
-  }
-
-  .link {
-    color: rgba(30, 58, 95, 0.8);
   }
 }
 
@@ -100,5 +126,9 @@
 @media (prefers-reduced-motion: reduce) {
   .inner {
     transition: none;
+  }
+
+  .tap::after {
+    animation: none;
   }
 }
