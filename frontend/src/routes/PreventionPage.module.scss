@@ -1,4 +1,4 @@
-@use '../styles/variables' as *;
+@use "../styles/variables" as *;
 
 .page {
   gap: 24px;
@@ -36,7 +36,7 @@
   align-items: flex-start;
   gap: 8px;
   width: 100%;
-  padding: 18px;
+  padding: 19px;
   border-radius: 18px;
   background: rgba(255, 255, 255, 0.06);
   text-align: left;
@@ -53,6 +53,7 @@
 }
 
 .body {
+  margin-left: 4px;
   font-size: 17px;
   font-weight: 700;
   line-height: 25px;
@@ -61,21 +62,21 @@
 
 // 첫 카드에만 뜨는 터치 표시(하얀 점 + 퍼지는 원). 카드를 하나라도 뒤집으면 사라진다
 .card:has(.tap) {
-  padding-right: 52px;
+  padding-right: 60px;
 }
 
 .tap {
   position: absolute;
   top: 50%;
-  right: 22px;
-  width: 10px;
-  height: 10px;
-  margin-top: -5px;
+  right: 34px;
+  width: 12px;
+  height: 12px;
+  margin-top: -6px;
   border-radius: 50%;
   background: #fff;
 
   &::after {
-    content: '';
+    content: "";
     position: absolute;
     inset: 0;
     border-radius: 50%;
