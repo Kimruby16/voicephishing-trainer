@@ -201,8 +201,7 @@ function TutorialPage() {
         >
           {/* 키보드 A+D가 소리 버튼 두 개 역할. 키보드가 없을 때를 위해 그림을 눌러도 넘어간다. */}
           <div className={styles.volume} onClick={pressVolume} role="img" aria-label="휴대폰 옆 소리 버튼 두 개를 함께 누르는 손">
-            {!pressed && <img src="/assets/images/volume-press-1.png" alt="" />}
-            <img className={pressed ? undefined : styles.volumeAlt} src="/assets/images/volume-press-2.png" alt="" />
+            <img src="/assets/images/volume-press-1.png" alt="" />
           </div>
         </TutorialScreen>
       )}
