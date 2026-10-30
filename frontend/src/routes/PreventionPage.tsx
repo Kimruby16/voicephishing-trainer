@@ -19,18 +19,14 @@ function PreventionPage() {
       <div className={page.list}>
         {mockScenario.redFlags.map((flag, index) => {
           const isBack = flipped.includes(flag.id)
+          // 들어올 때마다 첫 카드가 살짝 뒤집혔다 돌아온다
+          const peek = index === 0 && flipped.length === 0
           return (
             <button key={flag.id} type="button" className={styles.flip} onClick={() => toggle(flag.id)}>
-              <span className={isBack ? `${styles.inner} ${styles.flipped}` : styles.inner}>
+              <span className={`${styles.inner} ${isBack ? styles.flipped : ''} ${peek ? styles.peek : ''}`}>
                 <span className={isBack ? `${styles.card} ${styles.hidden}` : styles.card} aria-hidden={isBack}>
                   <span className={styles.badge}>수상한 말 {index + 1}</span>
                   <span className={styles.body}>{flag.title}</span>
-                  {index === 0 && flipped.length === 0 && (
-                    <span className={styles.tap}>
-                      뒤집기
-                      <img src="/assets/icons/tap-hand.svg" alt="" />
-                    </span>
-                  )}
                 </span>
                 <span className={isBack ? `${styles.card} ${styles.back}` : `${styles.card} ${styles.back} ${styles.hidden}`} aria-hidden={!isBack}>
                   <span className={styles.badge}>이렇게 하세요</span>
