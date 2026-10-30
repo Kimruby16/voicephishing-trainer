@@ -5,6 +5,7 @@ import { useFitScale } from '../hooks/useFitScale.ts'
 import type { TrainingStartState } from '../hooks/useTrainingFlow.ts'
 import { loadResults } from '../lib/resultStorage.ts'
 import { loadRandomCall, saveRandomCall } from '../lib/settingsStorage.ts'
+import { requestNotificationPermission } from '../lib/notification.ts'
 import styles from './HomePage.module.scss'
 
 const SCENE_HEIGHT = 400
@@ -41,6 +42,8 @@ function HomePage() {
   const startState: TrainingStartState = { startTraining: true }
 
   const toggleRandomCall = () => {
+    // 다른 탭에 있을 때 전화를 알리려면 알림 권한이 필요하다.
+    if (!randomCall) requestNotificationPermission()
     saveRandomCall(!randomCall)
     setRandomCall(!randomCall)
   }

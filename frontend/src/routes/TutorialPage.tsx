@@ -11,6 +11,7 @@ import guide from '../components/training/TutorialGuide.module.scss'
 import { useCallTimer } from '../hooks/useCallTimer.ts'
 import { useRedFlagKeys } from '../hooks/useRedFlagKeys.ts'
 import { saveRandomCall, saveTutorialDone } from '../lib/settingsStorage.ts'
+import { requestNotificationPermission } from '../lib/notification.ts'
 import { mockScenario } from '../mocks/scenario.ts'
 import styles from './TutorialPage.module.scss'
 
@@ -103,6 +104,7 @@ function TutorialPage() {
   }
 
   const choose = (randomCall: boolean) => {
+    if (randomCall) requestNotificationPermission()
     saveRandomCall(randomCall)
     setStep(randomCall ? 'completeOn' : 'completeOff')
   }
