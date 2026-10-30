@@ -6,6 +6,7 @@ import WrongNotesPage from './WrongNotesPage.tsx'
 import PreventionPage from './PreventionPage.tsx'
 import HelpPage from './HelpPage.tsx'
 import TrainingPage from './TrainingPage.tsx'
+import WrongNoteDetailPage from './WrongNoteDetailPage.tsx'
 
 export const router = createBrowserRouter([
   {
@@ -21,6 +22,7 @@ export const router = createBrowserRouter([
         ],
       },
       { path: '/training', element: <TrainingPage /> },
+      { path: '/wrong-notes/:id', element: <WrongNoteDetailPage /> },
     ],
   },
 ])

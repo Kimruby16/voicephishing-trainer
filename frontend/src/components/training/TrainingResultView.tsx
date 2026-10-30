@@ -6,10 +6,11 @@ import styles from './TrainingResultView.module.scss'
 type TrainingResultViewProps = {
   scenario: Scenario
   result: TrainingResult
+  nextLabel?: string
   onNext: () => void
 }
 
-function TrainingResultView({ scenario, result, onNext }: TrainingResultViewProps) {
+function TrainingResultView({ scenario, result, nextLabel = '다음', onNext }: TrainingResultViewProps) {
   const total = scenario.redFlags.length
   const foundCount = result.foundRedFlags.length
   const missed = scenario.redFlags.filter((flag) => result.missedRedFlags.includes(flag.id))
@@ -61,7 +62,7 @@ function TrainingResultView({ scenario, result, onNext }: TrainingResultViewProp
       )}
 
       <div className={styles.cta}>
-        <Button onClick={onNext}>다음</Button>
+        <Button onClick={onNext}>{nextLabel}</Button>
       </div>
     </div>
   )
