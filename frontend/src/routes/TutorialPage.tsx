@@ -333,6 +333,12 @@ function TutorialPage() {
               <em>전부 익혔어요!</em>
             </>
           }
+          sub={
+            step === "completeOn"
+              ? "이제부터 아무 때나 훈련 전화가 와요"
+              : "홈 화면에서 언제든 훈련할 수 있어요"
+          }
+          subClassName={step === "completeOff" ? styles.muted : undefined}
           footer={<Button onClick={finish}>홈으로</Button>}
         >
           <img
