@@ -1,4 +1,5 @@
 import { NavLink } from 'react-router'
+import { isNative } from '../../lib/native.ts'
 import styles from './BottomNav.module.scss'
 
 const tabs = [
@@ -10,7 +11,7 @@ const tabs = [
 
 function BottomNav() {
   return (
-    <nav className={styles.bottomNav}>
+    <nav className={isNative ? `${styles.bottomNav} ${styles.native}` : styles.bottomNav}>
       {tabs.map((tab) => (
         <NavLink
           key={tab.to}

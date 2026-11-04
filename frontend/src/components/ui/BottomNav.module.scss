@@ -10,6 +10,13 @@
   border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
+// 앱에는 가짜 홈 바가 없어서 그 자리만큼 높이를 줄인다.
+// 탭 아래 시스템 내비게이션 바와 이어져 보이도록 같은 배경색을 쓴다.
+.native {
+  height: 86px;
+  background: $color-bg;
+}
+
 .tab {
   display: flex;
   flex: 1;
