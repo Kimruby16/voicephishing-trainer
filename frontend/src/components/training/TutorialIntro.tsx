@@ -1,14 +1,14 @@
-import { Fragment } from 'react'
-import { useFitScale } from '../../hooks/useFitScale.ts'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import styles from './TutorialIntro.module.scss'
 
+const POSTER_WIDTH = 360
 const POSTER_HEIGHT = 624
 
 // 연도별 피해액 막대 (카드 기준 좌표)
 const bars = [
-  { year: '2023년', value: '4천억', left: 48, top: 232, height: 42, valueTop: 197 },
-  { year: '2024년', value: '8천억', left: 122, top: 193, height: 81, valueTop: 157 },
-  { year: '2025년', value: '1조 2천억', left: 200, top: 148, height: 126, valueTop: 113, red: true },
+  { year: '2023년', value: '4천억', left: 54, top: 260, height: 47, valueTop: 221 },
+  { year: '2024년', value: '8천억', left: 137, top: 216, height: 91, valueTop: 176 },
+  { year: '2025년', value: '1조 2천억', left: 224, top: 166, height: 141, valueTop: 127, red: true },
 ]
 
 type TutorialIntroProps = {
@@ -16,13 +16,26 @@ type TutorialIntroProps = {
 }
 
 function TutorialIntro({ onStart }: TutorialIntroProps) {
-  const [posterRef, scale] = useFitScale<HTMLDivElement>(POSTER_HEIGHT)
+  const posterRef = useRef<HTMLDivElement>(null)
+  const [scale, setScale] = useState(1)
+
+  // 폭과 높이 중 더 빠듯한 쪽에 맞춰 캔버스 전체를 같은 배율로 늘리거나 줄인다.
+  useEffect(() => {
+    const element = posterRef.current
+    if (!element) return
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect
+      setScale(Math.min(width / POSTER_WIDTH, height / POSTER_HEIGHT))
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
 
   return (
     <div className={styles.intro}>
       <div ref={posterRef} className={styles.posterArea}>
+        <img className={styles.photo} src="/assets/images/intro-bg.jpg" alt="" />
         <div className={styles.canvas} style={{ transform: `translateX(-50%) scale(${scale})` }}>
-          <img className={styles.photo} src="/assets/images/intro-bg.jpg" alt="" />
           <h1 className={styles.title}>
             알면서도 당하는
             <br />
@@ -39,7 +52,7 @@ function TutorialIntro({ onStart }: TutorialIntroProps) {
                 />
                 <span
                   className={bar.red ? `${styles.value} ${styles.valueRed}` : styles.value}
-                  style={{ left: bar.left - 18, top: bar.valueTop }}
+                  style={{ left: bar.left - 20, top: bar.valueTop }}
                 >
                   {bar.value}
                 </span>

@@ -8,7 +8,7 @@
   background: #fff;
 }
 
-// 사진·제목·그래프 영역. 높이가 부족하면 360 × 624 캔버스를 통째로 줄인다.
+// 사진·제목·그래프 영역. 360 × 624 캔버스를 화면에 맞춰 통째로 늘리거나 줄인다.
 .posterArea {
   position: relative;
   flex: 1;
@@ -30,18 +30,21 @@
   }
 }
 
-// 사진은 위에서 아래로 갈수록 흐려지며 흰 배경과 섞인다.
+// 사진은 캔버스 밖에서 화면을 채우고, 위에서 아래로 갈수록 흐려지며 흰 배경과 섞인다.
 .photo {
-  top: -2px;
-  left: -57px;
-  width: 459px;
-  height: 833px;
+  position: absolute;
+  top: 0;
+  left: -15.8%;
+  width: 127.5%;
+  max-width: none;
+  height: 133.5%;
+  object-fit: cover;
   mask-image: linear-gradient(180deg, #000 0%, transparent 105%);
 }
 
 .title {
   top: 124px;
-  left: 24px;
+  left: 16px;
   color: #fff;
   font-size: 31.5px;
   font-weight: 700;
@@ -51,10 +54,10 @@
 
 // 그래프 카드 (안쪽 좌표는 카드 기준)
 .chart {
-  top: 246px;
-  left: 25px;
-  width: 293px;
-  height: 322px;
+  top: 236px;
+  left: 16px;
+  width: 328px;
+  height: 364px;
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.82);
   color: #000;
@@ -66,17 +69,17 @@
 }
 
 .chartTitle {
-  top: 13px;
+  top: 15px;
   right: 0;
   left: 0;
-  font-size: 20.7px;
+  font-size: 23px;
   font-weight: 700;
-  line-height: 36px;
+  line-height: 40px;
   text-align: center;
 }
 
 .bar {
-  width: 56px;
+  width: 63px;
   border-radius: 2px 2px 0 0;
   background: linear-gradient(0deg, #191f28 0%, #3a485d 50%, #596e8e 100%);
 }
@@ -86,10 +89,10 @@
 }
 
 .value {
-  width: 91px;
-  font-size: 20.7px;
+  width: 102px;
+  font-size: 23px;
   font-weight: 700;
-  line-height: 35px;
+  line-height: 39px;
   text-align: center;
 }
 
@@ -98,25 +101,25 @@
 }
 
 .baseline {
-  top: 274px;
-  left: 30px;
-  width: 243px;
+  top: 307px;
+  left: 34px;
+  width: 272px;
   border-top: 0.5px solid #000;
 }
 
 .year {
-  top: 274px;
-  width: 55px;
-  font-size: 12.4px;
-  line-height: 26px;
+  top: 307px;
+  width: 63px;
+  font-size: 14px;
+  line-height: 29px;
   text-align: center;
 }
 
 .tag {
-  top: 55px;
-  left: 177px;
-  width: 102px;
-  height: 50px;
+  top: 62px;
+  left: 198px;
+  width: 114px;
+  height: 56px;
   border-radius: 2px;
   background: #ce2533;
   color: #fff;
@@ -128,10 +131,10 @@
     content: '';
     position: absolute;
     top: 100%;
-    left: 45px;
-    border-top: 10px solid #ce2533;
-    border-right: 6px solid transparent;
-    border-left: 6px solid transparent;
+    left: 50px;
+    border-top: 11px solid #ce2533;
+    border-right: 7px solid transparent;
+    border-left: 7px solid transparent;
   }
 
   span {
@@ -140,27 +143,27 @@
 }
 
 .tagSmall {
-  margin-top: 6px;
-  font-size: 13px;
-  line-height: 16px;
+  margin-top: 7px;
+  font-size: 14.5px;
+  line-height: 18px;
 }
 
 .tagLarge {
-  font-size: 17px;
-  line-height: 20px;
+  font-size: 19px;
+  line-height: 22px;
 }
 
 .arrow {
-  top: 141px;
-  left: 40px;
-  width: 223px;
-  height: 112px;
+  top: 158px;
+  left: 45px;
+  width: 250px;
+  height: 125px;
 }
 
 .source {
-  top: 287px;
-  left: 6px;
-  font-size: 6px;
+  top: 340px;
+  left: 8px;
+  font-size: 9px;
   font-weight: 200;
   line-height: 16px;
 }
