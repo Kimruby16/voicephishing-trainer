@@ -100,17 +100,9 @@
   margin-top: 8px;
 }
 
-.safetyShield {
-  flex-shrink: 0;
-  width: 96px;
-  height: 96px;
-  margin: 12px 0 8px;
-  animation: pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
-}
-
 .safetyList {
   width: 100%;
-  margin: 0;
+  margin: 20px 0 0;
   padding: 0 14px;
 }
 
@@ -123,19 +115,6 @@
   font-weight: 500;
   line-height: 24px;
   letter-spacing: -0.02em;
-
-  // 체크가 위에서부터 차례로 튀어나온다.
-  &:nth-child(2) .safetyCheck {
-    animation-delay: 0.09s;
-  }
-
-  &:nth-child(3) .safetyCheck {
-    animation-delay: 0.18s;
-  }
-
-  &:nth-child(4) .safetyCheck {
-    animation-delay: 0.27s;
-  }
 }
 
 .safetyCheck {
@@ -147,29 +126,10 @@
   height: 22px;
   border-radius: 50%;
   background: $color-accent;
-  animation: pop 0.42s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
 
   img {
     width: 14px;
     height: 14px;
-  }
-}
-
-// 창이 짧으면 방패를 숨겨서 목록이 스크롤 없이 들어가게 한다.
-@media (max-height: 640px) {
-  .safetyShield {
-    display: none;
-  }
-
-  .safetyList {
-    margin-top: 20px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .safetyShield,
-  .safetyCheck {
-    animation: none;
   }
 }
 

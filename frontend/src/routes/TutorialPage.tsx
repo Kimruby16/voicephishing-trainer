@@ -273,7 +273,7 @@ function TutorialPage() {
 
       {step === "safety" && (
         <TutorialScreen
-          titleTop={115}
+          titleTop={180}
           title={
             <>
               훈련용 전화는
@@ -283,11 +283,6 @@ function TutorialPage() {
           }
           footer={<Button onClick={() => setStep("choice")}>확인했어요</Button>}
         >
-          <img
-            className={styles.safetyShield}
-            src="/assets/images/shield-check.png"
-            alt=""
-          />
           <ul className={styles.safetyList}>
             {safetyItems.map((item) => (
               <li key={item} className={styles.safetyItem}>
