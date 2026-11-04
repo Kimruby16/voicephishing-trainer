@@ -1,35 +1,46 @@
-import { useEffect, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router'
-import Button from '../components/ui/Button.tsx'
-import TutorialIntro from '../components/training/TutorialIntro.tsx'
-import TutorialHeader from '../components/training/TutorialHeader.tsx'
-import TutorialScreen from '../components/training/TutorialScreen.tsx'
-import TutorialGuide from '../components/training/TutorialGuide.tsx'
-import IncomingCall from '../components/training/IncomingCall.tsx'
-import InCall from '../components/training/InCall.tsx'
-import guide from '../components/training/TutorialGuide.module.scss'
-import { useCallTimer } from '../hooks/useCallTimer.ts'
-import { useRedFlagKeys } from '../hooks/useRedFlagKeys.ts'
-import { saveRandomCall, saveTutorialDone } from '../lib/settingsStorage.ts'
-import { requestNotificationPermission } from '../lib/notification.ts'
-import { mockScenario } from '../mocks/scenario.ts'
-import styles from './TutorialPage.module.scss'
+import { useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router";
+import Button from "../components/ui/Button.tsx";
+import TutorialIntro from "../components/training/TutorialIntro.tsx";
+import TutorialHeader from "../components/training/TutorialHeader.tsx";
+import TutorialScreen from "../components/training/TutorialScreen.tsx";
+import TutorialGuide from "../components/training/TutorialGuide.tsx";
+import IncomingCall from "../components/training/IncomingCall.tsx";
+import InCall from "../components/training/InCall.tsx";
+import guide from "../components/training/TutorialGuide.module.scss";
+import { useCallTimer } from "../hooks/useCallTimer.ts";
+import { useRedFlagKeys } from "../hooks/useRedFlagKeys.ts";
+import { saveRandomCall, saveTutorialDone } from "../lib/settingsStorage.ts";
+import { requestNotificationPermission } from "../lib/notification.ts";
+import { mockScenario } from "../mocks/scenario.ts";
+import styles from "./TutorialPage.module.scss";
 
 type Step =
-  | 'intro'
-  | 'start'
-  | 'incoming'
-  | 'incomingHint'
-  | 'callListen'
-  | 'callRedFlag'
-  | 'volume'
-  | 'wellDone'
-  | 'safety'
-  | 'choice'
-  | 'completeOn'
-  | 'completeOff'
+  | "intro"
+  | "start"
+  | "incoming"
+  | "incomingHint"
+  | "callListen"
+  | "callRedFlag"
+  | "volume"
+  | "wellDone"
+  | "safety"
+  | "choice"
+  | "completeOn"
+  | "completeOff";
 
-const ORDER: Step[] = ['intro', 'start', 'incoming', 'incomingHint', 'callListen', 'callRedFlag', 'volume', 'wellDone', 'safety', 'choice']
+const ORDER: Step[] = [
+  "intro",
+  "start",
+  "incoming",
+  "incomingHint",
+  "callListen",
+  "callRedFlag",
+  "volume",
+  "wellDone",
+  "safety",
+  "choice",
+];
 
 // 진행바 칸 수 (10칸 기준)
 const PROGRESS: Record<Step, number> = {
@@ -45,87 +56,101 @@ const PROGRESS: Record<Step, number> = {
   choice: 9,
   completeOn: 10,
   completeOff: 10,
-}
+};
 
 // 잠시 보여준 뒤 다음 단계로 자동으로 넘어가는 화면
 const AUTO_NEXT: Partial<Record<Step, { next: Step; ms: number }>> = {
-  incoming: { next: 'incomingHint', ms: 1500 },
-  callListen: { next: 'callRedFlag', ms: 3000 },
-  callRedFlag: { next: 'volume', ms: 4000 },
-  wellDone: { next: 'safety', ms: 2500 },
-}
+  incoming: { next: "incomingHint", ms: 1500 },
+  callListen: { next: "callRedFlag", ms: 3000 },
+  callRedFlag: { next: "volume", ms: 4000 },
+  wellDone: { next: "safety", ms: 2500 },
+};
 
-const PRESSED_MS = 600
+const PRESSED_MS = 600;
 
-const safetyItems = ['실제 돈이 이동하지 않아요', '실제 문자나 기관의\n연락이 아니에요', '원하면 언제든\n훈련을 끝낼 수 있어요', '개인정보나 계좌번호는\n말하지 않아도 돼요']
+const safetyItems = [
+  "실제 돈이 이동하지 않아요",
+  "실제 문자나 기관의\n연락이 아니에요",
+  "원하면 언제든\n훈련을 끝낼 수 있어요",
+  "개인정보나 계좌번호는\n말하지 않아도 돼요",
+];
 
 // 처음 실행하면 인트로부터, 도움말에서 다시 보면 2번(시작) 화면부터 보여준다.
 function TutorialPage() {
-  const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
-  const replay = searchParams.has('replay')
-  const [step, setStep] = useState<Step>(replay ? 'start' : 'intro')
-  const [connectedAt, setConnectedAt] = useState<number | null>(null)
-  const [pressed, setPressed] = useState(false)
-  const seconds = useCallTimer(connectedAt)
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const replay = searchParams.has("replay");
+  const [step, setStep] = useState<Step>(replay ? "start" : "intro");
+  const [connectedAt, setConnectedAt] = useState<number | null>(null);
+  const [pressed, setPressed] = useState(false);
+  const seconds = useCallTimer(connectedAt);
 
   useEffect(() => {
-    const auto = AUTO_NEXT[step]
-    if (!auto) return
-    const timer = setTimeout(() => setStep(auto.next), auto.ms)
-    return () => clearTimeout(timer)
-  }, [step])
+    const auto = AUTO_NEXT[step];
+    if (!auto) return;
+    const timer = setTimeout(() => setStep(auto.next), auto.ms);
+    return () => clearTimeout(timer);
+  }, [step]);
 
   // 소리 버튼 두 개 누르기: 누른 그림을 잠깐 보여준 뒤 다음으로
   useEffect(() => {
-    if (!pressed) return
+    if (!pressed) return;
     const timer = setTimeout(() => {
-      setPressed(false)
-      setStep('wellDone')
-    }, PRESSED_MS)
-    return () => clearTimeout(timer)
-  }, [pressed])
+      setPressed(false);
+      setStep("wellDone");
+    }, PRESSED_MS);
+    return () => clearTimeout(timer);
+  }, [pressed]);
 
-  const pressVolume = () => setPressed(true)
-  useRedFlagKeys(step === 'volume' && !pressed, pressVolume)
+  const pressVolume = () => setPressed(true);
+  useRedFlagKeys(step === "volume" && !pressed, pressVolume);
 
   const back = () => {
-    if (step === 'start' && replay) {
-      navigate(-1)
-      return
+    if (step === "start" && replay) {
+      navigate(-1);
+      return;
     }
-    const previous = step === 'incomingHint' ? 'start' : ORDER[ORDER.indexOf(step) - 1]
-    if (previous) setStep(previous)
-  }
+    const previous =
+      step === "incomingHint" ? "start" : ORDER[ORDER.indexOf(step) - 1];
+    if (previous) setStep(previous);
+  };
 
   const accept = () => {
-    setConnectedAt(Date.now())
-    setStep('callListen')
-  }
+    setConnectedAt(Date.now());
+    setStep("callListen");
+  };
 
   const choose = (randomCall: boolean) => {
-    if (randomCall) requestNotificationPermission()
-    saveRandomCall(randomCall)
-    setStep(randomCall ? 'completeOn' : 'completeOff')
-  }
+    if (randomCall) requestNotificationPermission();
+    saveRandomCall(randomCall);
+    setStep(randomCall ? "completeOn" : "completeOff");
+  };
 
   const finish = () => {
-    saveTutorialDone()
-    navigate('/', { replace: true })
-  }
+    saveTutorialDone();
+    navigate("/", { replace: true });
+  };
 
-  const isComplete = step === 'completeOn' || step === 'completeOff'
-  const header = step !== 'intro' && <TutorialHeader progress={PROGRESS[step]} onBack={isComplete ? undefined : back} />
+  const isComplete = step === "completeOn" || step === "completeOff";
+  const header = step !== "intro" && (
+    <TutorialHeader
+      progress={PROGRESS[step]}
+      onBack={isComplete ? undefined : back}
+    />
+  );
 
-  const callerProps = { callerName: mockScenario.callerName, callerNumber: mockScenario.callerNumber }
+  const callerProps = {
+    callerName: mockScenario.callerName,
+    callerNumber: mockScenario.callerNumber,
+  };
 
   return (
     <div className={styles.tutorial}>
       {header}
 
-      {step === 'intro' && <TutorialIntro onStart={() => setStep('start')} />}
+      {step === "intro" && <TutorialIntro onStart={() => setStep("start")} />}
 
-      {step === 'start' && (
+      {step === "start" && (
         <TutorialScreen
           titleTop={272}
           title={
@@ -140,18 +165,26 @@ function TutorialPage() {
           sub="실제 전화처럼 한 번 연습해 볼게요"
           subClassName={styles.muted}
           footer={
-            <Button className={styles.startFooter} onClick={() => setStep('incoming')}>
+            <Button
+              className={styles.startFooter}
+              onClick={() => setStep("incoming")}
+            >
               훈련 방법 익히기 시작
             </Button>
           }
         />
       )}
 
-      {(step === 'incoming' || step === 'incomingHint') && (
+      {(step === "incoming" || step === "incomingHint") && (
         <>
-          <IncomingCall status="" {...callerProps} onAccept={accept} onDecline={() => {}} />
-          {step === 'incomingHint' && (
-            <TutorialGuide top={470} highlightAccept>
+          <IncomingCall
+            status=""
+            {...callerProps}
+            onAccept={accept}
+            onDecline={() => {}}
+          />
+          {step === "incomingHint" && (
+            <TutorialGuide top={310} highlightAccept>
               <p className={guide.text}>
                 전화가 온 것 같은데
                 <br />
@@ -162,12 +195,22 @@ function TutorialPage() {
         </>
       )}
 
-      {(step === 'callListen' || step === 'callRedFlag') && (
+      {(step === "callListen" || step === "callRedFlag") && (
         <>
-          <InCall {...callerProps} seconds={seconds} redFlagCount={0} showStatus={false} onEnd={() => {}} />
-          {step === 'callListen' ? (
+          <InCall
+            {...callerProps}
+            seconds={seconds}
+            redFlagCount={0}
+            showStatus={false}
+            onEnd={() => {}}
+          />
+          {step === "callListen" ? (
             <TutorialGuide top={300}>
-              <img className={guide.icon} src="/assets/icons/result-speaker.svg" alt="" />
+              <img
+                className={guide.icon}
+                src="/assets/icons/result-speaker.svg"
+                alt=""
+              />
               <p className={guide.text}>
                 뭐라고 하는지
                 <br />
@@ -176,7 +219,9 @@ function TutorialPage() {
             </TutorialGuide>
           ) : (
             <TutorialGuide top={280}>
-              <p className={guide.quote}>{'"지금 바로 안전계좌로\n돈을 입금하셔야 합니다"'}</p>
+              <p className={guide.quote}>
+                {'"지금 바로 안전계좌로\n돈을 입금하셔야 합니다"'}
+              </p>
               <p className={guide.text}>
                 돈을 입금하라니!
                 <br />
@@ -187,7 +232,7 @@ function TutorialPage() {
         </>
       )}
 
-      {step === 'volume' && (
+      {step === "volume" && (
         <TutorialScreen
           titleTop={164}
           title={
@@ -200,26 +245,35 @@ function TutorialPage() {
           }
         >
           {/* 키보드 A+D가 소리 버튼 두 개 역할. 키보드가 없을 때를 위해 그림을 눌러도 넘어간다. */}
-          <div className={styles.volume} onClick={pressVolume} role="img" aria-label="휴대폰 옆 소리 버튼 두 개를 함께 누르는 손">
+          <div
+            className={styles.volume}
+            onClick={pressVolume}
+            role="img"
+            aria-label="휴대폰 옆 소리 버튼 두 개를 함께 누르는 손"
+          >
             <img src="/assets/images/volume-press-1.png" alt="" />
           </div>
         </TutorialScreen>
       )}
 
-      {step === 'wellDone' && (
+      {step === "wellDone" && (
         <TutorialScreen
           titleTop={206}
           title={<em>잘하셨어요!</em>}
-          sub={'훈련에서도 수상한 문장이 들리면\n똑같이 눌러 주세요'}
+          sub={"훈련에서도 수상한 문장이 들리면\n똑같이 눌러 주세요"}
           subClassName={styles.largeSub}
         >
-          <img className={styles.check} src="/assets/images/check-badge.png" alt="" />
+          <img
+            className={styles.check}
+            src="/assets/images/check-badge.png"
+            alt=""
+          />
         </TutorialScreen>
       )}
 
-      {step === 'safety' && (
+      {step === "safety" && (
         <TutorialScreen
-          titleTop={133}
+          titleTop={115}
           title={
             <>
               훈련용 전화는
@@ -227,7 +281,7 @@ function TutorialPage() {
               <em>안심하고 받으세요</em>
             </>
           }
-          footer={<Button onClick={() => setStep('choice')}>확인했어요</Button>}
+          footer={<Button onClick={() => setStep("choice")}>확인했어요</Button>}
         >
           <ul className={styles.safetyList}>
             {safetyItems.map((item) => (
@@ -242,7 +296,7 @@ function TutorialPage() {
         </TutorialScreen>
       )}
 
-      {step === 'choice' && (
+      {step === "choice" && (
         <TutorialScreen
           titleTop={260}
           title={
@@ -258,7 +312,11 @@ function TutorialPage() {
             <Button className={styles.yes} onClick={() => choose(true)}>
               네, 유사하게 훈련할래요!
             </Button>
-            <button type="button" className={styles.no} onClick={() => choose(false)}>
+            <button
+              type="button"
+              className={styles.no}
+              onClick={() => choose(false)}
+            >
               아니요, 이대로도 충분해요
             </button>
           </div>
@@ -275,19 +333,27 @@ function TutorialPage() {
               <em>전부 익혔어요!</em>
             </>
           }
-          sub={step === 'completeOn' ? '이제부터 아무 때나\n훈련 전화가 와요' : '홈 화면에서 언제든\n훈련할 수 있어요'}
-          subClassName={step === 'completeOff' ? styles.muted : undefined}
+          sub={
+            step === "completeOn"
+              ? "이제부터 아무 때나\n훈련 전화가 와요"
+              : "홈 화면에서 언제든\n훈련할 수 있어요"
+          }
+          subClassName={step === "completeOff" ? styles.muted : undefined}
           footer={<Button onClick={finish}>홈으로</Button>}
         >
           <img
-            className={step === 'completeOff' ? `${styles.shield} ${styles.shieldOff}` : styles.shield}
+            className={
+              step === "completeOff"
+                ? `${styles.shield} ${styles.shieldOff}`
+                : styles.shield
+            }
             src="/assets/images/shield-check.png"
             alt=""
           />
         </TutorialScreen>
       )}
     </div>
-  )
+  );
 }
 
-export default TutorialPage
+export default TutorialPage;
