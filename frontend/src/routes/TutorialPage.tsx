@@ -325,7 +325,7 @@ function TutorialPage() {
 
       {isComplete && (
         <TutorialScreen
-          titleTop={138}
+          titleTop={160}
           title={
             <>
               훈련 방법을
@@ -338,15 +338,15 @@ function TutorialPage() {
               ? "이제부터 아무 때나 훈련 전화가 와요"
               : "홈 화면에서 언제든 훈련할 수 있어요"
           }
-          subClassName={step === "completeOff" ? styles.muted : undefined}
+          subClassName={
+            step === "completeOff"
+              ? `${styles.completeSub} ${styles.muted}`
+              : styles.completeSub
+          }
           footer={<Button onClick={finish}>홈으로</Button>}
         >
           <img
-            className={
-              step === "completeOff"
-                ? `${styles.shield} ${styles.shieldOff}`
-                : styles.shield
-            }
+            className={styles.shield}
             src="/assets/images/shield-check.png"
             alt=""
           />
