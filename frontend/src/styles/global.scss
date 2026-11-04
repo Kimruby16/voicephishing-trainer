@@ -6,6 +6,12 @@
   box-sizing: border-box;
 }
 
+// 앱 공통 스크롤바: 얇은 노란 막대
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba($color-accent, 0.55) transparent;
+}
+
 html,
 body {
   margin: 0;
