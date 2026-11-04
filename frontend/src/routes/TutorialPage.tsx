@@ -70,9 +70,9 @@ const PRESSED_MS = 600;
 
 const safetyItems = [
   "실제 돈이 이동하지 않아요",
-  "실제 문자나 기관의\n연락이 아니에요",
-  "원하면 언제든\n훈련을 끝낼 수 있어요",
-  "개인정보나 계좌번호는\n말하지 않아도 돼요",
+  "실제 문자나 기관의 연락이 아니에요",
+  "원하면 언제든 훈련을 끝낼 수 있어요",
+  "개인정보나 계좌번호는 말하지 않아도 돼요",
 ];
 
 // 처음 실행하면 인트로부터, 도움말에서 다시 보면 2번(시작) 화면부터 보여준다.
@@ -283,6 +283,11 @@ function TutorialPage() {
           }
           footer={<Button onClick={() => setStep("choice")}>확인했어요</Button>}
         >
+          <img
+            className={styles.safetyShield}
+            src="/assets/images/shield-check.png"
+            alt=""
+          />
           <ul className={styles.safetyList}>
             {safetyItems.map((item) => (
               <li key={item} className={styles.safetyItem}>
