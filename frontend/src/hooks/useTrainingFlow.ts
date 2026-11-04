@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { mockScenario } from '../mocks/scenario.ts'
 import { saveResult } from '../lib/resultStorage.ts'
+import { releaseLockScreen, stopRinging } from '../lib/native.ts'
 import type { RedFlagId, TrainingPhase, TrainingResult, TrainingSession } from '../types/training.ts'
 
 const RESULT_DELAY_MS = 2000
@@ -29,9 +30,19 @@ export function useTrainingFlow() {
     if (location.state) navigate('.', { replace: true, state: null })
   }, [location.state, navigate])
 
+  // 앱: 훈련 화면을 벗어나면(거절·결과 확인·중단·뒤로가기 모두) 벨소리를 멈추고 잠금화면 위 표시를 해제한다.
+  // (개발 서버의 StrictMode에서는 처음에 한 번 더 실행되지만, 앱은 배포용 빌드라 화면을 떠날 때만 실행된다)
+  useEffect(
+    () => () => {
+      void stopRinging()
+      void releaseLockScreen()
+    },
+    [],
+  )
+
   const phase = session?.phase
 
-  const setPhase = (next: TrainingPhase) => setSession((prev) => (prev ? { ...prev, phase: next } : prev))
+  const setPhase =(next: TrainingPhase) => setSession((prev) => (prev ? { ...prev, phase: next } : prev))
 
   // 통화 중: 시나리오 길이가 지나면 상대가 끊는다.
   useEffect(() => {
@@ -64,7 +75,9 @@ export function useTrainingFlow() {
     return () => clearTimeout(timer)
   }, [phase, session, scenario.redFlags])
 
+  // 앱: 벨소리를 멈추고, 잠금화면 위에 떠 있었다면 통화가 끝날 때까지 그대로 둔다.
   const accept = () => {
+    void stopRinging()
     setConnectedAt(Date.now())
     setPhase('calling')
   }

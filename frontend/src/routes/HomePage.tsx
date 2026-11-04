@@ -6,6 +6,7 @@ import type { TrainingStartState } from '../hooks/useTrainingFlow.ts'
 import { loadResults } from '../lib/resultStorage.ts'
 import { loadRandomCall, saveRandomCall } from '../lib/settingsStorage.ts'
 import { requestNotificationPermission } from '../lib/notification.ts'
+import { syncCallSchedule } from '../lib/callSchedule.ts'
 import styles from './HomePage.module.scss'
 
 const SCENE_HEIGHT = 400
@@ -46,6 +47,8 @@ function HomePage() {
     if (!randomCall) requestNotificationPermission()
     saveRandomCall(!randomCall)
     setRandomCall(!randomCall)
+    // 앱: 켜면 다음 전화 시각을 예약하고, 끄면 취소한다.
+    syncCallSchedule()
   }
 
   return (

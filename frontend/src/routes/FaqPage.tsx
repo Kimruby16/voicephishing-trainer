@@ -16,6 +16,7 @@ function FaqPage() {
 
   return (
     <div className={styles.faq}>
+      <div className={page.statusCover} />
       <div className={styles.back}>
         <BackButton onClick={() => navigate('/help')} />
       </div>
