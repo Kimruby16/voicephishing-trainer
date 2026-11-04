@@ -6,14 +6,13 @@
   left: 14px;
   z-index: 5;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 16px;
 }
 
 .progress {
   display: flex;
   flex: 1;
-  margin-top: 10px;
 }
 
 // 뒤로가기가 없는 화면도 진행바 위치는 같게 둔다.
