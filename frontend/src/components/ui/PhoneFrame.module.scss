@@ -57,6 +57,8 @@
   .frame {
     width: 100%;
     height: 100dvh;
+    // 화면은 상태바 뒤까지 올라가지만, 아래쪽은 시스템 내비게이션 바 위에서 끝낸다.
+    padding-bottom: var(--safe-area-inset-bottom, 0px);
     border-radius: 0;
     box-shadow: none;
   }

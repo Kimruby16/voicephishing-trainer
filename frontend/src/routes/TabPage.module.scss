@@ -1,5 +1,16 @@
 @use '../styles/variables' as *;
 
+// 앱: 스크롤되는 내용이 상태바 글자와 겹치지 않게 그 자리를 배경색으로 가린다. 웹에서는 높이 0.
+.statusCover {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 2;
+  height: var(--safe-area-inset-top, 0px);
+  background: $color-bg;
+}
+
 // 오답노트·도움말·예방수칙·자주 묻는 질문 공통 배치
 .page {
   display: flex;
