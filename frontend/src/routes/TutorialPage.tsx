@@ -105,9 +105,15 @@ function TutorialPage() {
   const pressVolume = () => setPressed(true);
   useRedFlagKeys(step === "volume" && !pressed, pressVolume);
 
+  const isComplete = step === "completeOn" || step === "completeOff";
+
   const back = () => {
     if (step === "start" && replay) {
       navigate(-1);
+      return;
+    }
+    if (isComplete) {
+      setStep("choice");
       return;
     }
     const previous =
@@ -131,12 +137,8 @@ function TutorialPage() {
     navigate("/", { replace: true });
   };
 
-  const isComplete = step === "completeOn" || step === "completeOff";
   const header = step !== "intro" && (
-    <TutorialHeader
-      progress={PROGRESS[step]}
-      onBack={isComplete ? undefined : back}
-    />
+    <TutorialHeader progress={PROGRESS[step]} onBack={back} />
   );
 
   const callerProps = {
