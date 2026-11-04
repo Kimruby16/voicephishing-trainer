@@ -298,7 +298,7 @@ function TutorialPage() {
 
       {step === "choice" && (
         <TutorialScreen
-          titleTop={260}
+          titleTop={250}
           title={
             <>
               실제와 같은 훈련을 위해
@@ -333,12 +333,6 @@ function TutorialPage() {
               <em>전부 익혔어요!</em>
             </>
           }
-          sub={
-            step === "completeOn"
-              ? "이제부터 아무 때나\n훈련 전화가 와요"
-              : "홈 화면에서 언제든\n훈련할 수 있어요"
-          }
-          subClassName={step === "completeOff" ? styles.muted : undefined}
           footer={<Button onClick={finish}>홈으로</Button>}
         >
           <img
