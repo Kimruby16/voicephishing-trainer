@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 웹 $color-bg와 같은 색. 상태바·내비게이션 바 뒤 배경 -->
+    <color name="app_background">#1E3A5F</color>
+</resources>

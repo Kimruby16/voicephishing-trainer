@@ -13,6 +13,8 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- 상태바·내비게이션 바 뒤 배경을 앱 배경색으로 (아이콘 색은 capacitor.config.json SystemBars) -->
+        <item name="android:windowBackground">@color/app_background</item>
     </style>
 
 

@@ -49,6 +49,19 @@
   background: rgba(255, 255, 255, 0.36);
 }
 
+// 앱에서는 화면 폭과 상관없이 폰 박스 없이 전체 화면
+.native {
+  align-items: stretch;
+  background: $color-bg;
+
+  .frame {
+    width: 100%;
+    height: 100dvh;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
 @media (max-width: $mobile-breakpoint) {
   .page {
     align-items: stretch;
