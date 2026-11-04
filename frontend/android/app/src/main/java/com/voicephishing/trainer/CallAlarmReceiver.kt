@@ -15,7 +15,9 @@ class CallAlarmReceiver : BroadcastReceiver() {
             intent.getStringExtra(CallNotifier.EXTRA_CALLER_NAME) ?: "",
             intent.getStringExtra(CallNotifier.EXTRA_CALLER_NUMBER) ?: "",
         )
-        Log.i(CallNotifier.TAG, "알람 수신 (앱 화면 보임: ${FakeCallState.appVisible})")
+        Log.i(CallNotifier.TAG, "알람 수신 (앱 화면 보임: ${FakeCallState.appVisible}, 훈련 중: ${FakeCallState.busy})")
+
+        if (FakeCallState.busy) return
 
         if (FakeCallState.appVisible) {
             CallNotifier.ringInApp(context)

@@ -15,6 +15,10 @@ object FakeCallState {
     @Volatile
     var appVisible = false
 
+    // 훈련·튜토리얼 중이면 예약 시각이 되어도 전화를 띄우지 않는다 (웹이 화면을 옮길 때 알려준다).
+    @Volatile
+    var busy = false
+
     fun incoming(call: Call) {
         pendingCall = call
         listener?.invoke(call)

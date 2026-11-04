@@ -11,6 +11,7 @@ type CallStatus = { notifications: boolean; fullScreenIntent: boolean; exactAlar
 type FakeCallPlugin = {
   scheduleCall(options: { seconds: number } & CallInfo): Promise<{ exact: boolean }>
   cancelCall(): Promise<void>
+  setBusy(options: { busy: boolean }): Promise<void>
   stopRinging(): Promise<void>
   releaseLockScreen(): Promise<void>
   getLaunchState(): Promise<LaunchState>
@@ -27,6 +28,9 @@ export const isNative = Capacitor.isNativePlatform()
 export const scheduleCall = (seconds: number, call: CallInfo) => FakeCall.scheduleCall({ seconds, ...call })
 
 export const cancelCall = () => FakeCall.cancelCall()
+
+// 훈련·튜토리얼 중에는 예약 시각이 되어도 전화를 띄우지 않게 한다.
+export const setCallBusy = (busy: boolean) => FakeCall.setBusy({ busy })
 
 export const stopRinging = () => (isNative ? FakeCall.stopRinging() : Promise.resolve())
 

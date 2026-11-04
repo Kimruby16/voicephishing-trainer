@@ -45,6 +45,12 @@ class FakeCallPlugin : Plugin() {
     }
 
     @PluginMethod
+    fun setBusy(call: PluginCall) {
+        FakeCallState.busy = call.getBoolean("busy", false)!!
+        call.resolve()
+    }
+
+    @PluginMethod
     fun stopRinging(call: PluginCall) {
         CallNotifier.stop(context)
         FakeCallState.clear()
