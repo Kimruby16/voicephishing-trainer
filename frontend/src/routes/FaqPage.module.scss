@@ -1,0 +1,46 @@
+@use '../styles/variables' as *;
+
+.faq {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.back {
+  position: absolute;
+  top: 50px;
+  left: 14px;
+}
+
+.page {
+  padding-bottom: 40px;
+}
+
+.list {
+  margin-top: -3px;
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.question {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 25px;
+
+  span {
+    margin-right: 8px;
+    color: $color-accent;
+  }
+}
+
+.answer {
+  font-size: 16px;
+  line-height: 24px;
+  color: rgba(255, 255, 255, 0.75);
+}

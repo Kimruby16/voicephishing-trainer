@@ -1,0 +1,64 @@
+@use '../../styles/variables' as *;
+
+.page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100dvh;
+  background: $color-page;
+}
+
+.frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: $frame-width;
+  height: min($frame-height, 100dvh);
+  overflow: hidden;
+  background: $color-bg;
+  border-radius: 24px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+
+.content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.homeBar {
+  position: absolute;
+  bottom: 5px;
+  left: 50%;
+  z-index: 10;
+  width: 126px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.55);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+// 화면이 data-home-bar 속성으로 홈 바를 숨기거나 흐리게 할 수 있다.
+.frame:has([data-home-bar='hidden']) .homeBar {
+  display: none;
+}
+
+.frame:has([data-home-bar='dim']) .homeBar {
+  background: rgba(255, 255, 255, 0.36);
+}
+
+@media (max-width: $mobile-breakpoint) {
+  .page {
+    align-items: stretch;
+    background: $color-bg;
+  }
+
+  .frame {
+    width: 100%;
+    height: 100dvh;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}

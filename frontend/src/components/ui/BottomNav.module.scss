@@ -1,0 +1,39 @@
+@use "../../styles/variables" as *;
+
+.bottomNav {
+  display: flex;
+  flex-shrink: 0;
+  align-items: flex-start;
+  height: 120px;
+  padding: 16px 8px 0;
+  background: $color-tab-bar;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.tab {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 21px;
+  text-decoration: none;
+
+  .icon {
+    width: 28px;
+    height: 28px;
+    opacity: 0.5;
+  }
+}
+
+.active {
+  color: $color-text;
+  font-weight: 700;
+
+  .icon {
+    opacity: 1;
+  }
+}

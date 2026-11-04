@@ -1,0 +1,32 @@
+@use '../styles/variables' as *;
+
+// 오답노트·도움말·예방수칙·자주 묻는 질문 공통 배치
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 102px $side-padding 24px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.itemTitle {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 25px;
+
+  em {
+    font-style: normal;
+    color: $color-accent;
+  }
+}
+
+.itemSub {
+  font-size: 14px;
+  line-height: 20px;
+  color: rgba(255, 255, 255, 0.7);
+}

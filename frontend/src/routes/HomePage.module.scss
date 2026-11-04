@@ -1,0 +1,221 @@
+@use "../styles/variables" as *;
+
+// 위(제목·토글) / 가운데(낚시 그림) / 아래(버튼) 세 덩어리로 쌓는다.
+// 화면이 짧으면 가운데 그림만 통째로 작아진다.
+.home {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  // 화면이 길어 물 이미지가 버튼 아래까지 닿지 않을 때 보이는 색 (물 이미지 바닥색)
+  background: #289fdc;
+}
+
+.header {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  height: 150px;
+  background: $color-bg;
+}
+
+.weekly {
+  position: absolute;
+  top: 56px;
+  left: 16px;
+  font-size: 16px;
+  line-height: 24px;
+
+  em {
+    font-style: normal;
+    font-weight: 700;
+    color: $color-accent;
+  }
+}
+
+.toggle {
+  position: absolute;
+  top: 85px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 7px 8px 7px 14px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.switch {
+  position: relative;
+  width: 44px;
+  height: 26px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.25);
+  transition: background 0.2s ease;
+
+  &::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 0.2s ease;
+  }
+}
+
+.on {
+  background: $color-accent;
+
+  &::after {
+    transform: translateX(18px);
+  }
+}
+
+// 그림이 들어갈 남는 공간. 물은 아래 버튼 뒤까지 이어진다.
+.sceneArea {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: $color-bg;
+}
+
+// Figma 좌표(÷ 1.905)에서 y 150~550 구간을 360 × 400 캔버스로 옮겼다.
+.canvas {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 360px;
+  height: 400px;
+  transform-origin: top center;
+
+  > * {
+    position: absolute;
+    max-width: none;
+  }
+}
+
+// 물 이미지 양옆에 좌우 반전 사본을 붙여, 화면이 넓거나 그림이 작아져도 빈틈이 없게 한다.
+.water {
+  top: 33px;
+  width: 431px;
+  height: 567px;
+}
+
+.waterLeft {
+  left: -468px;
+  transform: scaleX(-1);
+}
+
+.waterCenter {
+  left: -37px;
+}
+
+.waterRight {
+  left: 394px;
+  transform: scaleX(-1);
+}
+
+.line {
+  top: 0;
+  left: 0;
+  // 낚싯대 끝과 줄 시작점이 어긋나지 않도록 배와 같은 모션을 사용한다.
+  transform-origin: 0 0;
+  animation: bob 3.2s ease-in-out infinite;
+}
+
+// 배 전체가 보이도록 Figma보다 오른쪽으로 옮겼다 (크기는 Figma와 같은 비율).
+.boat {
+  top: 7px;
+  left: 0;
+  width: 282px;
+  height: 188px;
+  transform-origin: 0 0;
+  animation: bob 3.2s ease-in-out infinite;
+}
+
+// 배가 물결에 따라 위아래로 살짝 흔들린다.
+@keyframes bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+
+  50% {
+    transform: translateY(3px) rotate(-1deg);
+  }
+}
+
+.bag {
+  top: 239px;
+  left: 25px;
+  width: 140px;
+  height: 127px;
+  // 배·낚싯줄과 같은 기준으로 움직여 갈고리에 매달린 연결감을 유지한다.
+  transform-origin: 0 0;
+  animation: bob 3.2s ease-in-out infinite;
+}
+
+.bubble {
+  transform: scaleX(-1) rotate(-3deg);
+  animation: float 3s ease-in-out infinite;
+}
+
+// 기포가 위아래로 떠다닌다 (기포마다 시작 시점이 다름).
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0) scaleX(-1) rotate(-3deg);
+  }
+
+  50% {
+    transform: translateY(-8px) scaleX(-1) rotate(-3deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boat,
+  .line,
+  .bag,
+  .bubble {
+    animation: none;
+  }
+}
+
+.speech {
+  top: 278px;
+  left: 200px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
+  color: $color-bg;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 22px;
+  text-align: center;
+
+  // 왼쪽을 가리키는 말풍선 꼬리
+  &::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: -8px;
+    border-top: 9px solid transparent;
+    border-right: 10px solid #fff;
+    border-bottom: 9px solid transparent;
+    transform: translateY(-50%);
+  }
+}
+
+.footer {
+  position: relative;
+  flex-shrink: 0;
+  padding: 0 60px 44px;
+}

@@ -1,0 +1,111 @@
+@use '../../styles/variables' as *;
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+}
+
+.title {
+  flex: 1;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 25px;
+  white-space: pre-line;
+}
+
+.chevron {
+  width: 20px;
+  height: 20px;
+  opacity: 0.6;
+}
+
+// 놓친 말: 카드 모양
+.missed {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 18px 20px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+// 찾은 말: 체크 원 + 제목 한 줄
+.found {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 12px 0;
+
+  .header {
+    align-items: center;
+    gap: 14px;
+  }
+}
+
+.check {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: $color-accent;
+
+  img {
+    width: 22px;
+    height: 22px;
+  }
+}
+
+.quote {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 24px;
+  color: rgba(255, 255, 255, 0.9);
+  white-space: pre-line;
+}
+
+.replay {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  padding: 8px 14px 8px 12px;
+  border-radius: 10px;
+  background: rgba(250, 185, 91, 0.16);
+  color: $color-accent;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 22px;
+
+  img {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.label {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.body {
+  font-size: 16px;
+  line-height: 24px;
+  white-space: pre-line;
+}

@@ -1,0 +1,32 @@
+import { createBrowserRouter } from 'react-router'
+import RootLayout from './RootLayout.tsx'
+import TabLayout from './TabLayout.tsx'
+import HomePage from './HomePage.tsx'
+import WrongNotesPage from './WrongNotesPage.tsx'
+import PreventionPage from './PreventionPage.tsx'
+import HelpPage from './HelpPage.tsx'
+import TrainingPage from './TrainingPage.tsx'
+import WrongNoteDetailPage from './WrongNoteDetailPage.tsx'
+import FaqPage from './FaqPage.tsx'
+import TutorialPage from './TutorialPage.tsx'
+
+export const router = createBrowserRouter([
+  {
+    element: <RootLayout />,
+    children: [
+      {
+        element: <TabLayout />,
+        children: [
+          { path: '/', element: <HomePage /> },
+          { path: '/wrong-notes', element: <WrongNotesPage /> },
+          { path: '/prevention', element: <PreventionPage /> },
+          { path: '/help', element: <HelpPage /> },
+        ],
+      },
+      { path: '/training', element: <TrainingPage /> },
+      { path: '/wrong-notes/:id', element: <WrongNoteDetailPage /> },
+      { path: '/help/faq', element: <FaqPage /> },
+      { path: '/tutorial', element: <TutorialPage /> },
+    ],
+  },
+])

@@ -1,0 +1,50 @@
+@use "../../styles/variables" as *;
+
+// 튜토리얼 안내 화면 공통: 제목 / 가운데 내용(남는 높이를 채움) / 아래 버튼
+.screen {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 $side-padding 60px;
+}
+
+.title {
+  flex-shrink: 0;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 37px;
+  text-align: center;
+
+  em {
+    font-style: normal;
+    color: $color-accent;
+  }
+}
+
+.sub {
+  flex-shrink: 0;
+  margin-top: 12px;
+  font-size: 16px;
+  line-height: 24px;
+  text-align: center;
+  white-space: pre-line;
+}
+
+.content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  min-height: 0;
+  // 화면이 짧아 목록이 다 안 들어가면 버튼 위에서 스크롤된다.
+  overflow-y: auto;
+}
+
+.footer {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+}
