@@ -1,12 +1,12 @@
 @use '../../styles/variables' as *;
 
-// 제목이 한 줄이든 두 줄이든 닫힌 카드 높이가 같도록 두 줄 높이를 확보한다.
+// 제목 길이가 달라도 닫힌 카드 높이가 비슷하도록 최소 높이를 둔다.
 .header {
   display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
-  min-height: 54px;
+  min-height: 40px;
   text-align: left;
 }
 
@@ -24,8 +24,9 @@
   opacity: 0.6;
 }
 
-// 놓친 말: 카드 모양
-.missed {
+// 놓친 말과 찾은 말 모두 같은 카드 모양
+.missed,
+.found {
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -34,13 +35,8 @@
   background: rgba(255, 255, 255, 0.06);
 }
 
-// 찾은 말: 체크 원 + 제목 한 줄
+// 찾은 말: 제목 앞에 체크 원
 .found {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 12px 0;
-
   .header {
     align-items: center;
     gap: 14px;
