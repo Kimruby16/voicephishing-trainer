@@ -258,9 +258,10 @@ function TutorialPage() {
 
       {step === "wellDone" && (
         <TutorialScreen
-          titleTop={206}
-          title={<em>잘하셨어요!</em>}
+          titleTop={280}
+          title={<em className={styles.wellDoneTitle}>잘하셨어요!</em>}
           sub={"훈련에서도 수상한 문장이 들리면\n똑같이 눌러 주세요"}
+          subClassName={styles.wellDoneSub}
         >
           <img
             className={styles.check}
