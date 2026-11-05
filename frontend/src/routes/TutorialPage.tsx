@@ -154,7 +154,7 @@ function TutorialPage() {
 
       {step === "start" && (
         <TutorialScreen
-          titleTop={272}
+          titleTop={330}
           title={
             <>
               보이스피싱 훈련 전,
@@ -167,10 +167,7 @@ function TutorialPage() {
           sub="실제 전화처럼 한 번 연습해 볼게요"
           subClassName={styles.muted}
           footer={
-            <Button
-              className={styles.startFooter}
-              onClick={() => setStep("incoming")}
-            >
+            <Button onClick={() => setStep("incoming")}>
               훈련 방법 익히기 시작
             </Button>
           }
@@ -186,7 +183,7 @@ function TutorialPage() {
             onDecline={() => {}}
           />
           {step === "incomingHint" && (
-            <TutorialGuide top={310} highlightAccept>
+            <TutorialGuide top={340} highlightAccept>
               <p className={guide.text}>
                 전화가 온 것 같은데
                 <br />
@@ -236,13 +233,14 @@ function TutorialPage() {
 
       {step === "volume" && (
         <TutorialScreen
-          titleTop={164}
+          titleTop={200}
           title={
             <>
               보이스피싱범 같을 땐
               <br />
               <em>소리 버튼 두 개</em>를
-              <br />한 번에 눌러 주세요!
+              <br />
+              <em>한 번에</em> 눌러 주세요!
             </>
           }
         >
@@ -260,10 +258,10 @@ function TutorialPage() {
 
       {step === "wellDone" && (
         <TutorialScreen
-          titleTop={206}
-          title={<em>잘하셨어요!</em>}
+          titleTop={280}
+          title={<em className={styles.wellDoneTitle}>잘하셨어요!</em>}
           sub={"훈련에서도 수상한 문장이 들리면\n똑같이 눌러 주세요"}
-          subClassName={styles.largeSub}
+          subClassName={styles.wellDoneSub}
         >
           <img
             className={styles.check}
@@ -275,7 +273,7 @@ function TutorialPage() {
 
       {step === "safety" && (
         <TutorialScreen
-          titleTop={180}
+          titleTop={200}
           title={
             <>
               훈련용 전화는
@@ -289,7 +287,7 @@ function TutorialPage() {
             {safetyItems.map((item) => (
               <li key={item} className={styles.safetyItem}>
                 <span className={styles.safetyCheck}>
-                  <img src="/assets/icons/result-check.svg" alt="" />
+                  <img src="/assets/icons/safety-check.svg" alt="" />
                 </span>
                 {item}
               </li>
@@ -305,7 +303,8 @@ function TutorialPage() {
             <>
               실제와 같은 훈련을 위해
               <br />
-              <em>언제든지 전화</em>가 오게 할까요?
+              <em>언제든지 전화</em>가{" "}
+              <span className={styles.noWrap}>오게 할까요?</span>
             </>
           }
           sub="나중에 홈에서 언제든 바꿀 수 있어요"
@@ -327,7 +326,7 @@ function TutorialPage() {
 
       {isComplete && (
         <TutorialScreen
-          titleTop={160}
+          titleTop={240}
           title={
             <>
               훈련 방법을

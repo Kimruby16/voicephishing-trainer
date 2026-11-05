@@ -71,12 +71,10 @@ function TrainingPage() {
         <Modal
           title={
             <>
-              지금 훈련을
-              <br />
-              <em>끝낼까요?</em>
+              지금 훈련을 <em>끝낼까요?</em>
             </>
           }
-          description="끝내도 언제든 다시 할 수 있어요"
+          description="끝내도 언제든 다시 훈련할 수 있어요"
           actions={
             <>
               <Button variant="secondary" size="medium" onClick={confirmQuit}>

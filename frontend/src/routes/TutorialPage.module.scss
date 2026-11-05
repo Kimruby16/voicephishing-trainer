@@ -9,12 +9,20 @@
 }
 
 .muted {
-  color: rgba(255, 255, 255, 0.7);
+  color: #d1d5db;
 }
 
-.largeSub {
-  font-size: 18px;
-  line-height: 24px;
+.noWrap {
+  white-space: nowrap;
+}
+
+.wellDoneTitle {
+  font-size: 31px;
+}
+
+.wellDoneSub {
+  font-size: 24px;
+  line-height: 34px;
 }
 
 .completeSub {
@@ -23,6 +31,7 @@
 
 // 가운데 이미지: 공간이 부족하면 비율을 유지하며 줄어든다.
 .image {
+  min-height: 0;
   max-width: 100%;
   max-height: 100%;
   object-fit: cover;
@@ -32,7 +41,7 @@
   position: relative;
   max-height: 100%;
   height: 278px;
-  margin-top: 38px;
+  margin-top: 60px;
   aspect-ratio: 304 / 278;
   cursor: pointer;
 
@@ -66,7 +75,7 @@
 .check {
   composes: image;
   height: 196px;
-  margin-top: 28px;
+  margin-top: 40px;
   aspect-ratio: 472 / 431;
   animation: pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
@@ -87,7 +96,7 @@
 .shield {
   composes: image;
   height: 225px;
-  margin-top: 10px;
+  margin-top: 35px;
   aspect-ratio: 1;
   animation: pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
@@ -101,20 +110,21 @@
 }
 
 .safetyList {
-  width: 100%;
-  margin: 20px 0 0;
-  padding: 0 14px;
+  width: 84%;
+  margin: 26px auto 0;
+  padding: 0;
 }
 
 .safetyItem {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 22px;
   padding: 8px 0;
-  font-size: 16px;
+  font-size: 23px;
   font-weight: 500;
-  line-height: 24px;
+  line-height: 32px;
   letter-spacing: -0.02em;
+  word-break: keep-all;
 }
 
 .safetyCheck {
@@ -122,14 +132,15 @@
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   background: $color-accent;
 
+  // 그림 안 여백이 투명해서 원과 같은 크기로 넣는다. 이때 체크 선 굵기가 2.4px이 된다.
   img {
-    width: 14px;
-    height: 14px;
+    width: 24px;
+    height: 24px;
   }
 }
 
@@ -137,8 +148,15 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  width: 100%;
-  margin-top: 91px;
+  // 버튼 위 여백 87px을 포함한 높이. 공간이 부족하면 여백부터 줄어든다.
+  flex: 0 1 227px;
+  justify-content: flex-end;
+  width: 90%;
+
+  // 두 선택지는 공통 버튼 폭(262px) 대신 화면 폭에 맞춘다.
+  .yes {
+    width: 100%;
+  }
 }
 
 .yes {
@@ -149,19 +167,15 @@
     content: "→";
     position: absolute;
     right: 18px;
-    font-size: 22px;
+    font-size: 23px;
   }
 }
 
 .no {
-  height: 58px;
+  height: 64px;
   border: 1.5px solid rgba(255, 255, 255, 0.35);
-  border-radius: 16px;
-  font-size: 17px;
-  font-weight: 700;
-  line-height: 24px;
-}
-
-.startFooter {
-  margin-bottom: 11px;
+  border-radius: 17px;
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 30px;
 }

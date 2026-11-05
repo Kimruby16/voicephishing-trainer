@@ -1,4 +1,4 @@
-@use '../../styles/variables' as *;
+@use "../../styles/variables" as *;
 
 .intro {
   display: flex;
@@ -43,7 +43,7 @@
 }
 
 .title {
-  top: 124px;
+  top: 110px;
   left: 16px;
   color: #fff;
   font-size: 31.5px;
@@ -54,7 +54,7 @@
 
 // 그래프 카드 (안쪽 좌표는 카드 기준)
 .chart {
-  top: 236px;
+  top: 226px;
   left: 16px;
   width: 328px;
   height: 364px;
@@ -85,7 +85,11 @@
 }
 
 .barRed {
-  background: linear-gradient(180deg, rgba(206, 37, 51, 0.94) 0%, rgba(104, 19, 26, 0.94) 100%);
+  background: linear-gradient(
+    180deg,
+    rgba(206, 37, 51, 0.94) 0%,
+    rgba(104, 19, 26, 0.94) 100%
+  );
 }
 
 .value {
@@ -128,7 +132,7 @@
 
   // 아래를 가리키는 꼬리
   &::after {
-    content: '';
+    content: "";
     position: absolute;
     top: 100%;
     left: 50px;
@@ -162,7 +166,7 @@
 
 .source {
   top: 340px;
-  left: 8px;
+  left: 20px;
   font-size: 9px;
   font-weight: 200;
   line-height: 16px;
@@ -175,17 +179,17 @@
   align-items: flex-start;
   justify-content: center;
   height: 156px;
-  padding-top: 44px;
+  padding-top: 40px;
   background: $color-bg;
 }
 
 .cta {
-  width: 262px;
-  height: 57px;
-  border-radius: 10px;
+  width: 278px;
+  height: 64px;
+  border-radius: 17px;
   background: #fff;
   color: $color-bg;
-  font-size: 20px;
-  font-weight: 700;
+  font-size: 21px;
+  font-weight: 800;
   line-height: 30px;
 }

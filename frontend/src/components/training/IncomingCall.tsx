@@ -31,8 +31,6 @@ function IncomingCall({ status = 'Incoming call', callerName, callerNumber, onAc
               <img src="/assets/icons/call-decline.svg" alt="" />
             </button>
           </div>
-          <div className={styles.handle} />
-          <p className={styles.message}>Send message</p>
         </div>
       </div>
     </div>

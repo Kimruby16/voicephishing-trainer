@@ -10,10 +10,14 @@
 }
 
 .large {
-  height: 58px;
-  border-radius: 16px;
-  font-size: 18px;
-  line-height: 26px;
+  width: 278px;
+  max-width: 100%;
+  height: 64px;
+  margin-inline: auto;
+  border-radius: 17px;
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 30px;
 }
 
 .medium {
@@ -34,6 +38,6 @@
 }
 
 .icon {
-  width: 20px;
-  height: 20px;
+  width: 21px;
+  height: 21px;
 }

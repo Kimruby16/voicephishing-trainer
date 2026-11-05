@@ -23,8 +23,8 @@
   position: absolute;
   top: 56px;
   left: 16px;
-  font-size: 16px;
-  line-height: 24px;
+  font-size: 17px;
+  line-height: 26px;
 
   em {
     font-style: normal;
@@ -44,9 +44,9 @@
   padding: 7px 8px 7px 14px;
   border-radius: 20px;
   background: rgba(255, 255, 255, 0.12);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 500;
-  line-height: 20px;
+  line-height: 22px;
 }
 
 .switch {
@@ -105,7 +105,8 @@
 .water {
   top: 33px;
   width: 431px;
-  height: 567px;
+  // 긴 화면에서도 버튼 아래까지 닿도록 원본(567px)보다 세로로 늘렸다.
+  height: 640px;
 }
 
 .waterLeft {
@@ -196,9 +197,9 @@
   background: #fff;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
   color: $color-bg;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 700;
-  line-height: 22px;
+  line-height: 24px;
   text-align: center;
 
   // 왼쪽을 가리키는 말풍선 꼬리
@@ -217,5 +218,5 @@
 .footer {
   position: relative;
   flex-shrink: 0;
-  padding: 0 60px 44px;
+  padding: 0 $side-padding 44px;
 }

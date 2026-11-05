@@ -5,6 +5,9 @@
   flex: 1;
   flex-direction: column;
   align-items: center;
+  // 앱: 배경은 시스템 내비게이션 바 뒤까지 내리고, 버튼은 그 위에 둔다.
+  margin-bottom: calc(-1 * var(--safe-area-inset-bottom, 0px));
+  padding-bottom: var(--safe-area-inset-bottom, 0px);
   overflow: hidden;
   background: #000;
 }

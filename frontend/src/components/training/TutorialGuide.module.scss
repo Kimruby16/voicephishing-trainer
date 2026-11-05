@@ -1,17 +1,22 @@
-@use '../../styles/variables' as *;
+@use "../../styles/variables" as *;
 
 // 통화 화면 위를 어둡게 덮는 층. 클릭은 아래 화면으로 통과시킨다.
 .dim {
   position: absolute;
-  inset: 0;
+  // 앱: 시스템 내비게이션 바 뒤까지 어둡게 덮는다.
+  inset: 0 0 calc(-1 * var(--safe-area-inset-bottom, 0px));
   z-index: 3;
   background: rgba(0, 0, 0, 0.62);
   pointer-events: none;
 }
 
-// 받기 버튼 자리만 뚫어서 보이게 한다 (받기 버튼 중심: 왼쪽 78px, 아래 110px).
+// 받기 버튼 자리만 뚫어서 보이게 한다 (받기 버튼 중심: 왼쪽 78px, 아래 110px + 시스템 바 높이).
 .acceptHole {
-  background: radial-gradient(circle at 78px calc(100% - 110px), transparent 44px, rgba(0, 0, 0, 0.62) 44.5px);
+  background: radial-gradient(
+    circle at 78px calc(100% - 110px - var(--safe-area-inset-bottom, 0px)),
+    transparent 44px,
+    rgba(0, 0, 0, 0.62) 44.5px
+  );
 }
 
 .ring {
@@ -28,8 +33,8 @@
 
 .card {
   position: absolute;
-  right: 30px;
-  left: 30px;
+  right: 45px;
+  left: 45px;
   z-index: 4;
   display: flex;
   flex-direction: column;
@@ -42,9 +47,9 @@
 }
 
 .text {
-  font-size: 22px;
+  font-size: 24px;
   font-weight: 700;
-  line-height: 32px;
+  line-height: 35px;
   text-align: center;
 
   em {
@@ -59,9 +64,9 @@
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.08);
   color: rgba(255, 255, 255, 0.85);
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 500;
-  line-height: 25px;
+  line-height: 27px;
   text-align: center;
   white-space: pre-line;
 }

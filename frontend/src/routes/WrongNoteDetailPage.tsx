@@ -28,7 +28,7 @@ function WrongNoteDetailPage() {
           {results.length - resultIndex}회차 · {formatDate(result.endedAt)}
         </span>
       </div>
-      <TrainingResultView scenario={mockScenario} result={result} nextLabel="확인" onNext={() => navigate('/wrong-notes')} />
+      <TrainingResultView scenario={mockScenario} result={result} />
     </>
   )
 }
