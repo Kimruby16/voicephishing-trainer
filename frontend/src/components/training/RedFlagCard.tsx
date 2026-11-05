@@ -33,11 +33,11 @@ function RedFlagCard({ redFlag, variant, defaultOpen = false }: RedFlagCardProps
             </button>
           </div>
           <div className={styles.section}>
-            <p className={styles.label}>왜 위험한가요?</p>
+            <p className={styles.label}>위험한 이유</p>
             <p className={styles.body}>{redFlag.why}</p>
           </div>
           <div className={styles.section}>
-            <p className={styles.label}>이렇게 하세요</p>
+            <p className={styles.label}>대응 방법</p>
             <p className={styles.body}>{redFlag.howTo}</p>
           </div>
         </>
