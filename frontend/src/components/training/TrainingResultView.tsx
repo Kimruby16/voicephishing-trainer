@@ -6,11 +6,11 @@ import styles from './TrainingResultView.module.scss'
 type TrainingResultViewProps = {
   scenario: Scenario
   result: TrainingResult
-  nextLabel?: string
-  onNext: () => void
+  // 없으면 아래 버튼을 보여주지 않는다.
+  onNext?: () => void
 }
 
-function TrainingResultView({ scenario, result, nextLabel = '다음', onNext }: TrainingResultViewProps) {
+function TrainingResultView({ scenario, result, onNext }: TrainingResultViewProps) {
   const total = scenario.redFlags.length
   const foundCount = result.foundRedFlags.length
   const missed = scenario.redFlags.filter((flag) => result.missedRedFlags.includes(flag.id))
@@ -61,9 +61,11 @@ function TrainingResultView({ scenario, result, nextLabel = '다음', onNext }: 
         </>
       )}
 
-      <div className={styles.cta}>
-        <Button onClick={onNext}>{nextLabel}</Button>
-      </div>
+      {onNext && (
+        <div className={styles.cta}>
+          <Button onClick={onNext}>다음</Button>
+        </div>
+      )}
     </div>
   )
 }

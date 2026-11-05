@@ -32,7 +32,7 @@ function WrongNotesPage() {
                 />
               }
             >
-              <span className={page.itemSub}>
+              <span className={styles.round}>
                 {results.length - index}회차 · {formatDate(result.endedAt)}
               </span>
               <span className={page.itemTitle}>
