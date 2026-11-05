@@ -233,13 +233,14 @@ function TutorialPage() {
 
       {step === "volume" && (
         <TutorialScreen
-          titleTop={164}
+          titleTop={200}
           title={
             <>
               보이스피싱범 같을 땐
               <br />
               <em>소리 버튼 두 개</em>를
-              <br />한 번에 눌러 주세요!
+              <br />
+              <em>한 번에</em> 눌러 주세요!
             </>
           }
         >
