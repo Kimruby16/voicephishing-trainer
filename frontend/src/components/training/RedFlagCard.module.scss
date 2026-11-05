@@ -6,15 +6,15 @@
   align-items: center;
   gap: 8px;
   width: 100%;
-  min-height: 40px;
+  min-height: 60px;
   text-align: left;
 }
 
 .title {
   flex: 1;
-  font-size: 18px;
+  font-size: 21px;
   font-weight: 700;
-  line-height: 27px;
+  line-height: 30px;
   word-break: keep-all;
 }
 
@@ -36,12 +36,15 @@
 }
 
 .quote {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   padding: 12px 14px;
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.08);
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 500;
-  line-height: 26px;
+  line-height: 27px;
   color: rgba(255, 255, 255, 0.9);
   word-break: keep-all;
 }
@@ -72,14 +75,14 @@
 }
 
 .label {
-  font-size: 15px;
-  font-weight: 500;
-  line-height: 22px;
-  color: rgba(255, 255, 255, 0.6);
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 28px;
+  color: $color-text;
 }
 
 .body {
-  font-size: 17px;
-  line-height: 26px;
+  font-size: 18px;
+  line-height: 27px;
   word-break: keep-all;
 }

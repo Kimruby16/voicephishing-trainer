@@ -24,12 +24,14 @@ function RedFlagCard({ redFlag, variant, defaultOpen = false }: RedFlagCardProps
 
       {open && (
         <>
-          <p className={styles.quote}>{redFlag.quote}</p>
-          {/* 실제 음성은 백엔드 연결 후 재생한다. */}
-          <button type="button" className={styles.replay}>
-            <img src="/assets/icons/result-speaker.svg" alt="" />
-            다시 듣기
-          </button>
+          <div className={styles.quote}>
+            <p>{redFlag.quote}</p>
+            {/* 실제 음성은 백엔드 연결 후 재생한다. */}
+            <button type="button" className={styles.replay}>
+              <img src="/assets/icons/result-speaker.svg" alt="" />
+              다시 듣기
+            </button>
+          </div>
           <div className={styles.section}>
             <p className={styles.label}>왜 위험한가요?</p>
             <p className={styles.body}>{redFlag.why}</p>
