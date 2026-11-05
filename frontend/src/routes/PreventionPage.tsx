@@ -14,7 +14,7 @@ function PreventionPage() {
     setFlipped((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]))
 
   return (
-    <div className={`${page.page} ${styles.page}`}>
+    <div className={page.page}>
       <PageHeader title="보이스피싱 예방 수칙" sub="카드를 누르면 수칙이 나와요" />
       <div className={page.list}>
         {mockScenario.redFlags.map((flag, index) => {

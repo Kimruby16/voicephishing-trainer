@@ -1,10 +1,5 @@
 @use "../styles/variables" as *;
 
-.page {
-  gap: 24px;
-  padding-top: 82px;
-}
-
 // 카드 뒤집기: 앞면·뒷면을 겹쳐 두고 안쪽을 Y축으로 180도 돌린다.
 // 지금 보이는 면만 높이를 차지해서, 앞면은 Figma 크기를 그대로 유지한다.
 .flip {
