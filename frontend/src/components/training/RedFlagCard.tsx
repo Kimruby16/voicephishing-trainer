@@ -16,7 +16,7 @@ function RedFlagCard({ redFlag, variant, defaultOpen = false }: RedFlagCardProps
       <button type="button" className={styles.header} onClick={() => setOpen(!open)} aria-expanded={open}>
         {variant === 'found' && (
           <span className={styles.check}>
-            <img src="/assets/icons/result-check.svg" alt="" />
+            <img src="/assets/icons/safety-check.svg" alt="" />
           </span>
         )}
         <span className={styles.title}>{redFlag.title}</span>

@@ -1,4 +1,4 @@
-@use '../../styles/variables' as *;
+@use "../../styles/variables" as *;
 
 .result {
   flex: 1;
@@ -11,7 +11,7 @@
   flex-direction: column;
   align-items: center;
   gap: 20px;
-  padding: 54px $side-padding 32px;
+  padding: 60px $side-padding 32px;
 }
 
 .score {
