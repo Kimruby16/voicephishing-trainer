@@ -261,7 +261,6 @@ function TutorialPage() {
           titleTop={206}
           title={<em>잘하셨어요!</em>}
           sub={"훈련에서도 수상한 문장이 들리면\n똑같이 눌러 주세요"}
-          subClassName={styles.largeSub}
         >
           <img
             className={styles.check}
@@ -273,7 +272,7 @@ function TutorialPage() {
 
       {step === "safety" && (
         <TutorialScreen
-          titleTop={180}
+          titleTop={200}
           title={
             <>
               훈련용 전화는
