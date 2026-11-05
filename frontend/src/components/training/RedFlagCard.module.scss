@@ -1,10 +1,12 @@
 @use '../../styles/variables' as *;
 
+// 제목이 한 줄이든 두 줄이든 닫힌 카드 높이가 같도록 두 줄 높이를 확보한다.
 .header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 8px;
   width: 100%;
+  min-height: 54px;
   text-align: left;
 }
 
@@ -13,7 +15,7 @@
   font-size: 18px;
   font-weight: 700;
   line-height: 27px;
-  white-space: pre-line;
+  word-break: keep-all;
 }
 
 .chevron {
@@ -69,7 +71,7 @@
   font-weight: 500;
   line-height: 26px;
   color: rgba(255, 255, 255, 0.9);
-  white-space: pre-line;
+  word-break: keep-all;
 }
 
 .replay {
@@ -107,5 +109,5 @@
 .body {
   font-size: 17px;
   line-height: 26px;
-  white-space: pre-line;
+  word-break: keep-all;
 }
