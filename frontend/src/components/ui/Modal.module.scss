@@ -1,4 +1,4 @@
-@use '../../styles/variables' as *;
+@use "../../styles/variables" as *;
 
 .dim {
   position: absolute;
@@ -14,7 +14,7 @@
 .dialog {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
   width: 100%;
   padding: 26px 22px 22px;
   border-radius: 22px;
@@ -26,6 +26,7 @@
   font-size: 24px;
   font-weight: 700;
   line-height: 35px;
+  text-align: center;
 
   em {
     font-style: normal;
@@ -37,10 +38,11 @@
   font-size: 17px;
   line-height: 26px;
   color: rgba(255, 255, 255, 0.7);
+  text-align: center;
 }
 
 .actions {
   display: flex;
   gap: 10px;
-  padding-top: 14px;
+  padding-top: 23px;
 }

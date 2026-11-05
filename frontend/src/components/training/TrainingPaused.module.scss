@@ -1,11 +1,11 @@
-@use '../../styles/variables' as *;
+@use "../../styles/variables" as *;
 
 .paused {
   display: flex;
   flex: 1;
   flex-direction: column;
   align-items: center;
-  padding: 200px $side-padding 60px;
+  padding: 260px $side-padding 60px;
 }
 
 .title {
