@@ -1,4 +1,4 @@
-@use '../../styles/variables' as *;
+@use "../../styles/variables" as *;
 
 // 제목 길이가 달라도 닫힌 카드 높이가 비슷하도록 최소 높이를 둔다.
 .header {
@@ -38,8 +38,8 @@
 .quote {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px 14px;
+  gap: 22px;
+  padding: 24px 15px 20px;
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.08);
   font-size: 18px;
