@@ -35,30 +35,6 @@
   background: rgba(255, 255, 255, 0.06);
 }
 
-// 찾은 말: 제목 앞에 체크 원
-.found {
-  .header {
-    align-items: center;
-    gap: 14px;
-  }
-}
-
-.check {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 25px;
-  height: 25px;
-  border-radius: 50%;
-  background: $color-accent;
-
-  img {
-    width: 25px;
-    height: 25px;
-  }
-}
-
 .quote {
   padding: 12px 14px;
   border-radius: 12px;

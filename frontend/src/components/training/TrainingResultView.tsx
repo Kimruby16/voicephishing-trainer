@@ -33,34 +33,30 @@ function TrainingResultView({ scenario, result, onNext }: TrainingResultViewProp
         </div>
       </div>
 
+      <div className={styles.divider} />
+
       {missed.length > 0 && (
-        <>
-          <div className={styles.divider} />
-          <section className={styles.missed}>
-            <h2 className={`${styles.sectionTitle} ${styles.missedTitle}`}>
-              <img src="/assets/icons/result-alert.svg" alt="" />
-              놓친 말 {missed.length}개
-            </h2>
-            {missed.map((flag, index) => (
-              <RedFlagCard key={flag.id} redFlag={flag} variant="missed" defaultOpen={index === 0} />
-            ))}
-          </section>
-        </>
+        <section className={styles.missed}>
+          <h2 className={`${styles.sectionTitle} ${styles.missedTitle}`}>
+            <img src="/assets/icons/result-alert.svg" alt="" />
+            놓친 말 {missed.length}개
+          </h2>
+          {missed.map((flag, index) => (
+            <RedFlagCard key={flag.id} redFlag={flag} variant="missed" defaultOpen={index === 0} />
+          ))}
+        </section>
       )}
 
       {found.length > 0 && (
-        <>
-          <div className={styles.divider} />
-          <section className={styles.found}>
-            <h2 className={styles.sectionTitle}>
-              <img src="/assets/icons/result-ok.svg" alt="" />
-              찾은 말 {found.length}개
-            </h2>
-            {found.map((flag) => (
-              <RedFlagCard key={flag.id} redFlag={flag} variant="found" />
-            ))}
-          </section>
-        </>
+        <section className={styles.found}>
+          <h2 className={styles.sectionTitle}>
+            <img src="/assets/icons/result-ok.svg" alt="" />
+            찾은 말 {found.length}개
+          </h2>
+          {found.map((flag) => (
+            <RedFlagCard key={flag.id} redFlag={flag} variant="found" />
+          ))}
+        </section>
       )}
 
       {onNext && (
