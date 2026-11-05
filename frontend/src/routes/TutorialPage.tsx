@@ -167,10 +167,7 @@ function TutorialPage() {
           sub="실제 전화처럼 한 번 연습해 볼게요"
           subClassName={styles.muted}
           footer={
-            <Button
-              className={styles.startFooter}
-              onClick={() => setStep("incoming")}
-            >
+            <Button onClick={() => setStep("incoming")}>
               훈련 방법 익히기 시작
             </Button>
           }
