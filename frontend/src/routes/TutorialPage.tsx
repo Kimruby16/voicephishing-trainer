@@ -287,7 +287,7 @@ function TutorialPage() {
             {safetyItems.map((item) => (
               <li key={item} className={styles.safetyItem}>
                 <span className={styles.safetyCheck}>
-                  <img src="/assets/icons/result-check.svg" alt="" />
+                  <img src="/assets/icons/safety-check.svg" alt="" />
                 </span>
                 {item}
               </li>

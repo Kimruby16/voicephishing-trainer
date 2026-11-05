@@ -114,12 +114,13 @@
 .safetyItem {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 22px;
   padding: 8px 0;
-  font-size: 17px;
+  font-size: 23px;
   font-weight: 500;
-  line-height: 26px;
+  line-height: 32px;
   letter-spacing: -0.02em;
+  word-break: keep-all;
 }
 
 .safetyCheck {
@@ -127,14 +128,15 @@
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   background: $color-accent;
 
+  // 그림 안 여백이 투명해서 원과 같은 크기로 넣는다. 이때 체크 선 굵기가 2.4px이 된다.
   img {
-    width: 14px;
-    height: 14px;
+    width: 24px;
+    height: 24px;
   }
 }
 
