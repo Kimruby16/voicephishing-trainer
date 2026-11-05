@@ -96,7 +96,7 @@
 .shield {
   composes: image;
   height: 225px;
-  margin-top: 40px;
+  margin-top: 35px;
   aspect-ratio: 1;
   animation: pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
 }

@@ -326,7 +326,7 @@ function TutorialPage() {
 
       {isComplete && (
         <TutorialScreen
-          titleTop={160}
+          titleTop={240}
           title={
             <>
               훈련 방법을
