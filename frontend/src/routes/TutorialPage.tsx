@@ -154,7 +154,7 @@ function TutorialPage() {
 
       {step === "start" && (
         <TutorialScreen
-          titleTop={272}
+          titleTop={330}
           title={
             <>
               보이스피싱 훈련 전,
