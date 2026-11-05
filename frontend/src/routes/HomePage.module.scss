@@ -105,7 +105,8 @@
 .water {
   top: 33px;
   width: 431px;
-  height: 567px;
+  // 긴 화면에서도 버튼 아래까지 닿도록 원본(567px)보다 세로로 늘렸다.
+  height: 640px;
 }
 
 .waterLeft {

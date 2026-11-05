@@ -183,7 +183,7 @@ function TutorialPage() {
             onDecline={() => {}}
           />
           {step === "incomingHint" && (
-            <TutorialGuide top={310} highlightAccept>
+            <TutorialGuide top={340} highlightAccept>
               <p className={guide.text}>
                 전화가 온 것 같은데
                 <br />

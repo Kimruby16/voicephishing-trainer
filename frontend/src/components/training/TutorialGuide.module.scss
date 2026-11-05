@@ -1,4 +1,4 @@
-@use '../../styles/variables' as *;
+@use "../../styles/variables" as *;
 
 // 통화 화면 위를 어둡게 덮는 층. 클릭은 아래 화면으로 통과시킨다.
 .dim {
@@ -33,8 +33,8 @@
 
 .card {
   position: absolute;
-  right: 30px;
-  left: 30px;
+  right: 45px;
+  left: 45px;
   z-index: 4;
   display: flex;
   flex-direction: column;
