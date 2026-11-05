@@ -12,9 +12,13 @@
   color: #d1d5db;
 }
 
+.noWrap {
+  white-space: nowrap;
+}
+
 .largeSub {
-  font-size: 19px;
-  line-height: 26px;
+  font-size: 20px;
+  line-height: 27px;
 }
 
 .completeSub {
@@ -23,6 +27,7 @@
 
 // 가운데 이미지: 공간이 부족하면 비율을 유지하며 줄어든다.
 .image {
+  min-height: 0;
   max-width: 100%;
   max-height: 100%;
   object-fit: cover;
@@ -66,7 +71,7 @@
 .check {
   composes: image;
   height: 196px;
-  margin-top: 28px;
+  margin-top: 60px;
   aspect-ratio: 472 / 431;
   animation: pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
@@ -87,7 +92,7 @@
 .shield {
   composes: image;
   height: 225px;
-  margin-top: 10px;
+  margin-top: 60px;
   aspect-ratio: 1;
   animation: pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
@@ -137,8 +142,10 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  width: 100%;
-  margin-top: 87px;
+  // 버튼 위 여백 87px을 포함한 높이. 공간이 부족하면 여백부터 줄어든다.
+  flex: 0 1 227px;
+  justify-content: flex-end;
+  width: 90%;
 
   // 두 선택지는 공통 버튼 폭(262px) 대신 화면 폭에 맞춘다.
   .yes {

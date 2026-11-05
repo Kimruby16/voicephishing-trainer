@@ -303,7 +303,8 @@ function TutorialPage() {
             <>
               실제와 같은 훈련을 위해
               <br />
-              <em>언제든지 전화</em>가 오게 할까요?
+              <em>언제든지 전화</em>가{" "}
+              <span className={styles.noWrap}>오게 할까요?</span>
             </>
           }
           sub="나중에 홈에서 언제든 바꿀 수 있어요"
