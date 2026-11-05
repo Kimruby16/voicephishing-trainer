@@ -26,17 +26,23 @@
   }
 }
 
-.scoreBar {
+.scoreChecks {
   display: flex;
-  gap: 8px;
-  width: 100%;
+  justify-content: center;
+  gap: 12px;
 }
 
-.segment {
-  flex: 1;
-  height: 6px;
-  border-radius: 3px;
+.scoreCheck {
+  display: flex;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
   background: rgba(255, 255, 255, 0.15);
+
+  img {
+    width: 100%;
+    height: 100%;
+  }
 }
 
 .filled {

@@ -24,9 +24,11 @@ function TrainingResultView({ scenario, result, onNext }: TrainingResultViewProp
           <br />
           <em>{foundCount}개</em>를 찾았어요
         </h1>
-        <div className={styles.scoreBar}>
+        <div className={styles.scoreChecks}>
           {scenario.redFlags.map((flag, index) => (
-            <span key={flag.id} className={index < foundCount ? `${styles.segment} ${styles.filled}` : styles.segment} />
+            <span key={flag.id} className={index < foundCount ? `${styles.scoreCheck} ${styles.filled}` : styles.scoreCheck}>
+              {index < foundCount && <img src="/assets/icons/safety-check.svg" alt="" />}
+            </span>
           ))}
         </div>
       </div>
