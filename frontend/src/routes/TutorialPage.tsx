@@ -81,6 +81,9 @@ function TutorialPage() {
   const [searchParams] = useSearchParams();
   const replay = searchParams.has("replay");
   const [step, setStep] = useState<Step>(replay ? "start" : "intro");
+  // 1회 재생 WebP는 같은 주소로 다시 띄우면 처음부터 재생되지 않아서, 단계에 들어올 때마다 주소를 바꾼다.
+  const [visit, setVisit] = useState({ step, count: 0 });
+  if (visit.step !== step) setVisit({ step, count: visit.count + 1 });
   const [connectedAt, setConnectedAt] = useState<number | null>(null);
   const [pressed, setPressed] = useState(false);
   const seconds = useCallTimer(connectedAt);
@@ -251,7 +254,17 @@ function TutorialPage() {
             role="img"
             aria-label="휴대폰 옆 소리 버튼 두 개를 함께 누르는 손"
           >
-            <img src="/assets/images/volume-press-1.png" alt="" />
+            {pressed ? (
+              <img src="/assets/images/volume-press-pressed.webp" alt="" />
+            ) : (
+              <picture>
+                <source
+                  media="(prefers-reduced-motion: reduce)"
+                  srcSet="/assets/images/volume-press-still.webp"
+                />
+                <img src="/assets/images/volume-press.webp" alt="" />
+              </picture>
+            )}
           </div>
         </TutorialScreen>
       )}
@@ -263,11 +276,17 @@ function TutorialPage() {
           sub={"훈련에서도 수상한 문장이 들리면\n똑같이 눌러 주세요"}
           subClassName={styles.wellDoneSub}
         >
-          <img
-            className={styles.check}
-            src="/assets/images/check-badge.png"
-            alt=""
-          />
+          <picture className={styles.picture}>
+            <source
+              media="(prefers-reduced-motion: reduce)"
+              srcSet="/assets/images/check-badge-still.webp"
+            />
+            <img
+              className={styles.check}
+              src={`/assets/images/check-badge.webp?play=${visit.count}`}
+              alt=""
+            />
+          </picture>
         </TutorialScreen>
       )}
 
@@ -346,11 +365,17 @@ function TutorialPage() {
           }
           footer={<Button onClick={finish}>홈으로</Button>}
         >
-          <img
-            className={styles.shield}
-            src="/assets/images/shield-check.png"
-            alt=""
-          />
+          <picture className={styles.picture}>
+            <source
+              media="(prefers-reduced-motion: reduce)"
+              srcSet="/assets/images/stop-call-still.webp"
+            />
+            <img
+              className={styles.stopCall}
+              src={`/assets/images/stop-call.webp?play=${visit.count}`}
+              alt=""
+            />
+          </picture>
         </TutorialScreen>
       )}
     </div>
