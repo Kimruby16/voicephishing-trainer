@@ -236,7 +236,7 @@ function TutorialPage() {
 
       {step === "volume" && (
         <TutorialScreen
-          titleTop={200}
+          titleTop={230}
           title={
             <>
               보이스피싱범 같을 땐

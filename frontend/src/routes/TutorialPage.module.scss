@@ -49,14 +49,17 @@
   height: 320px;
   margin-top: 24px;
   aspect-ratio: 1;
+  overflow: hidden;
   cursor: pointer;
 
+  // 투명 여백이 넉넉해서 상자는 그대로 두고 그림만 키운다.
   img {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
     object-fit: cover;
+    transform: scale(1.155);
   }
 }
 
