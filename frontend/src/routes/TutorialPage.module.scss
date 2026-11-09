@@ -37,76 +37,44 @@
   object-fit: cover;
 }
 
+// 움직임은 WebP 안에 들어 있다. <picture>는 배치에 끼어들지 않게 한다.
+.picture {
+  display: contents;
+}
+
 .volume {
   position: relative;
+  max-width: 100%;
   max-height: 100%;
-  height: 278px;
-  margin-top: 60px;
-  aspect-ratio: 304 / 278;
+  height: 320px;
+  margin-top: 24px;
+  aspect-ratio: 1;
+  overflow: hidden;
   cursor: pointer;
 
+  // 투명 여백이 넉넉해서 상자는 그대로 두고 그림만 키운다.
   img {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
     object-fit: cover;
-    animation: volumeHint 1.8s ease-in-out infinite;
-  }
-}
-
-// 사용자가 A+D를 눌러야 한다는 것을 보여주는 자동 시범 모션.
-@keyframes volumeHint {
-  0%,
-  38%,
-  100% {
-    transform: translateY(0) scale(1);
-  }
-
-  48% {
-    transform: translateY(4px) scale(0.97);
-  }
-
-  62% {
-    transform: translateY(3px) scale(0.98);
+    transform: scale(1.155);
   }
 }
 
 .check {
   composes: image;
-  height: 196px;
-  margin-top: 40px;
-  aspect-ratio: 472 / 431;
-  animation: pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+  height: 236px;
+  margin-top: 25px;
+  aspect-ratio: 708 / 646;
 }
 
-// 튀어나오듯 등장
-@keyframes pop {
-  from {
-    opacity: 0;
-    transform: scale(0.6);
-  }
-
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-.shield {
+.stopCall {
   composes: image;
-  height: 225px;
-  margin-top: 35px;
+  height: 220px;
+  margin-top: 28px;
   aspect-ratio: 1;
-  animation: pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .volume img,
-  .check,
-  .shield {
-    animation: none;
-  }
 }
 
 .safetyList {

@@ -13,18 +13,18 @@ const SCENE_HEIGHT = 400
 
 // 기포 위치·크기·투명도 (캔버스 좌표)
 const bubbles = [
-  { top: 267, left: 30, size: 8, opacity: 1 },
-  { top: 298, left: 157, size: 15, opacity: 0.73 },
-  { top: 237, left: 58, size: 10, opacity: 0.73 },
-  { top: 258, left: 123, size: 3, opacity: 0.73 },
-  { top: 258, left: 131, size: 4, opacity: 0.73 },
-  { top: 329, left: 160, size: 4, opacity: 0.73 },
-  { top: 225, left: 113, size: 22, opacity: 0.83 },
-  { top: 202, left: 105, size: 17, opacity: 0.78 },
-  { top: 180, left: 114, size: 17, opacity: 0.76 },
-  { top: 305, left: 35, size: 21, opacity: 0.7 },
-  { top: 358, left: 41, size: 15, opacity: 0.81 },
-  { top: 372, left: 54, size: 11, opacity: 0.54 },
+  { top: 297, left: 30, size: 8, opacity: 1 },
+  { top: 328, left: 157, size: 15, opacity: 0.73 },
+  { top: 267, left: 58, size: 10, opacity: 0.73 },
+  { top: 288, left: 123, size: 3, opacity: 0.73 },
+  { top: 288, left: 131, size: 4, opacity: 0.73 },
+  { top: 359, left: 160, size: 4, opacity: 0.73 },
+  { top: 255, left: 113, size: 22, opacity: 0.83 },
+  { top: 232, left: 105, size: 17, opacity: 0.78 },
+  { top: 210, left: 114, size: 17, opacity: 0.76 },
+  { top: 335, left: 35, size: 21, opacity: 0.7 },
+  { top: 388, left: 41, size: 15, opacity: 0.81 },
+  { top: 402, left: 54, size: 11, opacity: 0.54 },
 ]
 
 // 이번 주 월요일 0시 이후에 끝낸 훈련 수
@@ -73,7 +73,7 @@ function HomePage() {
           {/* Figma 원본의 C자 곡선에서 줄 끝을 갈고리로 자연스럽게 연결 */}
           <svg className={styles.line} width="360" height="400" viewBox="0 0 360 400" fill="none" aria-hidden="true">
             <path
-              d="M268 19C314 66 327 125 304 176C279 220 207 243 103 278V285C103 290 100 293 96 292C92 291 91 287 94 284"
+              d="M268 19C314 66 327 125 304 176C279 229 207 267 103 308V315C103 320 100 323 96 322C92 321 91 317 94 314"
               stroke="#A9B9CC"
               strokeWidth="1.8"
               strokeLinecap="round"
