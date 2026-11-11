@@ -65,10 +65,11 @@ function HomePage() {
 
       <div ref={sceneRef} className={styles.sceneArea}>
         <div className={styles.canvas} style={{ transform: `translateX(-50%) scale(${scale})` }}>
+          {/* 배를 물보다 먼저 그려, 선체 아랫부분이 물결 뒤로 잠겨 보이게 한다. */}
+          <img className={styles.boat} src="/assets/images/fisherman-boat.png" alt="" />
           <img className={`${styles.water} ${styles.waterLeft}`} src="/assets/images/underwater-bg.png" alt="" />
           <img className={`${styles.water} ${styles.waterCenter}`} src="/assets/images/underwater-bg.png" alt="" />
           <img className={`${styles.water} ${styles.waterRight}`} src="/assets/images/underwater-bg.png" alt="" />
-          <img className={styles.boat} src="/assets/images/fisherman-boat.png" alt="" />
           <img className={styles.bag} src="/assets/images/money-bag.png" alt="" />
           {/* Figma 원본의 C자 곡선에서 줄 끝을 갈고리로 자연스럽게 연결 */}
           <svg className={styles.line} width="360" height="400" viewBox="0 0 360 400" fill="none" aria-hidden="true">
