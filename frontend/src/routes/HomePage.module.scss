@@ -21,9 +21,10 @@
 
 .weekly {
   position: absolute;
-  top: 56px;
+  top: 80px;
   left: 16px;
-  font-size: 17px;
+  // 토글 글자(15px × 1.2배)와 같은 크기
+  font-size: 18px;
   line-height: 26px;
 
   em {
@@ -35,7 +36,7 @@
 
 .toggle {
   position: absolute;
-  top: 85px;
+  top: 113px;
   right: 8px;
   display: flex;
   align-items: center;
@@ -47,6 +48,9 @@
   font-size: 15px;
   font-weight: 500;
   line-height: 22px;
+  // 글씨·스위치·박스를 한 번에 1.2배로 키운다 (오른쪽 끝 기준).
+  transform: scale(1.2);
+  transform-origin: right center;
 }
 
 .switch {
