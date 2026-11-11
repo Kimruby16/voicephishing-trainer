@@ -15,7 +15,7 @@
   position: relative;
   z-index: 1;
   flex-shrink: 0;
-  height: 150px;
+  height: 160px;
   background: $color-bg;
 }
 
@@ -205,6 +205,9 @@
   font-weight: 700;
   line-height: 24px;
   text-align: center;
+  // 토글 글자(18px)와 맞추려고 말풍선 전체를 키운다 (16px × 1.125). 꼬리 쪽(왼쪽) 기준.
+  transform: scale(1.125);
+  transform-origin: left center;
 
   // 왼쪽을 가리키는 말풍선 꼬리
   &::before {
