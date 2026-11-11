@@ -66,7 +66,7 @@ object CallNotifier {
         // 받기(초록)·거절(빨강) 동그라미가 달린 알림 안쪽 화면
         val content = RemoteViews(context.packageName, R.layout.notification_incoming_call).apply {
             setTextViewText(R.id.caller_name, callerName)
-            setTextViewText(R.id.caller_number, callerNumber)
+            setTextViewText(R.id.caller_number, "Mobile $callerNumber")
             setOnClickPendingIntent(R.id.accept, pending)
             setOnClickPendingIntent(R.id.decline, decline)
         }
