@@ -29,7 +29,9 @@
         android:textAppearance="@style/TextAppearance.Compat.Notification"
         android:textSize="15sp" />
 
+    <!-- 받기·거절 줄: 알림을 펼쳤을 때만 보인다 (CallNotifier) -->
     <LinearLayout
+        android:id="@+id/actions"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
