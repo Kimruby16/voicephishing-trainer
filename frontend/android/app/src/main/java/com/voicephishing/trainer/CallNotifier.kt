@@ -17,6 +17,7 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.Person
 
 // 모의 전화의 벨소리·진동·수신 화면 띄우기
 object CallNotifier {
@@ -56,8 +57,18 @@ object CallNotifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+        val decline = PendingIntent.getBroadcast(
+            context,
+            0,
+            Intent(context, CallDeclineReceiver::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val caller = Person.Builder().setName(callerName).setImportant(true).build()
+
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.sym_call_incoming)
+            // 받기(초록)·거절(빨강) 버튼이 달린 전화 알림
+            .setStyle(NotificationCompat.CallStyle.forIncomingCall(caller, decline, pending))
             .setContentTitle(callerName)
             .setContentText("$callerNumber · 전화가 왔어요")
             .setCategory(NotificationCompat.CATEGORY_CALL)
