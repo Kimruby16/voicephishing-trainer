@@ -1,0 +1,102 @@
+@use "../../styles/variables" as *;
+
+// 제목 길이가 달라도 닫힌 카드 높이가 비슷하도록 최소 높이를 둔다.
+.header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 60px;
+  text-align: left;
+}
+
+.title {
+  flex: 1;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 30px;
+  word-break: keep-all;
+  text-wrap: balance;
+}
+
+// 펼친 카드는 제목을 노란색으로 표시한다.
+.header[aria-expanded="true"] .title {
+  color: $color-accent;
+}
+
+.chevron {
+  width: 20px;
+  height: 20px;
+  opacity: 0.6;
+}
+
+// 놓친 말과 찾은 말 모두 같은 카드 모양
+.missed,
+.found {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 22px 20px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.quote {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  margin-bottom: 10px;
+  padding: 24px 20px 20px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 27px;
+  color: rgba(255, 255, 255, 0.9);
+  word-break: keep-all;
+  text-wrap: pretty;
+}
+
+.replay {
+  display: flex;
+  align-items: center;
+  align-self: flex-end;
+  gap: 6px;
+  padding: 8px 14px 8px 12px;
+  border-radius: 10px;
+  background: rgba(250, 185, 91, 0.16);
+  color: $color-accent;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 24px;
+
+  img {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  // 펼친 카드의 아래 여백을 제목 위 여백(33px)에 맞춘다.
+  &:last-child {
+    padding-bottom: 13px;
+  }
+}
+
+.label {
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 28px;
+  color: $color-text;
+}
+
+.body {
+  font-size: 18px;
+  line-height: 27px;
+  word-break: keep-all;
+  text-wrap: pretty;
+}

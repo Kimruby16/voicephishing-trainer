@@ -1,0 +1,149 @@
+@use "../styles/variables" as *;
+
+.tutorial {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.muted {
+  color: #d1d5db;
+}
+
+.noWrap {
+  white-space: nowrap;
+}
+
+.wellDoneTitle {
+  font-size: 31px;
+}
+
+.wellDoneSub {
+  font-size: 24px;
+  line-height: 34px;
+}
+
+.completeSub {
+  margin-top: 8.8px;
+}
+
+// 가운데 이미지: 공간이 부족하면 비율을 유지하며 줄어든다.
+.image {
+  min-height: 0;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: cover;
+}
+
+// 움직임은 WebP 안에 들어 있다. <picture>는 배치에 끼어들지 않게 한다.
+.picture {
+  display: contents;
+}
+
+.volume {
+  position: relative;
+  max-width: 100%;
+  max-height: 100%;
+  height: 320px;
+  margin-top: 24px;
+  aspect-ratio: 1;
+  overflow: hidden;
+  cursor: pointer;
+
+  // 투명 여백이 넉넉해서 상자는 그대로 두고 그림만 키운다.
+  img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scale(1.155);
+  }
+}
+
+.check {
+  composes: image;
+  height: 236px;
+  margin-top: 25px;
+  aspect-ratio: 708 / 646;
+}
+
+.stopCall {
+  composes: image;
+  height: 220px;
+  margin-top: 28px;
+  aspect-ratio: 1;
+}
+
+.safetyList {
+  width: 84%;
+  margin: 26px auto 0;
+  padding: 0;
+}
+
+.safetyItem {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 8px 0;
+  font-size: 23px;
+  font-weight: 500;
+  line-height: 32px;
+  letter-spacing: -0.02em;
+  word-break: keep-all;
+}
+
+.safetyCheck {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: $color-accent;
+
+  // 그림 안 여백이 투명해서 원과 같은 크기로 넣는다. 이때 체크 선 굵기가 2.4px이 된다.
+  img {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  // 버튼 위 여백 87px을 포함한 높이. 공간이 부족하면 여백부터 줄어든다.
+  flex: 0 1 227px;
+  justify-content: flex-end;
+  width: 90%;
+
+  // 두 선택지는 공통 버튼 폭(262px) 대신 화면 폭에 맞춘다.
+  .yes {
+    width: 100%;
+  }
+}
+
+.yes {
+  position: relative;
+
+  // 오른쪽 화살표
+  &::after {
+    content: "→";
+    position: absolute;
+    right: 18px;
+    font-size: 23px;
+  }
+}
+
+.no {
+  height: 64px;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  border-radius: 17px;
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 30px;
+}

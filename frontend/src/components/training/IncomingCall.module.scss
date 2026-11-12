@@ -1,0 +1,62 @@
+.bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  margin-top: auto;
+  padding-bottom: 76px;
+}
+
+.assist {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 39px;
+  padding: 0 15px;
+  border-radius: 20px;
+  background: rgba(0, 0, 0, 0.22);
+  font-size: 17px;
+  line-height: 20px;
+  letter-spacing: -0.55px;
+
+  img {
+    width: 27px;
+    height: 27px;
+  }
+}
+
+.buttons {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  margin-top: 31px;
+  padding: 0 44px;
+}
+
+.callButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 68px;
+  height: 68px;
+  border: 1.5px solid rgba(0, 0, 0, 0.1);
+  border-radius: 50%;
+}
+
+.accept {
+  background: #13a866;
+
+  img {
+    width: 37px;
+    height: 37px;
+  }
+}
+
+.decline {
+  background: #d83e36;
+
+  img {
+    width: 36px;
+    height: 13px;
+  }
+}

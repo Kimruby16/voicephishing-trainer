@@ -1,0 +1,79 @@
+@use '../../styles/variables' as *;
+
+.page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100dvh;
+  background: $color-page;
+}
+
+.frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: $frame-width;
+  height: min($frame-height, 100dvh);
+  overflow: hidden;
+  background: $color-bg;
+  border-radius: 24px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+
+.content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.homeBar {
+  position: absolute;
+  bottom: 5px;
+  left: 50%;
+  z-index: 10;
+  width: 126px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.55);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+// 화면이 data-home-bar 속성으로 홈 바를 숨기거나 흐리게 할 수 있다.
+.frame:has([data-home-bar='hidden']) .homeBar {
+  display: none;
+}
+
+.frame:has([data-home-bar='dim']) .homeBar {
+  background: rgba(255, 255, 255, 0.36);
+}
+
+// 앱에서는 화면 폭과 상관없이 폰 박스 없이 전체 화면
+.native {
+  align-items: stretch;
+  background: $color-bg;
+
+  .frame {
+    width: 100%;
+    height: 100dvh;
+    // 화면은 상태바 뒤까지 올라가지만, 아래쪽은 시스템 내비게이션 바 위에서 끝낸다.
+    padding-bottom: var(--safe-area-inset-bottom, 0px);
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+@media (max-width: $mobile-breakpoint) {
+  .page {
+    align-items: stretch;
+    background: $color-bg;
+  }
+
+  .frame {
+    width: 100%;
+    height: 100dvh;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}

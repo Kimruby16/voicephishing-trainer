@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 수신 알림 Send message 아래 화살표 (public/assets/icons/chevron-down.svg, 하얀 알림 배경에 맞춰 회색) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="14dp"
+    android:height="14dp"
+    android:viewportWidth="38.1026"
+    android:viewportHeight="38.1026">
+    <path
+        android:pathData="M9.52561,14.2877L19.0513,23.8133L28.5769,14.2877"
+        android:strokeWidth="3.81026"
+        android:strokeColor="#8E8E93"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

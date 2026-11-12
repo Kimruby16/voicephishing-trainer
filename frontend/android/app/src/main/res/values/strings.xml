@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">보이스피싱 모의훈련</string>
+    <string name="title_activity_main">보이스피싱 모의훈련</string>
+    <string name="package_name">com.voicephishing.trainer</string>
+    <string name="custom_url_scheme">com.voicephishing.trainer</string>
+</resources>

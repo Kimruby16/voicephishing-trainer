@@ -1,0 +1,115 @@
+@use "../styles/variables" as *;
+
+// 카드 뒤집기: 앞면·뒷면을 겹쳐 두고 안쪽을 Y축으로 180도 돌린다.
+// 지금 보이는 면만 높이를 차지해서, 앞면은 Figma 크기를 그대로 유지한다.
+.flip {
+  width: 100%;
+  perspective: 1000px;
+  text-align: left;
+}
+
+.inner {
+  position: relative;
+  display: block;
+  transform-style: preserve-3d;
+  transition: transform 0.5s ease;
+}
+
+.flipped {
+  transform: rotateY(180deg);
+}
+
+.hidden {
+  position: absolute;
+  inset: 0;
+}
+
+.card {
+  backface-visibility: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 19px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.06);
+  text-align: left;
+}
+
+.badge {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(250, 185, 91, 0.16);
+  color: $color-accent;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 19px;
+}
+
+.body {
+  margin-left: 4px;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 27px;
+  white-space: pre-line;
+}
+
+// 첫 카드에만 뜨는 터치 표시("뒤집기" + 손가락 아이콘). 카드를 하나라도 뒤집으면 사라진다
+.card:has(.tap) {
+  padding-right: 96px;
+}
+
+.tap {
+  position: absolute;
+  top: 50%;
+  right: 26px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  transform: translateY(-50%);
+  opacity: 0.6;
+  color: $color-accent;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 19px;
+
+  img {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+// 뒷면: 노란 카드 (미리 180도 돌려 둔다)
+.back {
+  transform: rotateY(180deg);
+  background: $color-accent;
+  color: $color-bg;
+
+  .badge {
+    background: $color-bg;
+  }
+}
+
+.phone {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: $color-accent;
+
+  img {
+    width: 22px;
+    height: 22px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inner {
+    transition: none;
+  }
+}

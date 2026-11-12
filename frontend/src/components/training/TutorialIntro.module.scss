@@ -1,0 +1,195 @@
+@use "../../styles/variables" as *;
+
+.intro {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  background: #fff;
+}
+
+// 사진·제목·그래프 영역. 360 × 624 캔버스를 화면에 맞춰 통째로 늘리거나 줄인다.
+.posterArea {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.canvas {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 360px;
+  height: 624px;
+  transform-origin: top center;
+
+  > * {
+    position: absolute;
+    max-width: none;
+  }
+}
+
+// 사진은 캔버스 밖에서 화면을 채우고, 위에서 아래로 갈수록 흐려지며 흰 배경과 섞인다.
+.photo {
+  position: absolute;
+  top: 0;
+  left: -15.8%;
+  width: 127.5%;
+  max-width: none;
+  height: 133.5%;
+  object-fit: cover;
+  mask-image: linear-gradient(180deg, #000 0%, transparent 105%);
+}
+
+.title {
+  top: 110px;
+  left: 16px;
+  color: #fff;
+  font-size: 31.5px;
+  font-weight: 700;
+  line-height: 42.5px;
+  letter-spacing: -0.015em;
+}
+
+// 그래프 카드 (안쪽 좌표는 카드 기준)
+.chart {
+  top: 226px;
+  left: 16px;
+  width: 328px;
+  height: 364px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.82);
+  color: #000;
+
+  > * {
+    position: absolute;
+    max-width: none;
+  }
+}
+
+.chartTitle {
+  top: 15px;
+  right: 0;
+  left: 0;
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 40px;
+  text-align: center;
+}
+
+.bar {
+  width: 63px;
+  border-radius: 2px 2px 0 0;
+  background: linear-gradient(0deg, #191f28 0%, #3a485d 50%, #596e8e 100%);
+}
+
+.barRed {
+  background: linear-gradient(
+    180deg,
+    rgba(206, 37, 51, 0.94) 0%,
+    rgba(104, 19, 26, 0.94) 100%
+  );
+}
+
+.value {
+  width: 102px;
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 39px;
+  text-align: center;
+}
+
+.valueRed {
+  color: #ce2533;
+}
+
+.baseline {
+  top: 307px;
+  left: 34px;
+  width: 272px;
+  border-top: 0.5px solid #000;
+}
+
+.year {
+  top: 307px;
+  width: 63px;
+  font-size: 14px;
+  line-height: 29px;
+  text-align: center;
+}
+
+.tag {
+  top: 62px;
+  left: 198px;
+  width: 114px;
+  height: 56px;
+  border-radius: 2px;
+  background: #ce2533;
+  color: #fff;
+  font-weight: 700;
+  text-align: center;
+
+  // 아래를 가리키는 꼬리
+  &::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    left: 50px;
+    border-top: 11px solid #ce2533;
+    border-right: 7px solid transparent;
+    border-left: 7px solid transparent;
+  }
+
+  span {
+    display: block;
+  }
+}
+
+.tagSmall {
+  margin-top: 7px;
+  font-size: 14.5px;
+  line-height: 18px;
+}
+
+.tagLarge {
+  font-size: 19px;
+  line-height: 22px;
+}
+
+.arrow {
+  top: 158px;
+  left: 45px;
+  width: 250px;
+  height: 125px;
+}
+
+.source {
+  top: 340px;
+  left: 20px;
+  font-size: 9px;
+  font-weight: 200;
+  line-height: 16px;
+}
+
+// 아래 남색 영역 + 흰 버튼
+.footer {
+  display: flex;
+  flex-shrink: 0;
+  align-items: flex-start;
+  justify-content: center;
+  height: 156px;
+  padding-top: 40px;
+  background: $color-bg;
+}
+
+.cta {
+  width: 278px;
+  height: 64px;
+  border-radius: 17px;
+  background: #fff;
+  color: $color-bg;
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 30px;
+}

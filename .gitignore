@@ -218,3 +218,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Personal reference (design captures, plans)
+/etc/
+
+# Frontend source folder (exception to the Python lib/ rule above)
+!frontend/src/lib/
