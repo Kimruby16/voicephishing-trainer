@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { mockScenario } from '../mocks/scenario.ts'
-import { saveResult } from '../lib/resultStorage.ts'
 import { releaseLockScreen, stopRinging } from '../lib/native.ts'
 import { useLiveKitCall } from './useLiveKitCall.ts'
-import type { RedFlagId, TrainingPhase, TrainingResult, TrainingSession } from '../types/training.ts'
+import type { TrainingPhase, TrainingSession } from '../types/training.ts'
 
 const RESULT_DELAY_MS = 2000
 
@@ -24,7 +23,6 @@ export function useTrainingFlow() {
   )
   const [connectedAt, setConnectedAt] = useState<number | null>(null)
   const [endedAt, setEndedAt] = useState<number | null>(null)
-  const [result, setResult] = useState<TrainingResult | null>(null)
   const attempt = useRef(0)
   const accepting = useRef(false)
 
@@ -57,32 +55,22 @@ export function useTrainingFlow() {
     if (phase !== 'calling' || connectedAt === null) return
     const remaining = connectedAt + scenario.durationSec * 1000 - Date.now()
     const timer = setTimeout(() => {
-      disconnect()
+      // A duration limit is an interruption, not evidence of scenario completion.
+      disconnect('interrupted')
       setEndedAt(Date.now())
       setPhase('ended')
     }, remaining)
     return () => clearTimeout(timer)
   }, [phase, connectedAt, scenario.durationSec, disconnect])
 
-  // 통화 종료: 2초 뒤 결과를 저장하고 결과 화면으로. 화면을 벗어나면 타이머가 취소된다.
+  // 실제 통화는 평가하지 않는다. 종료 후 전사·JSON 저장 상태를 보여준다.
   useEffect(() => {
     if (phase !== 'ended' || !session) return
     const timer = setTimeout(() => {
-      const found = session.foundRedFlags
-      const finished: TrainingResult = {
-        id: crypto.randomUUID(),
-        scenarioId: session.scenarioId,
-        foundRedFlags: found,
-        missedRedFlags: scenario.redFlags.map((flag) => flag.id).filter((id) => !found.includes(id)),
-        startedAt: session.startedAt,
-        endedAt: new Date().toISOString(),
-      }
-      saveResult(finished)
-      setResult(finished)
       setPhase('result')
     }, RESULT_DELAY_MS)
     return () => clearTimeout(timer)
-  }, [phase, session, scenario.redFlags])
+  }, [phase, session])
 
   // 앱: 벨소리를 멈추고, 잠금화면 위에 떠 있었다면 통화가 끝날 때까지 그대로 둔다.
   const accept = async () => {
@@ -108,21 +96,15 @@ export function useTrainingFlow() {
   const quit = () => {
     attempt.current++
     accepting.current = false
-    call.disconnect()
+    call.disconnect('trainee_hangup')
     setEndedAt(Date.now())
     setPhase('paused')
   }
 
-  // 지금 시점에 나오고 있는 Red Flag를 찾은 것으로 기록한다.
-  const markRedFlag = () => {
+  // 판정 없이 원본 입력만 보존한다. RF 표와의 매칭은 추후 평가 단계에서 한다.
+  const markRedFlag = (pressedAtDeviceUnixMs?: number) => {
     if (phase !== 'calling' || connectedAt === null) return
-    const elapsedSec = (Date.now() - connectedAt) / 1000
-    const current = scenario.redFlags.find((flag) => elapsedSec >= flag.startSec && elapsedSec < flag.endSec)
-    if (!current) return
-    const id: RedFlagId = current.id
-    setSession((prev) =>
-      prev && !prev.foundRedFlags.includes(id) ? { ...prev, foundRedFlags: [...prev.foundRedFlags, id] } : prev,
-    )
+    call.markSuspicion(pressedAtDeviceUnixMs)
   }
 
   const goHome = () => {
@@ -132,5 +114,5 @@ export function useTrainingFlow() {
     navigate('/', { replace: true })
   }
 
-  return { scenario, session, connectedAt, endedAt, result, accept, quit, markRedFlag, goHome, call }
+  return { scenario, session, connectedAt, endedAt, accept, quit, markRedFlag, goHome, call }
 }

@@ -9,6 +9,9 @@ type LaunchState = { incoming: boolean } & Partial<CallEvent>
 type CallStatus = { notifications: boolean; fullScreenIntent: boolean; exactAlarm: boolean; sdk: number }
 
 type FakeCallPlugin = {
+  getClientInfo(): Promise<{ appVersion: string; buildType: 'dev' | 'release'; platform: 'android' }>
+  setVolumeDetection(options: { enabled: boolean }): Promise<void>
+  saveTrainingJson(options: { fileName: string; json: string }): Promise<{ saved: boolean }>
   scheduleCall(options: { seconds: number } & CallInfo): Promise<{ exact: boolean }>
   cancelCall(): Promise<void>
   setBusy(options: { busy: boolean }): Promise<void>
@@ -19,11 +22,16 @@ type FakeCallPlugin = {
   requestNotificationPermission(): Promise<{ granted: boolean }>
   openFullScreenIntentSettings(): Promise<void>
   addListener(event: 'incomingCall', listener: (call: CallEvent) => void): Promise<{ remove: () => Promise<void> }>
+  addListener(event: 'volumeChord', listener: (event: { pressedAtUnixMs: number }) => void): Promise<{ remove: () => Promise<void> }>
 }
 
 const FakeCall = registerPlugin<FakeCallPlugin>('FakeCall')
 
 export const isNative = Capacitor.isNativePlatform()
+export const getClientInfo = () => isNative ? FakeCall.getClientInfo() : Promise.resolve(null)
+export const setVolumeDetection = (enabled: boolean) => isNative ? FakeCall.setVolumeDetection({ enabled }) : Promise.resolve()
+export const onVolumeChord = (listener: (event: { pressedAtUnixMs: number }) => void) => FakeCall.addListener('volumeChord', listener)
+export const saveTrainingJson = (fileName: string, json: string) => FakeCall.saveTrainingJson({ fileName, json })
 
 export const scheduleCall = (seconds: number, call: CallInfo) => FakeCall.scheduleCall({ seconds, ...call })
 

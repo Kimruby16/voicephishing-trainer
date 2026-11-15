@@ -6,15 +6,15 @@ import { useRedFlagKeys } from '../hooks/useRedFlagKeys.ts'
 import IncomingCall from '../components/training/IncomingCall.tsx'
 import InCall from '../components/training/InCall.tsx'
 import CallEnded from '../components/training/CallEnded.tsx'
-import TrainingResultView from '../components/training/TrainingResultView.tsx'
-import TrainingPaused from '../components/training/TrainingPaused.tsx'
+import CallRecordView from '../components/training/CallRecordView.tsx'
 import Modal from '../components/ui/Modal.tsx'
 import Button from '../components/ui/Button.tsx'
 
 function TrainingPage() {
-  const { scenario, session, connectedAt, endedAt, result, accept, quit, markRedFlag, goHome, call } = useTrainingFlow()
+  const { scenario, session, connectedAt, endedAt, accept, quit, markRedFlag, goHome, call } = useTrainingFlow()
   const [quitOpen, setQuitOpen] = useState(false)
   const [redFlagCount, setRedFlagCount] = useState(0)
+  const [viewRecord, setViewRecord] = useState(false)
 
   const phase = session?.phase
   const calling = phase === 'calling'
@@ -24,8 +24,8 @@ function TrainingPage() {
   // 통화 중에 브라우저 뒤로가기를 누르면 이동을 막고 중단 확인 창을 띄운다.
   const blocker = useBlocker(calling || phase === 'connecting')
 
-  useRedFlagKeys(calling, () => {
-    markRedFlag()
+  useRedFlagKeys(calling, (pressedAtDeviceUnixMs) => {
+    markRedFlag(pressedAtDeviceUnixMs)
     setRedFlagCount((count) => count + 1)
   })
 
@@ -53,7 +53,7 @@ function TrainingPage() {
           onDecline={goHome}
         />
       )}
-      {inCall && (
+      {inCall && !viewRecord && (
         <InCall
           callerName={scenario.callerName}
           callerNumber={scenario.callerNumber}
@@ -72,14 +72,15 @@ function TrainingPage() {
       {phase === 'ended' && (
         <CallEnded callerName={scenario.callerName} callerNumber={scenario.callerNumber} seconds={endedSeconds} />
       )}
-      {phase === 'result' && result && <TrainingResultView scenario={scenario} result={result} onNext={goHome} />}
-      {phase === 'paused' && <TrainingPaused onConfirm={goHome} />}
+      {(phase === 'result' || phase === 'paused' || viewRecord) && <CallRecordView
+        recordStatus={call.recordStatus} onRetry={() => void call.retryRecord()} onNext={goHome} />}
 
-      {phase === 'connection-error' && (
+      {phase === 'connection-error' && !viewRecord && (
         <Modal title="통화를 연결하지 못했어요" description={call.error ?? '잠시 후 다시 시도해 주세요.'}
           actions={<>
             <Button variant="secondary" size="medium" onClick={goHome}>홈으로</Button>
             <Button size="medium" onClick={() => { setQuitOpen(false); setRedFlagCount(0); void accept() }}>다시 연결</Button>
+            {call.recordStatus.status !== 'idle' && <Button variant="secondary" size="medium" onClick={() => setViewRecord(true)}>통화 기록 보기</Button>}
           </>} />
       )}
       {(calling || phase === 'connecting') && (quitOpen || blocker.state === 'blocked') && (

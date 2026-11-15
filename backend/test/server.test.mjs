@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { test } from 'node:test'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { basename, dirname, join, resolve } from 'node:path'
 import { TokenVerifier } from 'livekit-server-sdk'
 import { createTokenServer } from '../src/server.mjs'
 
@@ -13,10 +16,16 @@ const env = {
 }
 
 async function withServer(t, config = env) {
-  const server = createTokenServer(config)
+  const root = await mkdtemp(join(tmpdir(), 'vpt-token-tests-'))
+  const server = createTokenServer({ ...config, TRAINING_DATA_DIR: root })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
-  t.after(() => new Promise((resolve) => { server.close(resolve); server.closeAllConnections() }))
+  t.after(async () => {
+    await new Promise((done) => { server.close(done); server.closeAllConnections() })
+    assert.equal(dirname(resolve(root)), resolve(tmpdir()))
+    assert.ok(basename(root).startsWith('vpt-token-tests-'))
+    await rm(root, { recursive: true, force: true })
+  })
   const base = `http://127.0.0.1:${server.address().port}`
   return (body = { scenarioId: 'scenario-prosecutor-01' }, options = {}) => fetch(`${base}/api/livekit/token`, {
     method: 'POST',
@@ -42,7 +51,11 @@ test('issues a signed, short-lived microphone-only token with scenario dispatch 
   assert.deepEqual(claims.video.canPublishSources, ['microphone'])
   assert.ok(claims.exp - claims.nbf <= 300)
   assert.equal(claims.roomConfig.agents[0].agentName, env.LIVEKIT_AGENT_NAME)
-  assert.deepEqual(JSON.parse(claims.roomConfig.agents[0].metadata), { scenarioId: 'scenario-prosecutor-01' })
+  assert.deepEqual(JSON.parse(claims.roomConfig.agents[0].metadata), {
+    scenarioId: 'scenario-prosecutor-01', trainingId: body.recording.trainingId,
+  })
+  assert.match(body.recording.recordToken, /^[a-f0-9]{64}$/)
+  assert.equal(typeof body.recording.serverTimeUnixMs, 'number')
   assert.notEqual((await (await request()).json()).roomName, body.roomName)
 })
 

@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Unscored training call record v3",
+  "type": "object",
+  "required": ["schemaVersion", "trainingId", "userId", "client", "scenario", "callers", "call", "turns", "buttonPressEvents", "redFlagEvents", "capture"],
+  "properties": {
+    "schemaVersion": { "const": 3 },
+    "trainingId": { "type": "string", "format": "uuid" },
+    "userId": { "type": "string", "format": "uuid" },
+    "client": { "type": ["object", "null"], "required": ["appVersion", "buildType", "platform"], "properties": {
+      "appVersion": { "type": "string" }, "buildType": { "enum": ["dev", "release"] }, "platform": { "enum": ["android", "web"] }
+    } },
+    "scenario": { "type": "object", "required": ["scenarioId", "scenarioVersion", "caseCategory", "caseType"], "properties": {
+      "scenarioId": { "type": "string" }, "scenarioVersion": { "type": "integer", "minimum": 1 },
+      "caseCategory": { "type": "string" }, "caseType": { "type": "string" }
+    } },
+    "callers": { "type": "array", "items": { "type": "object", "required": ["callerId", "persona", "displayName", "displayNumber", "joinedAtMs"], "properties": {
+      "callerId": { "type": "string" }, "persona": { "type": "string" }, "displayName": { "type": "string" }, "displayNumber": { "type": "string" }, "joinedAtMs": { "type": "integer", "minimum": 0 }
+    } } },
+    "call": { "type": "object", "required": ["startedAt", "endedAt", "localDate", "endReason"], "properties": {
+      "startedAt": { "type": "string", "format": "date-time" }, "endedAt": { "type": "string", "format": "date-time" },
+      "localDate": { "type": "string", "format": "date" }, "endReason": { "enum": ["completed", "trainee_hangup", "interrupted", "error"] }
+    } },
+    "turns": { "type": "array", "items": { "type": "object", "required": ["seq", "speaker", "startMs", "endMs", "text"], "properties": {
+      "seq": { "type": "integer", "minimum": 1 }, "speaker": { "type": "string" }, "startMs": { "type": "integer", "minimum": 0 }, "endMs": { "type": "integer", "minimum": 0 },
+      "text": { "type": ["string", "null"] }, "confidence": { "type": "number", "minimum": 0, "maximum": 1 }
+    } } },
+    "buttonPressEvents": { "type": "array", "items": { "type": "object", "required": ["eventId", "pressedAtMs"], "properties": {
+      "eventId": { "type": "string", "pattern": "^P[1-9][0-9]*$" }, "pressedAtMs": { "type": "integer", "minimum": 0 }
+    } } },
+    "redFlagEvents": { "type": "array", "maxItems": 0 },
+    "capture": { "type": "object", "required": ["status", "issues", "callerTranscript", "traineeTranscript", "callerTiming", "traineeTiming", "buttonClockUncertaintyMs", "devicePlaybackVerified"], "properties": {
+      "status": { "enum": ["complete", "partial"] }, "issues": { "type": "array", "items": { "type": "string" } },
+      "callerTranscript": { "const": "gemini-live-output" }, "traineeTranscript": { "const": "faster-whisper" },
+      "callerTiming": { "const": "agent-playout" }, "traineeTiming": { "const": "received-audio-samples" },
+      "buttonClockUncertaintyMs": { "type": "number", "minimum": 0 }, "devicePlaybackVerified": { "const": false }
+    } }
+  }
+}

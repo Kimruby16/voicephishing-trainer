@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Voicephishing training connection API
-  version: 1.0.0
+  version: 1.1.0
   description: Local development token issuer. Add application authentication before exposing publicly.
 servers:
   - url: http://127.0.0.1:3001
@@ -32,6 +32,14 @@ paths:
               required: [scenarioId]
               properties:
                 scenarioId: { type: string, enum: [scenario-prosecutor-01] }
+                userId: { type: string, format: uuid, description: Persistent anonymous installation ID; optional for legacy clients. }
+                client:
+                  type: object
+                  required: [appVersion, buildType, platform]
+                  properties:
+                    appVersion: { type: string, minLength: 1, maxLength: 50 }
+                    buildType: { enum: [dev, release] }
+                    platform: { enum: [android, web] }
             example:
               scenarioId: scenario-prosecutor-01
       responses:
@@ -41,12 +49,19 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [serverUrl, participantToken, roomName, participantIdentity]
+                required: [serverUrl, participantToken, roomName, participantIdentity, recording]
                 properties:
                   serverUrl: { type: string, description: LiveKit ws/wss URL }
                   participantToken: { type: string, description: Signed JWT; do not log or persist }
                   roomName: { type: string }
                   participantIdentity: { type: string }
+                  recording:
+                    type: object
+                    required: [trainingId, recordToken, serverTimeUnixMs]
+                    properties:
+                      trainingId: { type: string, format: uuid }
+                      recordToken: { type: string, description: Secret capability for this recording only. Never log it or commit it. }
+                      serverTimeUnixMs: { type: integer, description: Server wall clock at response; client estimates offset with the request midpoint and records half-RTT uncertainty. }
         '400': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '405': { $ref: '#/components/responses/Error' }
@@ -54,7 +69,97 @@ paths:
         '415': { $ref: '#/components/responses/Error' }
         '500': { $ref: '#/components/responses/Error' }
         '503': { $ref: '#/components/responses/Error' }
+  /api/training/{trainingId}:
+    parameters:
+      - $ref: '#/components/parameters/TrainingId'
+    get:
+      operationId: getTrainingRecord
+      security: [{ RecordToken: [] }]
+      description: Read durable JSON processing status. Resumes unfinished work after server restart. No RF detection or scoring.
+      responses:
+        '200':
+          description: Recording, processing, error, saved, or partial. A saved/partial response includes the JSON file contents.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RecordStatus' }
+        '404': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+  /api/training/{trainingId}/finish:
+    parameters:
+      - $ref: '#/components/parameters/TrainingId'
+    post:
+      operationId: finishTrainingRecord
+      security: [{ RecordToken: [] }]
+      description: Persist end reason and raw button presses, wait for the agent artifact, then run local Whisper and save record.json atomically. Identical retries are accepted; changing an existing finish is rejected. Max body 256000 bytes. Overlapping turns retain their original intervals.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endReason, endedAtUnixMs, buttonPressEvents, clockUncertaintyMs]
+              properties:
+                endReason: { enum: [completed, trainee_hangup, interrupted, error] }
+                endedAtUnixMs: { type: integer, description: Client event time corrected to the token server clock. }
+                clockUncertaintyMs: { type: number, minimum: 0, maximum: 60000 }
+                buttonPressEvents:
+                  type: array
+                  maxItems: 2000
+                  items:
+                    type: object
+                    required: [eventId, pressedAtUnixMs]
+                    properties:
+                      eventId: { type: string, pattern: '^P[1-9][0-9]{0,5}$' }
+                      pressedAtUnixMs: { type: integer }
+      responses:
+        '202':
+          description: Finish accepted durably. Poll the GET route for the saved record.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RecordStatus' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '405': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '415': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+  /api/training/{trainingId}/retry:
+    parameters:
+      - $ref: '#/components/parameters/TrainingId'
+    post:
+      operationId: retryTrainingRecord
+      security: [{ RecordToken: [] }]
+      description: Retry processing after a reported error. Preserves the accepted finish payload and an already-saved record.
+      responses:
+        '202':
+          description: Current status; unfinished processing has been scheduled again.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RecordStatus' }
+        '404': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
 components:
+  securitySchemes:
+    RecordToken:
+      type: http
+      scheme: bearer
+      description: The 64-character recordToken issued for one training. This is not the LiveKit participant token.
+  parameters:
+    TrainingId:
+      name: trainingId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  schemas:
+    RecordStatus:
+      type: object
+      required: [status]
+      properties:
+        status: { enum: [recording, processing, saved, partial, error] }
+        fileName: { type: string }
+        record: { $ref: './training-record.schema.json' }
+        error: { type: string }
+        code: { type: string }
   responses:
     Error:
       description: Invalid input, forbidden origin, unsupported method/media type, oversized body, or server configuration/issuance failure. JSON error is suitable for display in the app.

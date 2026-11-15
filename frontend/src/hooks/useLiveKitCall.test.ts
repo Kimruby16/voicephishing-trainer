@@ -25,13 +25,16 @@ vi.mock('livekit-client', () => ({
   },
 }))
 
-const tokenResponse = () => ({ ok: true, json: async () => ({ serverUrl: 'wss://test.livekit.cloud', participantToken: 'test-token' }) })
+const tokenResponse = () => ({ ok: true, json: async () => ({ serverUrl: 'wss://test.livekit.cloud', participantToken: 'test-token',
+  recording: { trainingId: crypto.randomUUID(), recordToken: 'a'.repeat(64), serverTimeUnixMs: Date.now() } }) })
 const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve() }
 
 beforeEach(() => {
   vi.useFakeTimers()
   mocks.rooms.length = 0
-  mocks.fetch.mockReset().mockResolvedValue(tokenResponse())
+  localStorage.clear()
+  mocks.fetch.mockReset().mockImplementation(async (url: string) => url.endsWith('/api/livekit/token')
+    ? tokenResponse() : { ok: true, json: async () => ({ status: 'processing' }) })
   mocks.microphone.mockReset().mockResolvedValue(undefined)
   vi.stubGlobal('fetch', mocks.fetch)
   vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn() } })
@@ -56,7 +59,8 @@ describe('LiveKit call lifecycle', () => {
     expect(await attempt).toBe(true)
     expect(result.current.status).toBe('connected')
     expect(mocks.microphone).toHaveBeenCalledWith(true)
-    expect(mocks.fetch.mock.calls[0][1].body).toBe('{"scenarioId":"scenario-prosecutor-01"}')
+    expect(JSON.parse(mocks.fetch.mock.calls[0][1].body)).toMatchObject({ scenarioId: 'scenario-prosecutor-01',
+      client: { platform: 'web', buildType: 'dev' } })
     expect(element.isConnected).toBe(true)
     act(() => result.current.disconnect())
     expect(room.disconnect).toHaveBeenCalledWith(true)
@@ -69,7 +73,7 @@ describe('LiveKit call lifecycle', () => {
     mocks.fetch.mockImplementation(() => new Promise((done) => { resolve = done }))
     const { result, unmount } = renderHook(() => useLiveKitCall(vi.fn()))
     let attempt!: Promise<boolean>
-    act(() => { attempt = result.current.connect('scenario-prosecutor-01') })
+    await act(async () => { attempt = result.current.connect('scenario-prosecutor-01'); await flush() })
     const signal = mocks.fetch.mock.calls[0][1].signal as AbortSignal
     unmount()
     expect(signal.aborted).toBe(true)
@@ -137,6 +141,8 @@ describe('LiveKit call lifecycle', () => {
     expect(result.current.status).toBe('error')
     expect(lost).toHaveBeenCalledOnce()
     expect(element.isConnected).toBe(false)
+    const finished = mocks.fetch.mock.calls.find(([url]) => url.endsWith('/finish'))
+    expect(JSON.parse(finished![1].body).endReason).toBe('error')
   })
 })
 
@@ -178,6 +184,28 @@ describe('training flow with LiveKit', () => {
     expect(room.disconnect).toHaveBeenCalledWith(true)
     await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
     expect(result.current.session?.phase).toBe('result')
-    expect(result.current.result?.scenarioId).toBe('scenario-prosecutor-01')
+    expect(result.current.call.recordStatus.status).toBe('processing')
+    const finished = mocks.fetch.mock.calls.find(([url]) => url.endsWith('/finish'))
+    expect(JSON.parse(finished![1].body).endReason).toBe('interrupted')
+    expect(localStorage.getItem('vpt.v1.results')).toBeNull()
+  })
+
+  it('preserves every raw press outside the old RF windows and saves manual hangup without scoring', async () => {
+    const { result } = renderHook(() => useTrainingFlow(), { wrapper: TrainingRouter })
+    let accepted!: Promise<void>
+    await act(async () => { accepted = result.current.accept(); await flush() })
+    await act(async () => {
+      mocks.rooms[0].emit('TrackSubscribed', { kind: 'audio', attach: () => document.createElement('audio') })
+      await accepted
+      await vi.advanceTimersByTimeAsync(1000) // Before the former first RF window (3s).
+    })
+    act(() => { result.current.markRedFlag(); result.current.markRedFlag() })
+    await act(async () => { result.current.quit(); await flush() })
+    const finished = mocks.fetch.mock.calls.find(([url]) => url.endsWith('/finish'))
+    const body = JSON.parse(finished![1].body)
+    expect(body.endReason).toBe('trainee_hangup')
+    expect(body.buttonPressEvents.map((event: { eventId: string }) => event.eventId)).toEqual(['P1', 'P2'])
+    expect(result.current.session?.foundRedFlags).toEqual([])
+    expect(localStorage.getItem('vpt.v1.results')).toBeNull()
   })
 })

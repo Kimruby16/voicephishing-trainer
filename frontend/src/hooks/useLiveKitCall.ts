@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Room, RoomEvent, Track } from 'livekit-client'
+import { CallRecording, recordingIdentity, restoreRecordings, type EndReason, type RecordStatus } from '../lib/callRecording.ts'
 
 export type CallConnectionStatus = 'idle' | 'connecting' | 'waiting-agent' | 'connected' | 'reconnecting' | 'error'
 
@@ -35,6 +36,7 @@ function connectionMessage(error: unknown): string {
 
 export function useLiveKitCall(onConnectionLost: () => void) {
   const current = useRef<Connection | null>(null)
+  const recording = useRef<CallRecording | null>(null)
   const onLost = useRef(onConnectionLost)
   useEffect(() => { onLost.current = onConnectionLost }, [onConnectionLost])
   const [status, setStatus] = useState<CallConnectionStatus>('idle')
@@ -42,16 +44,30 @@ export function useLiveKitCall(onConnectionLost: () => void) {
   const [muted, setMuted] = useState(false)
   const [mutePending, setMutePending] = useState(false)
   const [needsAudio, setNeedsAudio] = useState(false)
+  const [recordStatus, setRecordStatus] = useState<RecordStatus>({ status: 'idle' })
+
+  useEffect(() => {
+    const restored = restoreRecordings()
+    const pageHide = () => recording.current?.finish('interrupted')
+    window.addEventListener('pagehide', pageHide)
+    return () => {
+      window.removeEventListener('pagehide', pageHide)
+      for (const entry of restored) entry.dispose()
+    }
+  }, [])
 
   useEffect(() => () => {
     const connection = current.current
     current.current = null
+    recording.current?.finish('interrupted')
+    recording.current?.dispose()
     if (connection) dispose(connection)
   }, [])
 
-  const disconnect = useCallback(() => {
+  const disconnect = useCallback((endReason: EndReason = 'interrupted') => {
     const connection = current.current
     current.current = null
+    recording.current?.finish(endReason)
     if (connection) dispose(connection)
     setStatus('idle')
     setMuted(false)
@@ -82,6 +98,7 @@ export function useLiveKitCall(onConnectionLost: () => void) {
     const fail = (message: string) => {
       if (!active()) return
       current.current = null
+      recording.current?.finish('error')
       dispose(connection)
       setError(message)
       setStatus('error')
@@ -118,19 +135,25 @@ export function useLiveKitCall(onConnectionLost: () => void) {
 
     try {
       const base = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
+      const identity = await recordingIdentity()
+      if (!active()) return false
+      const requestAt = Date.now()
       const response = await fetch(`${base}/api/livekit/token`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ scenarioId }),
+        body: JSON.stringify({ scenarioId, ...identity }),
         signal: AbortSignal.any([connection.abort.signal, AbortSignal.timeout(10_000)]),
       })
       if (!active()) return false
       const data = await response.json().catch(() => null)
+      const responseAt = Date.now()
       if (!response.ok) {
         fail(typeof data?.error === 'string' ? data.error : '통화 서버에서 접속 정보를 받지 못했습니다.')
         return false
       }
       if (typeof data?.serverUrl !== 'string' || typeof data?.participantToken !== 'string') throw new Error('Invalid token response')
+      recording.current?.dispose()
+      recording.current = CallRecording.begin(data.recording, requestAt, responseAt, setRecordStatus)
       await room.connect(data.serverUrl, data.participantToken)
       if (!active()) return false
       const microphone = await room.localParticipant.setMicrophoneEnabled(true)
@@ -166,6 +189,7 @@ export function useLiveKitCall(onConnectionLost: () => void) {
       if (current.current === connection) {
         setError('마이크 상태를 변경하지 못했습니다. 마이크 권한을 확인해 주세요.')
         current.current = null
+        recording.current?.finish('error')
         dispose(connection)
         setStatus('error')
         onLost.current()
@@ -183,5 +207,8 @@ export function useLiveKitCall(onConnectionLost: () => void) {
       .catch(() => { if (current.current === connection) setNeedsAudio(true) })
   }
 
-  return { status, error, muted, mutePending, needsAudio, connect, disconnect, toggleMute, startAudio }
+  const markSuspicion = (pressedAtDeviceUnixMs?: number) => recording.current?.mark(pressedAtDeviceUnixMs)
+  const retryRecord = () => recording.current?.retry()
+  return { status, error, muted, mutePending, needsAudio, connect, disconnect, toggleMute, startAudio,
+    recordStatus, markSuspicion, retryRecord }
 }

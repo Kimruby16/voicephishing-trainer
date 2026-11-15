@@ -5,10 +5,20 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.view.WindowManager
+import android.view.KeyEvent
 import androidx.activity.OnBackPressedCallback
 import com.getcapacitor.BridgeActivity
 
 class MainActivity : BridgeActivity() {
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        VolumeChordState.handle(event)
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) VolumeChordState.reset()
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         registerPlugin(FakeCallPlugin::class.java)
         super.onCreate(savedInstanceState)
@@ -51,6 +61,7 @@ class MainActivity : BridgeActivity() {
     }
 
     override fun onPause() {
+        VolumeChordState.reset()
         FakeCallState.appVisible = false
         super.onPause()
     }

@@ -1,6 +1,8 @@
 package com.voicephishing.trainer
 
 import android.Manifest
+import android.app.Activity
+import android.content.pm.ApplicationInfo
 import android.app.AlarmManager
 import android.app.NotificationManager
 import android.content.Intent
@@ -8,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
+import androidx.activity.result.ActivityResult
 import com.getcapacitor.JSObject
 import com.getcapacitor.PermissionState
 import com.getcapacitor.Plugin
@@ -16,6 +19,7 @@ import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
+import com.getcapacitor.annotation.ActivityCallback
 
 // 웹(src/lib/native.ts) ↔ Kotlin 연결
 @CapacitorPlugin(
@@ -25,6 +29,59 @@ import com.getcapacitor.annotation.PermissionCallback
 class FakeCallPlugin : Plugin() {
     override fun load() {
         FakeCallState.listener = { call -> notifyListeners("incomingCall", call.toJS(), true) }
+        VolumeChordState.listener = { pressedAt ->
+            notifyListeners("volumeChord", JSObject().put("pressedAtUnixMs", pressedAt))
+        }
+    }
+
+    override fun handleOnDestroy() {
+        VolumeChordState.enabled = false
+        VolumeChordState.listener = null
+        super.handleOnDestroy()
+    }
+
+    @PluginMethod
+    fun setVolumeDetection(call: PluginCall) {
+        val enabled = call.getBoolean("enabled", false)!!
+        activity.runOnUiThread { VolumeChordState.enabled = enabled; call.resolve() }
+    }
+
+    @PluginMethod
+    fun getClientInfo(call: PluginCall) {
+        @Suppress("DEPRECATION")
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        val dev = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+        call.resolve(JSObject().put("appVersion", info.versionName ?: "")
+            .put("buildType", if (dev) "dev" else "release").put("platform", "android"))
+    }
+
+    @PluginMethod
+    fun saveTrainingJson(call: PluginCall) {
+        val name = call.getString("fileName") ?: ""
+        if (!name.matches(Regex("[a-fA-F0-9-]{36}\\.json")) || call.getString("json") == null) {
+            call.reject("올바른 통화 JSON 파일이 아닙니다.")
+            return
+        }
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+            putExtra(Intent.EXTRA_TITLE, name)
+        }
+        startActivityForResult(call, intent, "trainingJsonCreated")
+    }
+
+    @ActivityCallback
+    private fun trainingJsonCreated(call: PluginCall?, result: ActivityResult) {
+        if (call == null) return
+        if (result.resultCode != Activity.RESULT_OK) { call.resolve(JSObject().put("saved", false)); return }
+        val uri = result.data?.data
+        if (uri == null) { call.reject("파일 위치를 선택하지 못했습니다."); return }
+        try {
+            val output = context.contentResolver.openOutputStream(uri, "wt")
+                ?: throw IllegalStateException("Cannot open destination")
+            output.use { it.write(call.getString("json")!!.toByteArray(Charsets.UTF_8)) }
+            call.resolve(JSObject().put("saved", true))
+        } catch (_: Exception) { call.reject("JSON 파일을 저장하지 못했습니다.") }
     }
 
     @PluginMethod

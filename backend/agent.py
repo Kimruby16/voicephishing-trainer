@@ -8,6 +8,7 @@ from dotenv import load_dotenv
 from livekit import agents
 from livekit.agents import Agent, AgentServer, AgentSession
 from livekit.plugins import google
+from training_capture import TrainingCapture
 
 load_dotenv(Path(__file__).with_name(".env"))
 
@@ -39,9 +40,14 @@ async def training_call(ctx: agents.JobContext):
     if os.getenv("GEMINI_LIVE_MODEL"):
         options["model"] = os.environ["GEMINI_LIVE_MODEL"]
     session = AgentSession(llm=google.realtime.RealtimeModel(**options))
+    await ctx.connect(auto_subscribe=agents.AutoSubscribe.AUDIO_ONLY)
+    participant = await ctx.wait_for_participant()
+    capture = TrainingCapture(metadata["trainingId"], ctx.room, participant)
+    capture.attach_session(session)
+    async def save_capture():
+        await capture.finish(session)
+    ctx.add_shutdown_callback(save_capture)
     await session.start(room=ctx.room, agent=Agent(instructions=INSTRUCTIONS))
-    await ctx.connect()
-    await ctx.wait_for_participant()
     await session.generate_reply(
         instructions="모의 훈련 전화임을 밝히고 인사한 뒤 첫 번째 계좌 범죄 연루 예시로 대화를 시작하세요."
     )

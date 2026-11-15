@@ -1,7 +1,7 @@
 import type { Scenario } from '../types/training.ts'
 
-// 현재 훈련의 발신자 표시, 통화 길이, 연습용 채점 시나리오.
-// 음성은 LiveKit/Gemini로 연결하지만 Red Flag 채점은 아직 고정 시간대를 사용한다.
+// 현재 훈련의 발신자 표시, 통화 길이, 튜토리얼·오답노트용 예시.
+// 실제 통화는 전사 JSON만 저장하며 이 고정 시간대로 채점하지 않는다.
 export const mockScenario: Scenario = {
   id: 'scenario-prosecutor-01',
   callerName: '홍길동',
