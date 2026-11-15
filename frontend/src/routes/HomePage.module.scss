@@ -15,15 +15,16 @@
   position: relative;
   z-index: 1;
   flex-shrink: 0;
-  height: 150px;
+  height: 160px;
   background: $color-bg;
 }
 
 .weekly {
   position: absolute;
-  top: 56px;
+  top: 80px;
   left: 16px;
-  font-size: 17px;
+  // 토글 글자(15px × 1.2배)와 같은 크기
+  font-size: 18px;
   line-height: 26px;
 
   em {
@@ -35,7 +36,7 @@
 
 .toggle {
   position: absolute;
-  top: 85px;
+  top: 113px;
   right: 8px;
   display: flex;
   align-items: center;
@@ -47,6 +48,9 @@
   font-size: 15px;
   font-weight: 500;
   line-height: 22px;
+  // 글씨·스위치·박스를 한 번에 1.2배로 키운다 (오른쪽 끝 기준).
+  transform: scale(1.2);
+  transform-origin: right center;
 }
 
 .switch {
@@ -133,7 +137,7 @@
 
 // 배 전체가 보이도록 Figma보다 오른쪽으로 옮겼다 (크기는 Figma와 같은 비율).
 .boat {
-  top: 7px;
+  top: 19px;
   left: 0;
   width: 282px;
   height: 188px;
@@ -154,7 +158,7 @@
 }
 
 .bag {
-  top: 269px;
+  top: 281px;
   left: 25px;
   width: 140px;
   height: 127px;
@@ -190,7 +194,7 @@
 }
 
 .speech {
-  top: 308px;
+  top: 320px;
   left: 200px;
   padding: 10px 14px;
   border-radius: 14px;
@@ -201,6 +205,9 @@
   font-weight: 700;
   line-height: 24px;
   text-align: center;
+  // 토글 글자(18px)와 맞추려고 말풍선 전체를 키운다 (16px × 1.125). 꼬리 쪽(왼쪽) 기준.
+  transform: scale(1.125);
+  transform-origin: left center;
 
   // 왼쪽을 가리키는 말풍선 꼬리
   &::before {

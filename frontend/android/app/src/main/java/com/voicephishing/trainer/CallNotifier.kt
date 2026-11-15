@@ -16,6 +16,8 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.Log
+import android.view.View
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 
 // 모의 전화의 벨소리·진동·수신 화면 띄우기
@@ -56,8 +58,31 @@ object CallNotifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+        val decline = PendingIntent.getBroadcast(
+            context,
+            0,
+            Intent(context, CallDeclineReceiver::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        // 내려올 때는 발신자 정보만 (알림 높이 제한), 아래로 펼치면 받기(초록)·거절(빨강) 줄까지 보인다.
+        val collapsed = RemoteViews(context.packageName, R.layout.notification_incoming_call).apply {
+            setTextViewText(R.id.caller_name, callerName)
+            setTextViewText(R.id.caller_number, "Mobile $callerNumber")
+            setViewVisibility(R.id.actions, View.GONE)
+        }
+        val expanded = RemoteViews(context.packageName, R.layout.notification_incoming_call).apply {
+            setTextViewText(R.id.caller_name, callerName)
+            setTextViewText(R.id.caller_number, "Mobile $callerNumber")
+            setOnClickPendingIntent(R.id.accept, pending)
+            setOnClickPendingIntent(R.id.decline, decline)
+        }
+
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.sym_call_incoming)
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomContentView(collapsed)
+            .setCustomHeadsUpContentView(collapsed)
+            .setCustomBigContentView(expanded)
             .setContentTitle(callerName)
             .setContentText("$callerNumber · 전화가 왔어요")
             .setCategory(NotificationCompat.CATEGORY_CALL)
