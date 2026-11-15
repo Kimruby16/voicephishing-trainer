@@ -1,5 +1,7 @@
 # Voicephishing Trainer
 
+실제 음성 통화 연결과 키 설정·실행 방법은 [LiveKit 연결 가이드](docs/livekit.md)를 참고하세요.
+
 AI와의 실시간 모의 통화를 통해 보이스피싱 위험 신호를
 발견하고 대응하는 연습을 하는 훈련 앱입니다.
 

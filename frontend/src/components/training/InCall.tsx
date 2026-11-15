@@ -4,7 +4,7 @@ import CallerInfo from './CallerInfo.tsx'
 import screen from './CallScreen.module.scss'
 import styles from './InCall.module.scss'
 
-// 시안의 통화 버튼. 훈련에서는 동작하지 않는 장식이다.
+// 실제 훈련의 Mute만 마이크에 연결하고 나머지 아이콘은 시안 표시를 유지한다.
 const controls = [
   { label: 'Record', icon: '/assets/icons/call-record.svg', size: [30, 34] },
   { label: 'Mute', icon: '/assets/icons/call-mute.svg', size: [33, 33] },
@@ -23,9 +23,16 @@ type InCallProps = {
   // 튜토리얼에서는 상태 줄 자리에 진행바가 있어서 숨긴다.
   showStatus?: boolean
   onEnd: () => void
+  connectionLabel?: string
+  muted?: boolean
+  muteDisabled?: boolean
+  onToggleMute?: () => void
+  needsAudio?: boolean
+  onStartAudio?: () => void
 }
 
-function InCall({ callerName, callerNumber, seconds, redFlagCount, showStatus = true, onEnd }: InCallProps) {
+function InCall({ callerName, callerNumber, seconds, redFlagCount, showStatus = true, onEnd,
+  connectionLabel, muted = false, muteDisabled = false, onToggleMute, needsAudio = false, onStartAudio }: InCallProps) {
   return (
     <div className={screen.screen}>
       <CallBackground dimmed />
@@ -35,7 +42,7 @@ function InCall({ callerName, callerNumber, seconds, redFlagCount, showStatus = 
             showStatus && (
               <span className={styles.status}>
                 <img className={styles.statusIcon} src="/assets/icons/call-status.svg" alt="" />
-                {formatCallTime(seconds)}
+                <span role="status">{connectionLabel ?? formatCallTime(seconds)}</span>
               </span>
             )
           }
@@ -43,6 +50,11 @@ function InCall({ callerName, callerNumber, seconds, redFlagCount, showStatus = 
           number={callerNumber}
         />
         {showStatus && <img className={styles.video} src="/assets/icons/call-video-small.svg" alt="" />}
+        {needsAudio && (
+          <button type="button" className={styles.playAudio} onClick={onStartAudio}>
+            상대방 음성 듣기
+          </button>
+        )}
 
         {redFlagCount > 0 && (
           <p key={redFlagCount} className={styles.toast}>
@@ -57,9 +69,16 @@ function InCall({ callerName, callerNumber, seconds, redFlagCount, showStatus = 
             </div>
             {controls.map((control) => (
               <div key={control.label} className={styles.control}>
-                <div className={control.active ? `${styles.controlButton} ${styles.active}` : styles.controlButton}>
-                  <img src={control.icon} width={control.size[0]} height={control.size[1]} alt="" />
-                </div>
+                {control.label === 'Mute' && onToggleMute ? (
+                  <button type="button" className={muted ? `${styles.controlButton} ${styles.muted}` : styles.controlButton}
+                    aria-label="마이크 음소거" aria-pressed={muted} disabled={muteDisabled} onClick={onToggleMute}>
+                    <img src={control.icon} width={control.size[0]} height={control.size[1]} alt="" />
+                  </button>
+                ) : (
+                  <div className={control.active ? `${styles.controlButton} ${styles.active}` : styles.controlButton}>
+                    <img src={control.icon} width={control.size[0]} height={control.size[1]} alt="" />
+                  </div>
+                )}
                 {control.label}
               </div>
             ))}

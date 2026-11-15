@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { mockScenario } from '../mocks/scenario.ts'
 import { saveResult } from '../lib/resultStorage.ts'
 import { releaseLockScreen, stopRinging } from '../lib/native.ts'
+import { useLiveKitCall } from './useLiveKitCall.ts'
 import type { RedFlagId, TrainingPhase, TrainingResult, TrainingSession } from '../types/training.ts'
 
 const RESULT_DELAY_MS = 2000
@@ -24,6 +25,8 @@ export function useTrainingFlow() {
   const [connectedAt, setConnectedAt] = useState<number | null>(null)
   const [endedAt, setEndedAt] = useState<number | null>(null)
   const [result, setResult] = useState<TrainingResult | null>(null)
+  const attempt = useRef(0)
+  const accepting = useRef(false)
 
   // 시작 신호를 지워서 새로고침하면 세션이 다시 만들어지지 않게 한다.
   useEffect(() => {
@@ -43,17 +46,23 @@ export function useTrainingFlow() {
   const phase = session?.phase
 
   const setPhase =(next: TrainingPhase) => setSession((prev) => (prev ? { ...prev, phase: next } : prev))
+  const call = useLiveKitCall(() => {
+    accepting.current = false
+    setPhase('connection-error')
+  })
+  const { disconnect } = call
 
   // 통화 중: 시나리오 길이가 지나면 상대가 끊는다.
   useEffect(() => {
     if (phase !== 'calling' || connectedAt === null) return
     const remaining = connectedAt + scenario.durationSec * 1000 - Date.now()
     const timer = setTimeout(() => {
+      disconnect()
       setEndedAt(Date.now())
       setPhase('ended')
     }, remaining)
     return () => clearTimeout(timer)
-  }, [phase, connectedAt, scenario.durationSec])
+  }, [phase, connectedAt, scenario.durationSec, disconnect])
 
   // 통화 종료: 2초 뒤 결과를 저장하고 결과 화면으로. 화면을 벗어나면 타이머가 취소된다.
   useEffect(() => {
@@ -76,13 +85,30 @@ export function useTrainingFlow() {
   }, [phase, session, scenario.redFlags])
 
   // 앱: 벨소리를 멈추고, 잠금화면 위에 떠 있었다면 통화가 끝날 때까지 그대로 둔다.
-  const accept = () => {
+  const accept = async () => {
+    if (accepting.current || (phase !== 'incoming' && phase !== 'connection-error')) return
+    accepting.current = true
+    const currentAttempt = ++attempt.current
     void stopRinging()
-    setConnectedAt(Date.now())
-    setPhase('calling')
+    setConnectedAt(null)
+    setEndedAt(null)
+    setSession((prev) => prev ? { ...prev, phase: 'connecting', foundRedFlags: [] } : prev)
+    const connected = await call.connect(scenario.id)
+    if (attempt.current !== currentAttempt) return
+    accepting.current = false
+    if (connected) {
+      setConnectedAt(Date.now())
+      setPhase('calling')
+    } else {
+      // A cancelled attempt may finish after the user has already left this phase.
+      setSession((prev) => prev?.phase === 'connecting' ? { ...prev, phase: 'connection-error' } : prev)
+    }
   }
 
   const quit = () => {
+    attempt.current++
+    accepting.current = false
+    call.disconnect()
     setEndedAt(Date.now())
     setPhase('paused')
   }
@@ -99,7 +125,12 @@ export function useTrainingFlow() {
     )
   }
 
-  const goHome = () => navigate('/', { replace: true })
+  const goHome = () => {
+    attempt.current++
+    accepting.current = false
+    call.disconnect()
+    navigate('/', { replace: true })
+  }
 
-  return { scenario, session, connectedAt, endedAt, result, accept, quit, markRedFlag, goHome }
+  return { scenario, session, connectedAt, endedAt, result, accept, quit, markRedFlag, goHome, call }
 }

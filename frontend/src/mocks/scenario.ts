@@ -1,7 +1,7 @@
 import type { Scenario } from '../types/training.ts'
 
-// 백엔드(Gemini Live API) 연결 전까지 쓰는 시나리오.
-// 실제 음성이 없으므로 Red Flag가 나오는 시간대를 정해두고 그 안에서 입력하면 찾은 것으로 처리한다.
+// 현재 훈련의 발신자 표시, 통화 길이, 연습용 채점 시나리오.
+// 음성은 LiveKit/Gemini로 연결하지만 Red Flag 채점은 아직 고정 시간대를 사용한다.
 export const mockScenario: Scenario = {
   id: 'scenario-prosecutor-01',
   callerName: '홍길동',

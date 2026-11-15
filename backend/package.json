@@ -1,0 +1,17 @@
+{
+  "name": "voicephishing-trainer-backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env --watch src/server.mjs",
+    "start": "node --env-file-if-exists=.env src/server.mjs",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22.15.0"
+  },
+  "dependencies": {
+    "@livekit/protocol": "^1.54.1",
+    "livekit-server-sdk": "^2.19.3"
+  }
+}

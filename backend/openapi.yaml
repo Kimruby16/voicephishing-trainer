@@ -1,0 +1,67 @@
+openapi: 3.1.0
+info:
+  title: Voicephishing training connection API
+  version: 1.0.0
+  description: Local development token issuer. Add application authentication before exposing publicly.
+servers:
+  - url: http://127.0.0.1:3001
+paths:
+  /api/health:
+    get:
+      operationId: health
+      responses:
+        '200':
+          description: Process is responding (not a LiveKit connectivity check).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok: { type: boolean, const: true }
+  /api/livekit/token:
+    post:
+      operationId: createTrainingConnection
+      description: Issues a unique room and a 5-minute, microphone-only participant token with agent dispatch metadata. Never returns API secrets.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scenarioId]
+              properties:
+                scenarioId: { type: string, enum: [scenario-prosecutor-01] }
+            example:
+              scenarioId: scenario-prosecutor-01
+      responses:
+        '200':
+          description: Connection details. Cache-Control is no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [serverUrl, participantToken, roomName, participantIdentity]
+                properties:
+                  serverUrl: { type: string, description: LiveKit ws/wss URL }
+                  participantToken: { type: string, description: Signed JWT; do not log or persist }
+                  roomName: { type: string }
+                  participantIdentity: { type: string }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '405': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '415': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+components:
+  responses:
+    Error:
+      description: Invalid input, forbidden origin, unsupported method/media type, oversized body, or server configuration/issuance failure. JSON error is suitable for display in the app.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error: { type: string }

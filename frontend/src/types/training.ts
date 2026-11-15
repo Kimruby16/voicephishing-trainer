@@ -20,7 +20,7 @@ export type Scenario = {
   redFlags: RedFlag[]
 }
 
-export type TrainingPhase = 'incoming' | 'calling' | 'ended' | 'result' | 'paused'
+export type TrainingPhase = 'incoming' | 'connecting' | 'connection-error' | 'calling' | 'ended' | 'result' | 'paused'
 
 // 진행 중 세션: 메모리에만 존재하고 저장하지 않는다.
 export type TrainingSession = {
