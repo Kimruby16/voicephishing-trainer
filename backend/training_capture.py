@@ -85,6 +85,7 @@ class TrainingCapture:
         @session.on("error")
         def on_error(_event):
             self.issues.add("live_session_error")
+            self.dirty = True
 
     def accept_input(self, item_id, transcript, final):
         if self.closed or not transcript:

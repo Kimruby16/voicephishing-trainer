@@ -7,8 +7,10 @@ from dotenv import load_dotenv
 from google.genai import types
 from livekit import agents
 from livekit.agents import Agent, AgentServer, AgentSession
-from livekit.plugins import google, silero
+from livekit.plugins import silero
 
+from gemini_recovery import RecoveringRealtimeModel
+from live_connection import LiveConnectionControl
 from record_store import RecordStore
 from settings import BACKEND, Settings
 from training_capture import TrainingCapture
@@ -39,11 +41,15 @@ async def training_call(ctx: agents.JobContext):
                "output_audio_transcription": types.AudioTranscriptionConfig()}
     if os.getenv("GEMINI_LIVE_MODEL"):
         options["model"] = os.environ["GEMINI_LIVE_MODEL"]
-    session = AgentSession(llm=google.realtime.RealtimeModel(**options), session_close_transcript_timeout=2)
+    connection = LiveConnectionControl(directory, on_end=lambda: ctx.shutdown(reason="training_finished"))
+    session = AgentSession(llm=RecoveringRealtimeModel(connection, **options), session_close_transcript_timeout=2)
     capture.attach_session(session)
 
     async def save_capture():
-        await capture.finish(session)
+        try:
+            await connection.close()
+        finally:
+            await capture.finish(session)
 
     ctx.add_shutdown_callback(save_capture)
     await session.start(room=ctx.room, agent=Agent(instructions=""))
