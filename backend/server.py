@@ -1,0 +1,159 @@
+"""Python HTTP API. Run from backend: python server.py"""
+import json
+from contextlib import asynccontextmanager
+from datetime import timedelta
+from typing import Annotated
+from uuid import UUID, uuid4
+
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from livekit import api
+from livekit.protocol.agent_dispatch import RoomAgentDispatch
+from livekit.protocol.room import RoomConfiguration
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from models import ConnectionRequest, ConnectionResponse, FinishRequest, RecordStatus
+from record_store import RecordStore, unix_ms
+from settings import BACKEND, Settings
+
+
+class RequestGuard:
+    """Enforce origin/media/body limits before parsing JSON; never log payloads."""
+    def __init__(self, app, origins):
+        self.app, self.origins = app, set(origins)
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        headers = {key.lower(): value for key, value in scope["headers"]}
+
+        async def no_cache(message):
+            if message["type"] == "http.response.start":
+                message["headers"] = [(key, value) for key, value in message.get("headers", []) if key.lower() != b"cache-control"]
+                message["headers"].append((b"cache-control", b"no-store"))
+            await send(message)
+
+        origin = headers.get(b"origin", b"").decode("latin-1")
+        if origin and origin not in self.origins:
+            return await JSONResponse({"error": "허용되지 않은 앱 주소입니다."}, status_code=403)(scope, receive, no_cache)
+        path = scope["path"]
+        if scope["method"] == "POST":
+            json_required = path == "/api/livekit/token" or path.endswith("/finish")
+            if json_required and not headers.get(b"content-type", b"").lower().startswith(b"application/json"):
+                return await JSONResponse({"error": "JSON 요청이 필요합니다."}, status_code=415)(scope, receive, no_cache)
+            limit = 1024 if path == "/api/livekit/token" else 256000
+            parts, size = [], 0
+            while True:
+                message = await receive()
+                if message["type"] == "http.disconnect":
+                    return
+                if message["type"] != "http.request":
+                    continue
+                chunk = message.get("body", b"")
+                size += len(chunk)
+                if size > limit:
+                    return await JSONResponse({"error": "요청이 너무 큽니다."}, status_code=413)(scope, receive, no_cache)
+                parts.append(chunk)
+                if not message.get("more_body", False):
+                    break
+            body = b"".join(parts)
+            delivered = False
+
+            async def replay():
+                nonlocal delivered
+                if not delivered:
+                    delivered = True
+                    return {"type": "http.request", "body": body, "more_body": False}
+                return await receive()
+
+            return await self.app(scope, replay, no_cache)
+        await self.app(scope, receive, no_cache)
+
+
+def create_app(settings: Settings | None = None):
+    settings = settings or Settings.from_env()
+    store = RecordStore(settings)
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        yield
+        await store.close()
+
+    app = FastAPI(title="Training call API", version="2.0.0", lifespan=lifespan,
+                  docs_url=None, redoc_url=None)
+    app.state.store, app.state.settings = store, settings
+    app.add_middleware(RequestGuard, origins=settings.allowed_origins)
+    app.add_middleware(CORSMiddleware, allow_origins=list(settings.allowed_origins),
+                       allow_methods=["GET", "POST", "OPTIONS"], allow_headers=["Content-Type", "Authorization"])
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error(_request, error):
+        return JSONResponse({"error": error.detail}, status_code=error.status_code, headers=error.headers)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_input(_request, _error):
+        return JSONResponse({"error": "요청 JSON의 필드와 값 형식을 확인해 주세요."}, status_code=422)
+
+    @app.exception_handler(OSError)
+    async def storage_error(_request, _error):
+        return JSONResponse({"error": "통화 기록을 읽거나 저장하지 못했습니다."}, status_code=500)
+
+    bearer = HTTPBearer(auto_error=False)
+
+    async def authorized(training_id: UUID, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]):
+        authorization = f"Bearer {credentials.credentials}" if credentials else None
+        session = await store.authorize(str(training_id), authorization)
+        if session is None:
+            raise HTTPException(404, "통화 기록을 찾을 수 없습니다.")
+        return session
+
+    @app.get("/api/health")
+    async def health():
+        return {"ok": True}
+
+    @app.post("/api/livekit/token", response_model=ConnectionResponse)
+    async def connection(body: ConnectionRequest):
+        values = [settings.livekit_url, settings.livekit_api_key, settings.livekit_api_secret]
+        if not settings.livekit_url.startswith(("ws://", "wss://")) or any(not value or "your-" in value for value in values):
+            raise HTTPException(503, "서버의 LiveKit URL과 API 키 설정을 확인해 주세요.")
+        training_id, record_token = await store.create(body)
+        room, participant = f"training-{uuid4()}", f"trainee-{uuid4()}"
+        token = (api.AccessToken(settings.livekit_api_key, settings.livekit_api_secret)
+                 .with_identity(participant).with_ttl(timedelta(minutes=5))
+                 .with_grants(api.VideoGrants(room_join=True, room=room, can_publish=True,
+                    can_subscribe=True, can_publish_data=False, can_publish_sources=["microphone"]))
+                 .with_room_config(RoomConfiguration(max_participants=2, empty_timeout=60, departure_timeout=20,
+                    agents=[RoomAgentDispatch(agent_name=settings.agent_name,
+                        metadata=json.dumps({"scenarioId": body.scenarioId, "trainingId": training_id}))])))
+        return {"serverUrl": settings.livekit_url, "participantToken": token.to_jwt(),
+                "roomName": room, "participantIdentity": participant,
+                "recording": {"trainingId": training_id, "recordToken": record_token, "serverTimeUnixMs": unix_ms()}}
+
+    @app.get("/api/training/{training_id}", response_model=RecordStatus)
+    async def status(training_id: UUID, _session: Annotated[dict, Depends(authorized)]):
+        return await store.status(str(training_id))
+
+    @app.post("/api/training/{training_id}/finish", status_code=202, response_model=RecordStatus)
+    async def finish(training_id: UUID, body: FinishRequest, session: Annotated[dict, Depends(authorized)]):
+        try:
+            await store.finish(str(training_id), body, session)
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from error
+        return await store.status(str(training_id))
+
+    @app.post("/api/training/{training_id}/retry", status_code=202, response_model=RecordStatus)
+    async def retry(training_id: UUID, _session: Annotated[dict, Depends(authorized)]):
+        return await store.status(str(training_id), retry=True)
+
+    return app
+
+
+if __name__ == "__main__":
+    import uvicorn
+    from dotenv import load_dotenv
+    load_dotenv(BACKEND / ".env")
+    config = Settings.from_env()
+    uvicorn.run(create_app(config), host=config.host, port=config.port)
