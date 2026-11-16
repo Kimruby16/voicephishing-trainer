@@ -156,3 +156,13 @@ class CaptureTests(unittest.IsolatedAsyncioTestCase):
         source = read_json(self.path / "capture.json")
         self.assertEqual(source["turns"][0]["text"], "발신자 원문")
         self.assertIn("raw_transcript_save_failed", source["issues"])
+
+    async def test_live_connection_error_keeps_existing_transcripts_and_marks_journal_dirty(self):
+        self.output("끊기기 전에 받은 전사")
+        self.capture.dirty = False
+        self.session.emit("error", SimpleNamespace())
+        self.assertTrue(self.capture.dirty)
+        await self.capture.finish(self.session)
+        source = read_json(self.path / "capture.json")
+        self.assertEqual(source["turns"][0]["text"], "끊기기 전에 받은 전사")
+        self.assertIn("live_session_error", source["issues"])

@@ -15,7 +15,9 @@ from livekit.protocol.agent_dispatch import RoomAgentDispatch
 from livekit.protocol.room import RoomConfiguration
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from models import ConnectionRequest, ConnectionResponse, FinishRequest, RecordStatus
+from models import (ConnectionRequest, ConnectionResponse, FinishRequest, RecordStatus,
+                    LiveConnectionStatus, ReconnectRequest, ReconnectAccepted)
+from live_connection import ConnectionConflict, LiveConnectionStore
 from record_store import RecordStore, unix_ms
 from settings import BACKEND, Settings
 
@@ -41,7 +43,8 @@ class RequestGuard:
             return await JSONResponse({"error": "허용되지 않은 앱 주소입니다."}, status_code=403)(scope, receive, no_cache)
         path = scope["path"]
         if scope["method"] == "POST":
-            json_required = path == "/api/livekit/token" or path.endswith("/finish")
+            json_required = (path == "/api/livekit/token" or path.endswith("/finish")
+                             or path.endswith("/connection/retry"))
             if json_required and not headers.get(b"content-type", b"").lower().startswith(b"application/json"):
                 return await JSONResponse({"error": "JSON 요청이 필요합니다."}, status_code=415)(scope, receive, no_cache)
             limit = 1024 if path == "/api/livekit/token" else 256000
@@ -76,6 +79,7 @@ class RequestGuard:
 def create_app(settings: Settings | None = None):
     settings = settings or Settings.from_env()
     store = RecordStore(settings)
+    connections = LiveConnectionStore(store)
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -147,6 +151,18 @@ def create_app(settings: Settings | None = None):
     @app.post("/api/training/{training_id}/retry", status_code=202, response_model=RecordStatus)
     async def retry(training_id: UUID, _session: Annotated[dict, Depends(authorized)]):
         return await store.status(str(training_id), retry=True)
+
+    @app.get("/api/training/{training_id}/connection", response_model=LiveConnectionStatus)
+    async def connection_status(training_id: UUID, session: Annotated[dict, Depends(authorized)]):
+        return await connections.status(str(training_id), session)
+
+    @app.post("/api/training/{training_id}/connection/retry", status_code=202, response_model=ReconnectAccepted)
+    async def reconnect(training_id: UUID, body: ReconnectRequest, session: Annotated[dict, Depends(authorized)]):
+        try:
+            await connections.reconnect(str(training_id), session, body)
+        except ConnectionConflict as error:
+            raise HTTPException(409, str(error)) from error
+        return {"status": "accepted", "requestId": body.requestId}
 
     return app
 
