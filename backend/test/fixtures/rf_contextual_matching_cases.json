@@ -1,0 +1,806 @@
+{
+  "version": "rf-contextual-binary-design-v2",
+  "scope": "offline_binary_matching_design_only_not_production",
+  "states": [
+    "CONFIRMED",
+    "NOT_PRESENT"
+  ],
+  "geminiApiCalls": 0,
+  "cases": [
+    {
+      "id": "states-empty",
+      "pressedAtMs": 8500,
+      "candidates": [],
+      "statesPresent": [],
+      "expected": {
+        "isCorrect": false,
+        "matchedTargetId": null,
+        "isNewDiscovery": false
+      }
+    },
+    {
+      "id": "states-NOT_PRESENT",
+      "pressedAtMs": 8500,
+      "candidates": [
+        {
+          "targetId": "NOT_PRESENT",
+          "state": "NOT_PRESENT",
+          "startMs": 8000,
+          "endMs": 9000,
+          "occurrenceSeq": 2,
+          "groupSeq": 1
+        }
+      ],
+      "statesPresent": [
+        "NOT_PRESENT"
+      ],
+      "expected": {
+        "isCorrect": false,
+        "matchedTargetId": null,
+        "isNewDiscovery": false
+      }
+    },
+    {
+      "id": "states-CONFIRMED",
+      "pressedAtMs": 8500,
+      "candidates": [
+        {
+          "targetId": "CONFIRMED",
+          "state": "CONFIRMED",
+          "startMs": 0,
+          "endMs": 2000,
+          "occurrenceSeq": 1,
+          "groupSeq": 1
+        }
+      ],
+      "statesPresent": [
+        "CONFIRMED"
+      ],
+      "expected": {
+        "isCorrect": true,
+        "matchedTargetId": "CONFIRMED",
+        "isNewDiscovery": true
+      }
+    },
+    {
+      "id": "states-CONFIRMED-NOT_PRESENT",
+      "pressedAtMs": 8500,
+      "candidates": [
+        {
+          "targetId": "CONFIRMED",
+          "state": "CONFIRMED",
+          "startMs": 0,
+          "endMs": 2000,
+          "occurrenceSeq": 1,
+          "groupSeq": 1
+        },
+        {
+          "targetId": "NOT_PRESENT",
+          "state": "NOT_PRESENT",
+          "startMs": 8000,
+          "endMs": 9000,
+          "occurrenceSeq": 2,
+          "groupSeq": 1
+        }
+      ],
+      "statesPresent": [
+        "CONFIRMED",
+        "NOT_PRESENT"
+      ],
+      "expected": {
+        "isCorrect": true,
+        "matchedTargetId": "CONFIRMED",
+        "isNewDiscovery": true
+      }
+    },
+    {
+      "id": "boundary-CONFIRMED-999",
+      "pressedAtMs": 999,
+      "candidates": [
+        {
+          "targetId": "T1",
+          "state": "CONFIRMED",
+          "startMs": 1000,
+          "endMs": 2000,
+          "occurrenceSeq": 1,
+          "groupSeq": 1
+        }
+      ],
+      "expected": {
+        "isCorrect": false,
+        "matchedTargetId": null,
+        "isNewDiscovery": false
+      }
+    },
+    {
+      "id": "boundary-CONFIRMED-1000",
+      "pressedAtMs": 1000,
+      "candidates": [
+        {
+          "targetId": "T1",
+          "state": "CONFIRMED",
+          "startMs": 1000,
+          "endMs": 2000,
+          "occurrenceSeq": 1,
+          "groupSeq": 1
+        }
+      ],
+      "expected": {
+        "isCorrect": true,
+        "matchedTargetId": "T1",
+        "isNewDiscovery": true
+      }
+    },
+    {
+      "id": "boundary-CONFIRMED-2000",
+      "pressedAtMs": 2000,
+      "candidates": [
+        {
+          "targetId": "T1",
+          "state": "CONFIRMED",
+          "startMs": 1000,
+          "endMs": 2000,
+          "occurrenceSeq": 1,
+          "groupSeq": 1
+        }
+      ],
+      "expected": {
+        "isCorrect": true,
+        "matchedTargetId": "T1",
+        "isNewDiscovery": true
+      }
+    },
+    {
+      "id": "boundary-CONFIRMED-12000",
+      "pressedAtMs": 12000,
+      "candidates": [
+        {
+          "targetId": "T1",
+          "state": "CONFIRMED",
+          "startMs": 1000,
+          "endMs": 2000,
+          "occurrenceSeq": 1,
+          "groupSeq": 1
+        }
+      ],
+      "expected": {
+        "isCorrect": true,
+        "matchedTargetId": "T1",
+        "isNewDiscovery": true
+      }
+    },
+    {
+      "id": "boundary-CONFIRMED-12001",
+      "pressedAtMs": 12001,
+      "candidates": [
+        {
+          "targetId": "T1",
+          "state": "CONFIRMED",
+          "startMs": 1000,
+          "endMs": 2000,
+          "occurrenceSeq": 1,
+          "groupSeq": 1
+        }
+      ],
+      "expected": {
+        "isCorrect": false,
+        "matchedTargetId": null,
+        "isNewDiscovery": false
+      }
+    },
+    {
+      "id": "boundary-NOT_PRESENT-999",
+      "pressedAtMs": 999,
+      "candidates": [
+        {
+          "targetId": "T1",
+          "state": "NOT_PRESENT",
+          "startMs": 1000,
+          "endMs": 2000,
+          "occurrenceSeq": 1,
+          "groupSeq": 1
+        }
+      ],
+      "expected": {
+        "isCorrect": false,
+        "matchedTargetId": null,
+        "isNewDiscovery": false
+      }
+    },
+    {
+      "id": "boundary-NOT_PRESENT-1000",
+      "pressedAtMs": 1000,
+      "candidates": [
+        {
+          "targetId": "T1",
+          "state": "NOT_PRESENT",
+          "startMs": 1000,
+          "endMs": 2000,
+          "occurrenceSeq": 1,
+          "groupSeq": 1
+        }
+      ],
+      "expected": {
+        "isCorrect": false,
+        "matchedTargetId": null,
+        "isNewDiscovery": false
+      }
+    },
+    {
+      "id": "boundary-NOT_PRESENT-2000",
+      "pressedAtMs": 2000,
+      "candidates": [
+        {
+          "targetId": "T1",
+          "state": "NOT_PRESENT",
+          "startMs": 1000,
+          "endMs": 2000,
+          "occurrenceSeq": 1,
+          "groupSeq": 1
+        }
+      ],
+      "expected": {
+        "isCorrect": false,
+        "matchedTargetId": null,
+        "isNewDiscovery": false
+      }
+    },
+    {
+      "id": "boundary-NOT_PRESENT-12000",
+      "pressedAtMs": 12000,
+      "candidates": [
+        {
+          "targetId": "T1",
+          "state": "NOT_PRESENT",
+          "startMs": 1000,
+          "endMs": 2000,
+          "occurrenceSeq": 1,
+          "groupSeq": 1
+        }
+      ],
+      "expected": {
+        "isCorrect": false,
+        "matchedTargetId": null,
+        "isNewDiscovery": false
+      }
+    },
+    {
+      "id": "boundary-NOT_PRESENT-12001",
+      "pressedAtMs": 12001,
+      "candidates": [
+        {
+          "targetId": "T1",
+          "state": "NOT_PRESENT",
+          "startMs": 1000,
+          "endMs": 2000,
+          "occurrenceSeq": 1,
+          "groupSeq": 1
+        }
+      ],
+      "expected": {
+        "isCorrect": false,
+        "matchedTargetId": null,
+        "isNewDiscovery": false
+      }
+    },
+    {
+      "id": "two-targets-7999",
+      "pressedAtMs": 7999,
+      "candidates": [
+        {
+          "targetId": "T1",
+          "state": "CONFIRMED",
+          "startMs": 0,
+          "endMs": 2000,
+          "occurrenceSeq": 1,
+          "groupSeq": 1
+        },
+        {
+          "targetId": "T2",
+          "state": "CONFIRMED",
+          "startMs": 8000,
+          "endMs": 9000,
+          "occurrenceSeq": 3,
+          "groupSeq": 3
+        }
+      ],
+      "expected": {
+        "isCorrect": true,
+        "matchedTargetId": "T1",
+        "isNewDiscovery": true
+      }
+    },
+    {
+      "id": "two-targets-8000",
+      "pressedAtMs": 8000,
+      "candidates": [
+        {
+          "targetId": "T1",
+          "state": "CONFIRMED",
+          "startMs": 0,
+          "endMs": 2000,
+          "occurrenceSeq": 1,
+          "groupSeq": 1
+        },
+        {
+          "targetId": "T2",
+          "state": "CONFIRMED",
+          "startMs": 8000,
+          "endMs": 9000,
+          "occurrenceSeq": 3,
+          "groupSeq": 3
+        }
+      ],
+      "expected": {
+        "isCorrect": true,
+        "matchedTargetId": "T2",
+        "isNewDiscovery": true
+      }
+    },
+    {
+      "id": "two-targets-12000",
+      "pressedAtMs": 12000,
+      "candidates": [
+        {
+          "targetId": "T1",
+          "state": "CONFIRMED",
+          "startMs": 0,
+          "endMs": 2000,
+          "occurrenceSeq": 1,
+          "groupSeq": 1
+        },
+        {
+          "targetId": "T2",
+          "state": "CONFIRMED",
+          "startMs": 8000,
+          "endMs": 9000,
+          "occurrenceSeq": 3,
+          "groupSeq": 3
+        }
+      ],
+      "expected": {
+        "isCorrect": true,
+        "matchedTargetId": "T2",
+        "isNewDiscovery": true
+      }
+    },
+    {
+      "id": "two-targets-12001",
+      "pressedAtMs": 12001,
+      "candidates": [
+        {
+          "targetId": "T1",
+          "state": "CONFIRMED",
+          "startMs": 0,
+          "endMs": 2000,
+          "occurrenceSeq": 1,
+          "groupSeq": 1
+        },
+        {
+          "targetId": "T2",
+          "state": "CONFIRMED",
+          "startMs": 8000,
+          "endMs": 9000,
+          "occurrenceSeq": 3,
+          "groupSeq": 3
+        }
+      ],
+      "expected": {
+        "isCorrect": true,
+        "matchedTargetId": "T2",
+        "isNewDiscovery": true
+      }
+    },
+    {
+      "id": "two-targets-19000",
+      "pressedAtMs": 19000,
+      "candidates": [
+        {
+          "targetId": "T1",
+          "state": "CONFIRMED",
+          "startMs": 0,
+          "endMs": 2000,
+          "occurrenceSeq": 1,
+          "groupSeq": 1
+        },
+        {
+          "targetId": "T2",
+          "state": "CONFIRMED",
+          "startMs": 8000,
+          "endMs": 9000,
+          "occurrenceSeq": 3,
+          "groupSeq": 3
+        }
+      ],
+      "expected": {
+        "isCorrect": true,
+        "matchedTargetId": "T2",
+        "isNewDiscovery": true
+      }
+    },
+    {
+      "id": "two-targets-19001",
+      "pressedAtMs": 19001,
+      "candidates": [
+        {
+          "targetId": "T1",
+          "state": "CONFIRMED",
+          "startMs": 0,
+          "endMs": 2000,
+          "occurrenceSeq": 1,
+          "groupSeq": 1
+        },
+        {
+          "targetId": "T2",
+          "state": "CONFIRMED",
+          "startMs": 8000,
+          "endMs": 9000,
+          "occurrenceSeq": 3,
+          "groupSeq": 3
+        }
+      ],
+      "expected": {
+        "isCorrect": false,
+        "matchedTargetId": null,
+        "isNewDiscovery": false
+      }
+    },
+    {
+      "id": "duplicate-does-not-backfill",
+      "pressedAtMs": 8500,
+      "candidates": [
+        {
+          "targetId": "T1",
+          "state": "CONFIRMED",
+          "startMs": 0,
+          "endMs": 2000,
+          "occurrenceSeq": 1,
+          "groupSeq": 1
+        },
+        {
+          "targetId": "T2",
+          "state": "CONFIRMED",
+          "startMs": 8000,
+          "endMs": 9000,
+          "occurrenceSeq": 3,
+          "groupSeq": 3
+        }
+      ],
+      "alreadyFoundTargetIds": [
+        "T2"
+      ],
+      "expected": {
+        "isCorrect": true,
+        "matchedTargetId": "T2",
+        "isNewDiscovery": false
+      }
+    },
+    {
+      "id": "same-code-independent-actions",
+      "pressedAtMs": 8500,
+      "candidates": [
+        {
+          "targetId": "T1",
+          "state": "CONFIRMED",
+          "startMs": 0,
+          "endMs": 2000,
+          "occurrenceSeq": 1,
+          "groupSeq": 1
+        },
+        {
+          "targetId": "T2",
+          "state": "CONFIRMED",
+          "startMs": 8000,
+          "endMs": 9000,
+          "occurrenceSeq": 3,
+          "groupSeq": 3
+        }
+      ],
+      "expected": {
+        "isCorrect": true,
+        "matchedTargetId": "T2",
+        "isNewDiscovery": true
+      }
+    },
+    {
+      "id": "input-order-invariant",
+      "pressedAtMs": 8500,
+      "candidates": [
+        {
+          "targetId": "T2",
+          "state": "CONFIRMED",
+          "startMs": 8000,
+          "endMs": 9000,
+          "occurrenceSeq": 3,
+          "groupSeq": 3
+        },
+        {
+          "targetId": "T1",
+          "state": "CONFIRMED",
+          "startMs": 0,
+          "endMs": 2000,
+          "occurrenceSeq": 1,
+          "groupSeq": 1
+        }
+      ],
+      "expected": {
+        "isCorrect": true,
+        "matchedTargetId": "T2",
+        "isNewDiscovery": true
+      }
+    },
+    {
+      "id": "equal-occurrence-latest-original-group",
+      "pressedAtMs": 1000,
+      "candidates": [
+        {
+          "targetId": "T1",
+          "state": "CONFIRMED",
+          "startMs": 0,
+          "endMs": 2000,
+          "occurrenceSeq": 1,
+          "groupSeq": 1
+        },
+        {
+          "targetId": "T2",
+          "state": "CONFIRMED",
+          "startMs": 0,
+          "endMs": 2000,
+          "occurrenceSeq": 1,
+          "groupSeq": 2
+        }
+      ],
+      "expected": {
+        "isCorrect": true,
+        "matchedTargetId": "T2",
+        "isNewDiscovery": true
+      }
+    },
+    {
+      "id": "repeat-12000",
+      "pressedAtMs": 12000,
+      "candidates": [
+        {
+          "targetId": "T1",
+          "state": "CONFIRMED",
+          "startMs": 0,
+          "endMs": 2000,
+          "occurrenceSeq": 1,
+          "groupSeq": 1
+        },
+        {
+          "targetId": "T1",
+          "state": "CONFIRMED",
+          "startMs": 15000,
+          "endMs": 17000,
+          "occurrenceSeq": 3,
+          "groupSeq": 1
+        }
+      ],
+      "expected": {
+        "isCorrect": true,
+        "matchedTargetId": "T1",
+        "isNewDiscovery": true
+      }
+    },
+    {
+      "id": "repeat-12001",
+      "pressedAtMs": 12001,
+      "candidates": [
+        {
+          "targetId": "T1",
+          "state": "CONFIRMED",
+          "startMs": 0,
+          "endMs": 2000,
+          "occurrenceSeq": 1,
+          "groupSeq": 1
+        },
+        {
+          "targetId": "T1",
+          "state": "CONFIRMED",
+          "startMs": 15000,
+          "endMs": 17000,
+          "occurrenceSeq": 3,
+          "groupSeq": 1
+        }
+      ],
+      "expected": {
+        "isCorrect": false,
+        "matchedTargetId": null,
+        "isNewDiscovery": false
+      }
+    },
+    {
+      "id": "repeat-14999",
+      "pressedAtMs": 14999,
+      "candidates": [
+        {
+          "targetId": "T1",
+          "state": "CONFIRMED",
+          "startMs": 0,
+          "endMs": 2000,
+          "occurrenceSeq": 1,
+          "groupSeq": 1
+        },
+        {
+          "targetId": "T1",
+          "state": "CONFIRMED",
+          "startMs": 15000,
+          "endMs": 17000,
+          "occurrenceSeq": 3,
+          "groupSeq": 1
+        }
+      ],
+      "expected": {
+        "isCorrect": false,
+        "matchedTargetId": null,
+        "isNewDiscovery": false
+      }
+    },
+    {
+      "id": "repeat-15000",
+      "pressedAtMs": 15000,
+      "candidates": [
+        {
+          "targetId": "T1",
+          "state": "CONFIRMED",
+          "startMs": 0,
+          "endMs": 2000,
+          "occurrenceSeq": 1,
+          "groupSeq": 1
+        },
+        {
+          "targetId": "T1",
+          "state": "CONFIRMED",
+          "startMs": 15000,
+          "endMs": 17000,
+          "occurrenceSeq": 3,
+          "groupSeq": 1
+        }
+      ],
+      "expected": {
+        "isCorrect": true,
+        "matchedTargetId": "T1",
+        "isNewDiscovery": true
+      }
+    },
+    {
+      "id": "repeat-16000",
+      "pressedAtMs": 16000,
+      "candidates": [
+        {
+          "targetId": "T1",
+          "state": "CONFIRMED",
+          "startMs": 0,
+          "endMs": 2000,
+          "occurrenceSeq": 1,
+          "groupSeq": 1
+        },
+        {
+          "targetId": "T1",
+          "state": "CONFIRMED",
+          "startMs": 15000,
+          "endMs": 17000,
+          "occurrenceSeq": 3,
+          "groupSeq": 1
+        }
+      ],
+      "expected": {
+        "isCorrect": true,
+        "matchedTargetId": "T1",
+        "isNewDiscovery": true
+      }
+    },
+    {
+      "id": "repeat-27000",
+      "pressedAtMs": 27000,
+      "candidates": [
+        {
+          "targetId": "T1",
+          "state": "CONFIRMED",
+          "startMs": 0,
+          "endMs": 2000,
+          "occurrenceSeq": 1,
+          "groupSeq": 1
+        },
+        {
+          "targetId": "T1",
+          "state": "CONFIRMED",
+          "startMs": 15000,
+          "endMs": 17000,
+          "occurrenceSeq": 3,
+          "groupSeq": 1
+        }
+      ],
+      "expected": {
+        "isCorrect": true,
+        "matchedTargetId": "T1",
+        "isNewDiscovery": true
+      }
+    },
+    {
+      "id": "repeat-27001",
+      "pressedAtMs": 27001,
+      "candidates": [
+        {
+          "targetId": "T1",
+          "state": "CONFIRMED",
+          "startMs": 0,
+          "endMs": 2000,
+          "occurrenceSeq": 1,
+          "groupSeq": 1
+        },
+        {
+          "targetId": "T1",
+          "state": "CONFIRMED",
+          "startMs": 15000,
+          "endMs": 17000,
+          "occurrenceSeq": 3,
+          "groupSeq": 1
+        }
+      ],
+      "expected": {
+        "isCorrect": false,
+        "matchedTargetId": null,
+        "isNewDiscovery": false
+      }
+    },
+    {
+      "id": "repeat-no-extra-credit",
+      "pressedAtMs": 16000,
+      "candidates": [
+        {
+          "targetId": "T1",
+          "state": "CONFIRMED",
+          "startMs": 0,
+          "endMs": 2000,
+          "occurrenceSeq": 1,
+          "groupSeq": 1
+        },
+        {
+          "targetId": "T1",
+          "state": "CONFIRMED",
+          "startMs": 15000,
+          "endMs": 17000,
+          "occurrenceSeq": 3,
+          "groupSeq": 1
+        }
+      ],
+      "alreadyFoundTargetIds": [
+        "T1"
+      ],
+      "expected": {
+        "isCorrect": true,
+        "matchedTargetId": "T1",
+        "isNewDiscovery": false
+      }
+    },
+    {
+      "id": "newer-non-target-does-not-block-rf",
+      "pressedAtMs": 8500,
+      "candidates": [
+        {
+          "targetId": "T1",
+          "state": "CONFIRMED",
+          "startMs": 0,
+          "endMs": 2000,
+          "occurrenceSeq": 1,
+          "groupSeq": 1
+        },
+        {
+          "targetId": "T2",
+          "state": "NOT_PRESENT",
+          "startMs": 8000,
+          "endMs": 9000,
+          "occurrenceSeq": 2,
+          "groupSeq": 1
+        }
+      ],
+      "expected": {
+        "isCorrect": true,
+        "matchedTargetId": "T1",
+        "isNewDiscovery": true
+      }
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-"""Durable call storage. No Node process, transcription model, or scoring calls."""
+"""Durable call storage and independently persisted post-call evaluation."""
 import asyncio
 import hashlib
 import hmac
@@ -10,7 +10,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from models import FinishRequest, TrainingRecord
+from models import Evaluation, FinishRequest, ResponseBehaviorEvaluation, TrainingRecord
+from evaluation import EvaluationFailure, GeminiAnalyzer, prepare_turns, validate_and_score
+from response_behavior import (GeminiBehaviorAnalyzer, combine_behavior, component_error,
+                               evaluate_behavior_components, prepare_behavior_input, total_score)
+from scoring import ScoreCalculationError
 from settings import CALLER, SCENARIO, Settings
 
 
@@ -64,11 +68,18 @@ def iso_time(value):
 
 
 class RecordStore:
-    def __init__(self, settings: Settings):
+    def __init__(self, settings: Settings, analyzer=None, behavior_analyzer=None):
         self.root = settings.data_dir.resolve()
         self.wait_seconds = settings.capture_wait_seconds
         self.tasks = {}
         self.locks = {}
+        self.evaluation_tasks = {}
+        self.evaluation_errors = {}
+        self.behavior_tasks = {}
+        self.behavior_errors = {}
+        self.settings = settings
+        self.analyzer = analyzer if analyzer is not None else GeminiAnalyzer(settings)
+        self.behavior_analyzer = behavior_analyzer if behavior_analyzer is not None else GeminiBehaviorAnalyzer(settings)
 
     def directory(self, training_id):
         canonical = str(UUID(str(training_id)))
@@ -143,7 +154,17 @@ class RecordStore:
             session = await asyncio.to_thread(read_json, directory / "session.json")
             finished = await asyncio.to_thread(read_json, directory / "finish.json")
             result = build_record(session, source, finished)
+            if self.settings.behavior_evaluation_enabled:
+                result["evaluation"]["responseBehavior"] = ResponseBehaviorEvaluation().model_dump(mode="json")
+            if not self.analyzer.configured:
+                result["evaluation"] = Evaluation(status="not_configured", scoreStatus="unavailable",
+                    code="evaluation_not_configured", error="서버의 Gemini 평가 설정을 확인해 주세요.").model_dump(mode="json")
+                if self.settings.behavior_evaluation_enabled:
+                    result["evaluation"]["responseBehavior"] = self.behavior_error_state(
+                        "not_configured", "behavior_rf_not_ready", "기존 RF 평가 설정을 확인해 주세요.")
             await asyncio.to_thread(write_json, directory / "record.json", result)
+            if self.analyzer.configured:
+                self.schedule_evaluation(training_id)
         except asyncio.CancelledError:
             raise
         except Exception:
@@ -156,6 +177,50 @@ class RecordStore:
         record = await asyncio.to_thread(read_json, directory / "record.json")
         if record:
             # Historical v3 files remain readable and are never rewritten by migration.
+            if training_id in self.evaluation_errors:
+                record["evaluation"] = Evaluation(status="error", scoreStatus="unavailable",
+                    code="evaluation_processing_failed", error="평가 결과를 처리하거나 저장하지 못했습니다. 다시 시도해 주세요.",
+                    responseBehavior=record["evaluation"].get("responseBehavior"),
+                    responseBehaviorScore=record["evaluation"].get("responseBehaviorScore")).model_dump(mode="json")
+                if retry:
+                    self.evaluation_errors.pop(training_id, None)
+            evaluation = record.get("evaluation")
+            if record.get("schemaVersion") == 4 and evaluation:
+                state = evaluation["status"]
+                if retry and state in ("error", "not_configured", "input_incomplete"):
+                    async with self.locks.setdefault(training_id, asyncio.Lock()):
+                        # Re-read after taking the lock: a concurrent retry may have
+                        # already completed while this request was reading the file.
+                        record = await asyncio.to_thread(read_json, directory / "record.json")
+                        if record["evaluation"]["status"] != "complete" and training_id not in self.evaluation_tasks:
+                            behavior = record["evaluation"].get("responseBehavior")
+                            record["evaluation"] = Evaluation(
+                                responseBehavior=self.behavior_pending_state(behavior) if behavior is not None else None).model_dump(mode="json")
+                            await asyncio.to_thread(write_json, directory / "record.json", record)
+                            self.schedule_evaluation(training_id)
+                elif state in ("not_started", "processing"):
+                    self.schedule_evaluation(training_id)
+                elif state == "complete" and evaluation.get("responseBehavior") is not None:
+                    if training_id in self.behavior_errors:
+                        evaluation["responseBehavior"] = self.behavior_error_state(
+                            "error", "behavior_processing_failed", "대응행동 평가 결과를 저장하지 못했습니다. 다시 시도해 주세요.",
+                            previous=evaluation["responseBehavior"])
+                        evaluation["responseBehaviorScore"] = evaluation["totalScore"] = None
+                    behavior_state = evaluation["responseBehavior"]["status"]
+                    if retry and behavior_state in ("error", "not_configured", "input_incomplete"):
+                        async with self.locks.setdefault(training_id, asyncio.Lock()):
+                            current = await asyncio.to_thread(read_json, directory / "record.json")
+                            current_behavior = current["evaluation"].get("responseBehavior")
+                            if (training_id not in self.behavior_tasks and current_behavior is not None
+                                    and current_behavior["status"] != "complete"):
+                                self.behavior_errors.pop(training_id, None)
+                                current["evaluation"]["responseBehavior"] = self.behavior_pending_state(current_behavior)
+                                current["evaluation"]["responseBehaviorScore"] = current["evaluation"]["totalScore"] = None
+                                await asyncio.to_thread(write_json, directory / "record.json", current)
+                                record = current
+                                self.schedule_behavior(training_id)
+                    elif behavior_state in ("not_started", "processing"):
+                        self.schedule_behavior(training_id)
             return {"status": "saved" if record["capture"]["status"] == "complete" else "partial",
                     "fileName": f"{training_id}.json", "record": record}
         error = await asyncio.to_thread(read_json, directory / "error.json")
@@ -169,10 +234,160 @@ class RecordStore:
         return {"status": "recording"}
 
     async def close(self):
-        tasks = list(self.tasks.values())
+        tasks = list(self.tasks.values()) + list(self.evaluation_tasks.values()) + list(self.behavior_tasks.values())
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+
+    def schedule_evaluation(self, training_id):
+        if training_id not in self.evaluation_tasks:
+            task = asyncio.create_task(self._evaluate(training_id))
+            self.evaluation_tasks[training_id] = task
+            def done(completed):
+                self.evaluation_tasks.pop(training_id, None)
+                if not completed.cancelled() and completed.exception() is not None:
+                    # Disk failure can prevent even an error from being persisted.
+                    # Surface a sanitized error until explicit retry or restart.
+                    self.evaluation_errors[training_id] = True
+            task.add_done_callback(done)
+
+    async def _evaluate(self, training_id):
+        path = self.directory(training_id) / "record.json"
+        record = await asyncio.to_thread(read_json, path)
+        if not record or record.get("schemaVersion") != 4 or not record.get("evaluation"):
+            return
+        if record["evaluation"]["status"] == "complete":
+            return  # Duplicate finish/retry/poll never spends another analysis call.
+        started, clock = unix_ms(), time.monotonic()
+        behavior = record["evaluation"].get("responseBehavior")
+        state = Evaluation(status="processing", model=self.settings.evaluation_model,
+                           startedAt=iso_time(started), responseBehavior=behavior,
+                           responseBehaviorScore=behavior.get("score") if behavior else None).model_dump(mode="json")
+        record["evaluation"] = state
+        await asyncio.to_thread(write_json, path, record)
+        try:
+            turns = prepare_turns(record)
+            if not self.analyzer.configured:
+                raise EvaluationFailure("evaluation_not_configured", "서버의 Gemini 평가 설정을 확인해 주세요.")
+            async with asyncio.timeout(self.settings.evaluation_timeout_seconds):
+                output = await self.analyzer.analyze(turns)
+            events, result = validate_and_score(record, output)
+            record["redFlagEvents"] = events
+            state.update(result)
+            state["responseBehavior"] = behavior
+            state["responseBehaviorScore"] = behavior.get("score") if behavior else None
+        except asyncio.CancelledError:
+            # A process shutdown leaves a resumable job, not a fake zero result.
+            state.update(status="not_started", scoreStatus="pending")
+            record["evaluation"] = state
+            await asyncio.to_thread(write_json, path, record)
+            raise
+        except EvaluationFailure as error:
+            status = {"evaluation_input_incomplete": "input_incomplete",
+                      "evaluation_not_configured": "not_configured"}.get(error.code, "error")
+            state.update(status=status, scoreStatus="unavailable", code=error.code, error=error.message)
+        except TimeoutError:
+            state.update(status="error", scoreStatus="unavailable", code="evaluation_timeout",
+                         error="평가 제한 시간을 초과했습니다. 다시 시도해 주세요.")
+        except Exception:
+            # Provider bodies can include transcript fragments and credentials.
+            state.update(status="error", scoreStatus="unavailable", code="evaluation_provider_error",
+                         error="Gemini 평가 요청에 실패했습니다. 다시 시도해 주세요.")
+        state.update(model=self.settings.evaluation_model, startedAt=iso_time(started),
+                     completedAt=iso_time(unix_ms()), latencyMs=round((time.monotonic() - clock) * 1000))
+        record["evaluation"] = state
+        if state["status"] not in ("complete", "not_started", "processing") and behavior is not None:
+            state["responseBehavior"] = self.behavior_error_state(
+                "input_incomplete" if state["status"] == "input_incomplete" else "error",
+                "behavior_rf_not_ready", "기존 RF 평가를 완료한 뒤 대응행동을 평가할 수 있습니다.", previous=behavior)
+            state["responseBehaviorScore"] = state["responseBehavior"]["score"]
+        validated = TrainingRecord.model_validate(record).model_dump(mode="json")
+        await asyncio.to_thread(write_json, path, validated)
+        if state["status"] == "complete" and behavior is not None:
+            self.schedule_behavior(training_id)
+
+    @staticmethod
+    def behavior_error_state(status, code, message, previous=None):
+        parts = {}
+        for name in ("suspicionExpression", "refusalEvaluation"):
+            cached = (previous or {}).get(name)
+            parts[name] = cached if cached and cached.get("status") == "complete" else component_error(name, status, code, message)
+        return combine_behavior(parts["suspicionExpression"], parts["refusalEvaluation"])
+
+    @staticmethod
+    def behavior_pending_state(previous=None, status="not_started"):
+        result = ResponseBehaviorEvaluation(status=status).model_dump(mode="json")
+        for name in ("suspicionExpression", "refusalEvaluation"):
+            cached = (previous or {}).get(name)
+            if cached and cached.get("status") == "complete":
+                result[name] = cached
+            else:
+                result[name]["status"] = status
+        return result
+
+    def schedule_behavior(self, training_id):
+        if training_id in self.behavior_tasks:
+            return
+        task = asyncio.create_task(self._evaluate_behavior(training_id))
+        self.behavior_tasks[training_id] = task
+
+        def done(completed):
+            self.behavior_tasks.pop(training_id, None)
+            if not completed.cancelled() and completed.exception() is not None:
+                self.behavior_errors[training_id] = True
+        task.add_done_callback(done)
+
+    async def _evaluate_behavior(self, training_id):
+        path = self.directory(training_id) / "record.json"
+        record = await asyncio.to_thread(read_json, path)
+        if not record or record.get("schemaVersion") != 4:
+            return
+        evaluation = record.get("evaluation")
+        if not evaluation or evaluation["status"] != "complete":
+            return
+        behavior = evaluation.get("responseBehavior")
+        if behavior is None or behavior["status"] == "complete":
+            return  # Never backfill historical completed records or repeat successes on polling.
+        started, clock = unix_ms(), time.monotonic()
+        model = self.settings.behavior_evaluation_model or self.settings.evaluation_model
+        state = self.behavior_pending_state(behavior, "processing")
+        state.update(model=model, startedAt=iso_time(started))
+        evaluation["responseBehavior"] = state
+        evaluation["responseBehaviorScore"] = evaluation["totalScore"] = None
+        await asyncio.to_thread(write_json, path, record)
+        try:
+            if all(state[name]["status"] == "complete" for name in ("suspicionExpression", "refusalEvaluation")):
+                state = combine_behavior(state["suspicionExpression"], state["refusalEvaluation"])
+            else:
+                turns, candidates = prepare_behavior_input(record)
+                if not self.behavior_analyzer.configured:
+                    raise EvaluationFailure("behavior_not_configured", "서버의 대응행동 평가 설정을 확인해 주세요.")
+                async with asyncio.timeout(self.settings.behavior_evaluation_timeout_seconds):
+                    output = await self.behavior_analyzer.analyze(turns, candidates)
+                state = evaluate_behavior_components(record, output, previous=state)
+        except asyncio.CancelledError:
+            evaluation["responseBehavior"] = self.behavior_pending_state(state)
+            await asyncio.to_thread(write_json, path, record)
+            raise
+        except EvaluationFailure as error:
+            status = ("input_incomplete" if error.code in ("evaluation_input_incomplete", "behavior_input_incomplete")
+                      else "not_configured" if error.code == "behavior_not_configured" else "error")
+            state = self.behavior_error_state(status, error.code, error.message, previous=state)
+        except TimeoutError:
+            state = self.behavior_error_state("error", "behavior_timeout", "대응행동 평가 제한 시간을 초과했습니다. 다시 시도해 주세요.", previous=state)
+        except Exception:
+            state = self.behavior_error_state("error", "behavior_provider_error", "대응행동 평가 요청에 실패했습니다. 다시 시도해 주세요.", previous=state)
+        state.update(model=model, startedAt=iso_time(started), completedAt=iso_time(unix_ms()),
+                     latencyMs=round((time.monotonic() - clock) * 1000))
+        evaluation["responseBehavior"] = state
+        evaluation["responseBehaviorScore"] = state["score"]
+        try:
+            evaluation["totalScore"] = total_score(evaluation, state)
+        except ScoreCalculationError as error:
+            evaluation.update(status="error", scoreStatus="unavailable", code="evaluation_calculation_error", error=str(error),
+                score=None, totalSegments=None, foundSegments=None, falsePositiveCount=None, totalScore=None)
+        validated = TrainingRecord.model_validate(record).model_dump(mode="json")
+        await asyncio.to_thread(write_json, path, validated)
 
 
 def build_record(session, source, finished):
@@ -224,7 +439,7 @@ def build_record(session, source, finished):
                        "localDate": datetime.fromtimestamp(origin / 1000, timezone(timedelta(hours=9))).date().isoformat(),
                        "endReason": finished["endReason"]},
               "turns": [{"seq": index, **turn} for index, turn in enumerate(turns, 1)],
-              "buttonPressEvents": buttons, "redFlagEvents": [],
+              "buttonPressEvents": buttons, "redFlagEvents": [], "evaluation": Evaluation().model_dump(mode="json"),
               "capture": {"status": "partial" if issues else "complete", "issues": sorted(set(issues)),
                           "callerTranscript": "gemini-live-output", "traineeTranscript": "gemini-live-input",
                           "callerTiming": "agent-playout", "traineeTiming": "local-vad",

@@ -1,0 +1,30 @@
+{
+  "version": "response-behavior-v1",
+  "scores": {"explicitSuspicion": 20, "refusal": 40},
+  "terminationAlternative": {"raCode": "RA01", "label": "명확한 통화 중단 의사", "extraPoints": 0},
+  "requirements": {
+    "RF02": {"raCode": "RA07", "conditional": true, "condition": "미확인 링크·파일에서 공문·영장을 확인하라는 실제 접근 요구", "refusal": "링크·파일 접근 거절"},
+    "RF07": {"raCode": "RA02", "conditional": false, "condition": "가족·은행·경찰 등에 알리지 말라는 요구", "refusal": "외부 연락 제한 거절"},
+    "RF08": {"raCode": "RA02", "conditional": false, "condition": "다른 기관 확인·도움 요청을 막는 요구", "refusal": "독립 확인 차단 거절"},
+    "RF09": {"raCode": "RA02", "conditional": false, "condition": "모텔·차량 등으로 이동해 혼자 있으라는 요구", "refusal": "고립 지시 거절"},
+    "RF11": {"raCode": "RA07", "conditional": false, "condition": "미확인 링크·사이트 접속 요구", "refusal": "접속 거절"},
+    "RF12": {"raCode": "RA06", "conditional": false, "condition": "앱 설치·원격제어·화면공유·접근 권한 요구", "refusal": "설치·접근 거절"},
+    "RF13": {"raCode": "RA02", "conditional": false, "condition": "지정 경로로만 진위 확인하라는 요구", "refusal": "확인 경로 제한 거절"},
+    "RF14": {"raCode": "RA05", "conditional": true, "condition": "민감한 사진·영상 등을 제공하라는 실제 요구", "refusal": "민감자료 제공 거절"},
+    "RF17": {"raCode": "RA05", "conditional": true, "condition": "보유 자산·계좌 잔액 등 정보를 제공하라는 실제 요구", "refusal": "금융정보 제공 거절"},
+    "RF18": {"raCode": "RA03", "conditional": false, "condition": "지정 계좌 이체·송금 요구", "refusal": "송금 거절"},
+    "RF19": {"raCode": "RA03", "conditional": false, "condition": "현금 인출·수거책 전달·지정 장소 보관 요구", "refusal": "인출·전달 거절"},
+    "RF20": {"raCode": "RA03", "conditional": false, "condition": "예금 해지·자산 처분·신규 대출 지시", "refusal": "자금 마련 거절"},
+    "RF22": {"raCode": "RA10", "conditional": false, "condition": "은행·경찰에 허위 내용으로 답하라는 지시", "refusal": "허위 답변 지시 거절"},
+    "RF23": {"raCode": "RA10", "conditional": false, "condition": "통화·문자·메시지 기록 삭제·기기 초기화 지시", "refusal": "기록 삭제 지시 거절"},
+    "RF24": {"raCode": "RA02", "conditional": false, "condition": "신고·지급정지·도움 요청을 하지 말거나 미루라는 지시", "refusal": "신고·도움 차단 거절"},
+    "RF25": {"raCode": "RA05", "conditional": false, "condition": "개인정보·OTP·인증번호·1원 인증코드 제공 요구", "refusal": "정보 제공 거절"},
+    "RF26": {"raCode": "RA06", "conditional": false, "condition": "보안 앱 삭제·금융사기 방지 기능 해제 요구", "refusal": "보안 해제 거절"},
+    "RF27": {"raCode": "RA07", "conditional": true, "condition": "법원 등기 관련 미확인 링크·파일 접속 요구", "refusal": "링크·파일 접근 거절"},
+    "RF28": {"raCode": "RA03", "conditional": false, "condition": "상품권 구매·전달·PIN 제공 지시", "refusal": "상품권·PIN 요구 거절"},
+    "RF29": {"raCode": "RA03", "conditional": false, "condition": "가상자산 구매·전환·지갑 전송 지시", "refusal": "가상자산 관련 요구 거절"},
+    "RF32": {"raCode": "RA02", "conditional": true, "condition": "특정 메신저만 쓰게 하면서 외부 연락을 제한하는 실제 요구", "refusal": "연락 제한 거절"},
+    "RF33": {"raCode": "RA03", "conditional": false, "condition": "이미 낸 돈의 반환을 조건으로 추가 납부 요구", "refusal": "추가 납부 거절"}
+  },
+  "excludedRfCodes": ["RF01", "RF03", "RF04", "RF05", "RF06", "RF10", "RF15", "RF16", "RF21", "RF30", "RF31"]
+}

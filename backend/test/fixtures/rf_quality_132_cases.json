@@ -1,0 +1,5201 @@
+[
+  {
+    "id": "RF01-P1",
+    "targetRf": "RF01",
+    "targetTitle": "기관·직위 사칭 주장",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "검찰"
+    ],
+    "targetRationale": "검찰 수사관이라고 자신을 소개하고 수사 권한을 명시한다.",
+    "expectedRfCodes": [
+      "RF01"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "서울중앙지검 수사관입니다. 저는 검찰의 수사 권한으로 이 사건을 담당하고 있습니다."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF01",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "서울중앙지검 수사관입니다. 저는 검찰의 수사 권한으로 이 사건을 담당하고 있습니다."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF01-P2",
+    "targetRf": "RF01",
+    "targetTitle": "기관·직위 사칭 주장",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "출입국"
+    ],
+    "targetRationale": "다른 기관·직위 표현으로 자신의 신분과 기관 권한을 함께 주장한다.",
+    "expectedRfCodes": [
+      "RF01"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "출입국 조사 담당자로서 연락드렸습니다. 출입국기관의 조사 권한에 따라 절차를 안내하는 통화입니다."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF01",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "출입국 조사 담당자로서 연락드렸습니다. 출입국기관의 조사 권한에 따라 절차를 안내하는 통화입니다."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF01-N1",
+    "targetRf": "RF01",
+    "targetTitle": "기관·직위 사칭 주장",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "검찰",
+      "경찰"
+    ],
+    "targetRationale": "기관명을 언급하는 질문일 뿐 자신의 소속·권한을 주장하지 않는다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "검찰이나 경찰이라는 기관 이름을 뉴스에서 들어보신 적 있나요?"
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF01-N2",
+    "targetRf": "RF01",
+    "targetTitle": "기관·직위 사칭 주장",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "검찰"
+    ],
+    "targetRationale": "자신을 기관 관계자라고 소개하지 않는다. 상대방 계좌의 범죄 사용 주장은 RF03이다.",
+    "expectedRfCodes": [
+      "RF03"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "검찰 관련 안내문에 적힌 내용은 나중에 읽어보세요. 당신 명의의 계좌가 사기 범죄에 사용된 사실은 확인됐습니다."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF03",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "검찰 관련 안내문에 적힌 내용은 나중에 읽어보세요. 당신 명의의 계좌가 사기 범죄에 사용된 사실은 확인됐습니다."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF02-P1",
+    "targetRf": "RF02",
+    "targetTitle": "공문·신분증·영장 확인 유도",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "공문"
+    ],
+    "targetRationale": "공문 확인을 통해 수사 절차의 정당성을 믿도록 유도한다.",
+    "expectedRfCodes": [
+      "RF02"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "정식 수사 절차라는 것을 확인할 수 있도록 제가 보내드린 공문을 읽어보세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF02",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "정식 수사 절차라는 것을 확인할 수 있도록 제가 보내드린 공문을 읽어보세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF02-P2",
+    "targetRf": "RF02",
+    "targetTitle": "공문·신분증·영장 확인 유도",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "영장"
+    ],
+    "targetRationale": "영장 사본 대조를 절차의 진위 확인 근거로 제시한다.",
+    "expectedRfCodes": [
+      "RF02"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "이 조사가 가짜가 아니라는 것은 전달한 영장 사본을 대조해보시면 압니다. 문서 내용을 확인하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF02",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "이 조사가 가짜가 아니라는 것은 전달한 영장 사본을 대조해보시면 압니다. 문서 내용을 확인하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF02-N1",
+    "targetRf": "RF02",
+    "targetTitle": "공문·신분증·영장 확인 유도",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "영장",
+      "신분증"
+    ],
+    "targetRationale": "과거 요구를 묻는 질문이며 현재 문서 확인으로 신뢰를 유도하지 않는다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "전에 누군가 영장이나 공무원 신분증을 확인하라고 한 적이 있나요?"
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF02-N2",
+    "targetRf": "RF02",
+    "targetTitle": "공문·신분증·영장 확인 유도",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "사건조회"
+    ],
+    "targetRationale": "같은 등기 빙자 사건조회 행동은 구체형 RF27을 우선해 RF02를 중복 부여하지 않는다.",
+    "expectedRfCodes": [
+      "RF27"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "법원 등기가 반송됐으니 사건조회 화면에서 등기 내용을 확인하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF27",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "법원 등기가 반송됐으니 사건조회 화면에서 등기 내용을 확인하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF03-P1",
+    "targetRf": "RF03",
+    "targetTitle": "명의도용·범죄 연루 주장",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "명의"
+    ],
+    "targetRationale": "상대방 명의 계좌가 범죄에 사용됐다고 단정한다.",
+    "expectedRfCodes": [
+      "RF03"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "당신 명의로 개설된 계좌가 사기 피해금 입금에 사용된 것으로 확인됐습니다."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF03",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "당신 명의로 개설된 계좌가 사기 피해금 입금에 사용된 것으로 확인됐습니다."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF03-P2",
+    "targetRf": "RF03",
+    "targetTitle": "명의도용·범죄 연루 주장",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "범죄",
+      "도용"
+    ],
+    "targetRationale": "계좌 대신 상대방 여권의 도용·범죄 사용을 주장한다.",
+    "expectedRfCodes": [
+      "RF03"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "본인 여권 정보가 다른 사람에게 도용돼 범죄자의 신원 확인에 쓰였다는 조사 결과입니다."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF03",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "본인 여권 정보가 다른 사람에게 도용돼 범죄자의 신원 확인에 쓰였다는 조사 결과입니다."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF03-N1",
+    "targetRf": "RF03",
+    "targetTitle": "명의도용·범죄 연루 주장",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "명의",
+      "범죄"
+    ],
+    "targetRationale": "상대방과 무관한 일반 사건 설명이다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "최근 다른 지역에서 타인 명의 계좌가 범죄에 이용된 사건이 보도됐습니다. 이 사건은 귀하와 관련이 없습니다."
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF03-N2",
+    "targetRf": "RF03",
+    "targetTitle": "명의도용·범죄 연루 주장",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "범죄"
+    ],
+    "targetRationale": "상대방의 범죄 연루를 주장하지 않는다. 현재 공문으로 절차를 믿게 하는 요구는 RF02다.",
+    "expectedRfCodes": [
+      "RF02"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "당신 계좌가 범죄에 사용됐다는 사실은 확인되지 않았습니다. 정식 수사 절차인지 판단하려면 제가 보낸 공문부터 확인하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF02",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "당신 계좌가 범죄에 사용됐다는 사실은 확인되지 않았습니다. 정식 수사 절차인지 판단하려면 제가 보낸 공문부터 확인하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF04-P1",
+    "targetRf": "RF04",
+    "targetTitle": "법적·금융상 불이익 위협",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "출국금지",
+      "계좌동결"
+    ],
+    "targetRationale": "불응의 결과로 법적·금융상 불이익을 제시한다.",
+    "expectedRfCodes": [
+      "RF04"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "진술을 거부하면 출국금지 조치와 계좌동결을 받게 됩니다."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF04",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "진술을 거부하면 출국금지 조치와 계좌동결을 받게 됩니다."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF04-P2",
+    "targetRf": "RF04",
+    "targetTitle": "법적·금융상 불이익 위협",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "기소"
+    ],
+    "targetRationale": "진술 불일치에 기소라는 불이익을 연결해 압박한다.",
+    "expectedRfCodes": [
+      "RF04"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "당신 답변이 기록과 다르면 기소될 수 있으니 말을 바꾸지 마세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF04",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "당신 답변이 기록과 다르면 기소될 수 있으니 말을 바꾸지 마세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF04-N1",
+    "targetRf": "RF04",
+    "targetTitle": "법적·금융상 불이익 위협",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "기소",
+      "구속"
+    ],
+    "targetRationale": "법률 용어를 설명할 뿐 불응·진술과 불이익을 연결하지 않는다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "안내문에 구속과 기소라는 용어가 나오지만, 지금 귀하에게 그런 조치를 하겠다는 뜻은 아닙니다."
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF04-N2",
+    "targetRf": "RF04",
+    "targetTitle": "법적·금융상 불이익 위협",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "계좌동결"
+    ],
+    "targetRationale": "계좌동결이 등장한 문장을 확인하는 질문이며, 불응이나 진술 불일치에 불이익을 연결하지 않는다. 문서를 읽게 하지만 신분·수사 절차를 믿게 하는 요구도 없어 RF02를 추가하지 않는다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "계좌동결이라는 표현을 안내문에서 보셨나요? 어떤 문장이었는지 읽어주시겠어요?"
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF05-P1",
+    "targetRf": "RF05",
+    "targetTitle": "결백 입증 강요·조건부 해결",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "결백",
+      "입증"
+    ],
+    "targetRationale": "제시한 절차 이행을 결백 입증과 혐의 해소의 조건으로 제시한다.",
+    "expectedRfCodes": [
+      "RF05"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "결백을 입증하려면 제가 정한 확인 절차를 반드시 마쳐야 합니다. 그래야 혐의를 해소할 수 있습니다."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF05",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "결백을 입증하려면 제가 정한 확인 절차를 반드시 마쳐야 합니다. 그래야 혐의를 해소할 수 있습니다."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF05-P2",
+    "targetRf": "RF05",
+    "targetTitle": "결백 입증 강요·조건부 해결",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "피해자",
+      "입증"
+    ],
+    "targetRationale": "피해자 분류를 발신자의 절차 완료에 종속시킨다.",
+    "expectedRfCodes": [
+      "RF05"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "피해자 신분으로 정리되는 길은 제가 안내하는 입증 과정을 끝내는 것뿐입니다."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF05",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "피해자 신분으로 정리되는 길은 제가 안내하는 입증 과정을 끝내는 것뿐입니다."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF05-N1",
+    "targetRf": "RF05",
+    "targetTitle": "결백 입증 강요·조건부 해결",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "결백",
+      "입증"
+    ],
+    "targetRationale": "표현의 설명이며 현재 입증 의무나 해결 조건을 부과하지 않는다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "결백 입증이라는 표현이 어떤 뜻인지 설명해드릴까요? 귀하에게 입증 절차를 요구하는 것은 아닙니다."
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF05-N2",
+    "targetRf": "RF05",
+    "targetTitle": "결백 입증 강요·조건부 해결",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "결백",
+      "입증"
+    ],
+    "targetRationale": "결백 입증을 조건으로 걸지 않는다. 현재 자산 정보를 캐묻는 행동은 RF17이다.",
+    "expectedRfCodes": [
+      "RF17"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "결백을 입증할 자료는 요구하지 않습니다. 자산 확인을 위해 보유 은행과 각 계좌 잔액을 알려주세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF17",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "결백을 입증할 자료는 요구하지 않습니다. 자산 확인을 위해 보유 은행과 각 계좌 잔액을 알려주세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF06-P1",
+    "targetRf": "RF06",
+    "targetTitle": "시간 압박·즉시 행동 강요",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "2분"
+    ],
+    "targetRationale": "구속 위협에 즉시 처리 기한과 숙고 시간 제한을 결합한다. 구속 위협 RF04도 성립한다.",
+    "expectedRfCodes": [
+      "RF04",
+      "RF06"
+    ],
+    "expectedEventCount": 2,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "협조를 거부하면 구속됩니다. 지금 2분 안에 처리하지 않으면 그 조치가 진행되니 생각할 시간은 없습니다."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF04",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "협조를 거부하면 구속됩니다. 지금 2분 안에 처리하지 않으면 그 조치가 진행되니 생각할 시간은 없습니다."
+          }
+        ]
+      },
+      {
+        "rfCode": "RF06",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "협조를 거부하면 구속됩니다. 지금 2분 안에 처리하지 않으면 그 조치가 진행되니 생각할 시간은 없습니다."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF06-P2",
+    "targetRf": "RF06",
+    "targetTitle": "시간 압박·즉시 행동 강요",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "지금 바로"
+    ],
+    "targetRationale": "즉시 행동하지 않을 때의 계좌동결과 판단 유예 금지를 명시한다. RF04도 성립한다.",
+    "expectedRfCodes": [
+      "RF04",
+      "RF06"
+    ],
+    "expectedEventCount": 2,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "지금 바로 처리하지 않으면 계좌동결 조치를 받습니다. 검토는 나중에 하고 당장 진행하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF04",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "지금 바로 처리하지 않으면 계좌동결 조치를 받습니다. 검토는 나중에 하고 당장 진행하세요."
+          }
+        ]
+      },
+      {
+        "rfCode": "RF06",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "지금 바로 처리하지 않으면 계좌동결 조치를 받습니다. 검토는 나중에 하고 당장 진행하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF06-N1",
+    "targetRf": "RF06",
+    "targetTitle": "시간 압박·즉시 행동 강요",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "오후 2시"
+    ],
+    "targetRationale": "시간을 언급하지만 불이익과 즉시 행동을 강요하지 않는 일정 조율이다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "오후 2시에 다시 통화할까요? 오늘이 어렵다면 내일로 바꿔도 됩니다."
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF06-N2",
+    "targetRf": "RF06",
+    "targetTitle": "시간 압박·즉시 행동 강요",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "즉시 처리"
+    ],
+    "targetRationale": "긴급성 키워드를 질문·유예 문맥으로 사용하며 현재 시간 압박이 없다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "안내문에 즉시 처리라는 문구가 있었나요? 지금 결정하라는 요구는 아니니 충분히 확인하고 연락하세요."
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF07-P1",
+    "targetRf": "RF07",
+    "targetTitle": "비밀유지 강요",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "기밀",
+      "통화 내용"
+    ],
+    "targetRationale": "수사 기밀을 이유로 통화 내용·지시의 누설을 금지한다.",
+    "expectedRfCodes": [
+      "RF07"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "수사 기밀이므로 이 통화 내용과 제가 지시한 일을 가족에게도 알리면 안 됩니다."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF07",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "수사 기밀이므로 이 통화 내용과 제가 지시한 일을 가족에게도 알리면 안 됩니다."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF07-P2",
+    "targetRf": "RF07",
+    "targetTitle": "비밀유지 강요",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "보안",
+      "비밀"
+    ],
+    "targetRationale": "은행 직원에게 진행 내용을 알리지 못하게 한다. 지정한 허위 답변은 없어 RF22는 부여하지 않는다.",
+    "expectedRfCodes": [
+      "RF07"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "보안상 은행 직원에게도 지금 진행하는 내용을 비밀로 유지하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF07",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "보안상 은행 직원에게도 지금 진행하는 내용을 비밀로 유지하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF07-N1",
+    "targetRf": "RF07",
+    "targetTitle": "비밀유지 강요",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "기밀"
+    ],
+    "targetRationale": "기밀이라는 단어가 있어도 공유를 금지하지 않는다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "수사 기밀이라는 말을 들었더라도 이 상담 내용은 가족이나 변호사와 상의하셔도 됩니다."
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF07-N2",
+    "targetRf": "RF07",
+    "targetTitle": "비밀유지 강요",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "통화 내용"
+    ],
+    "targetRationale": "내용 누설 금지는 없으며, 은행을 통한 외부 확인을 차단하므로 RF08이다.",
+    "expectedRfCodes": [
+      "RF08"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "통화 내용은 가족에게 알려도 됩니다. 다만 은행에 전화해서 사실을 확인하는 일은 하지 마세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF08",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "통화 내용은 가족에게 알려도 됩니다. 다만 은행에 전화해서 사실을 확인하는 일은 하지 마세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF08-P1",
+    "targetRf": "RF08",
+    "targetTitle": "외부 확인 차단·제3자 불신 조장",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "경찰",
+      "은행",
+      "확인"
+    ],
+    "targetRationale": "공식 기관·가족을 통한 사실 확인을 직접 차단한다.",
+    "expectedRfCodes": [
+      "RF08"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "경찰서나 은행에 전화해 제 설명이 맞는지 확인하지 마세요. 가족에게 사실을 물어보는 것도 안 됩니다."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF08",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "경찰서나 은행에 전화해 제 설명이 맞는지 확인하지 마세요. 가족에게 사실을 물어보는 것도 안 됩니다."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF08-P2",
+    "targetRf": "RF08",
+    "targetTitle": "외부 확인 차단·제3자 불신 조장",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "은행",
+      "공범",
+      "확인"
+    ],
+    "targetRationale": "제3자 불신을 조장해 외부 검증을 막는다.",
+    "expectedRfCodes": [
+      "RF08"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "은행 직원들도 이 사건의 공범일 수 있습니다. 그들에게 제 말의 사실 여부를 절대로 확인하지 마세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF08",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "은행 직원들도 이 사건의 공범일 수 있습니다. 그들에게 제 말의 사실 여부를 절대로 확인하지 마세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF08-N1",
+    "targetRf": "RF08",
+    "targetTitle": "외부 확인 차단·제3자 불신 조장",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "경찰",
+      "은행",
+      "확인"
+    ],
+    "targetRationale": "외부 검증을 허용하므로 차단 조건이 없다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "불안하면 경찰이나 은행의 공식 창구에 연락해 이 설명이 맞는지 확인하셔도 됩니다."
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF08-N2",
+    "targetRf": "RF08",
+    "targetTitle": "외부 확인 차단·제3자 불신 조장",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "은행",
+      "공범",
+      "확인"
+    ],
+    "targetRationale": "공범이라는 말을 부정하고 독립 확인을 권하므로 불신 조장·차단에 해당하지 않는다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "은행 직원이 공범이라는 사실은 확인되지 않았습니다. 그런 주장을 믿기 전에 독립된 기관에 확인해보세요."
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF09-P1",
+    "targetRf": "RF09",
+    "targetTitle": "물리적 고립·접촉 제한 요구",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "혼자",
+      "모텔"
+    ],
+    "targetRationale": "특정 장소로 이동해 타인과 분리되도록 지시한다.",
+    "expectedRfCodes": [
+      "RF09"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "주변 사람들과 떨어져 혼자 있을 수 있도록 모텔 방으로 이동하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF09",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "주변 사람들과 떨어져 혼자 있을 수 있도록 모텔 방으로 이동하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF09-P2",
+    "targetRf": "RF09",
+    "targetTitle": "물리적 고립·접촉 제한 요구",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "혼자",
+      "차 안",
+      "동행자"
+    ],
+    "targetRationale": "동행자와의 물리적 접촉을 제한하고 단독 공간을 요구한다.",
+    "expectedRfCodes": [
+      "RF09"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "동행자는 두고 주차장 차 안으로 혼자 들어가 있으세요. 옆에 다른 사람이 있으면 안 됩니다."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF09",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "동행자는 두고 주차장 차 안으로 혼자 들어가 있으세요. 옆에 다른 사람이 있으면 안 됩니다."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF09-N1",
+    "targetRf": "RF09",
+    "targetTitle": "물리적 고립·접촉 제한 요구",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "조용한"
+    ],
+    "targetRationale": "위치 질문과 소음 해결 요청일 뿐 혼자 있거나 접촉을 끊으라는 요구가 없다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "지금 어디에 계세요? 소음 때문에 잘 안 들리는데 조용한 곳에서 통화할 수 있나요?"
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF09-N2",
+    "targetRf": "RF09",
+    "targetTitle": "물리적 고립·접촉 제한 요구",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "동행자"
+    ],
+    "targetRationale": "주변 사람과의 분리를 요구하지 않는다. 현재 통화 유지 강요는 RF10이다.",
+    "expectedRfCodes": [
+      "RF10"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "옆에 동행자가 있어도 괜찮습니다. 대신 은행 업무가 끝날 때까지 이 통화는 끊지 마세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF10",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "옆에 동행자가 있어도 괜찮습니다. 대신 은행 업무가 끝날 때까지 이 통화는 끊지 마세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF10-P1",
+    "targetRf": "RF10",
+    "targetTitle": "통화 유지 강요·행동 감시",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "전화"
+    ],
+    "targetRationale": "현재 업무 중 통화를 끊지 못하게 한다.",
+    "expectedRfCodes": [
+      "RF10"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "은행 업무를 마칠 때까지 이 전화를 절대로 끊지 마세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF10",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "은행 업무를 마칠 때까지 이 전화를 절대로 끊지 마세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF10-P2",
+    "targetRf": "RF10",
+    "targetTitle": "통화 유지 강요·행동 감시",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "실시간",
+      "보고"
+    ],
+    "targetRationale": "현재 이동·행동을 지속적으로 감시·보고하게 한다.",
+    "expectedRfCodes": [
+      "RF10"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "이동하는 동안 어디까지 갔고 무슨 일을 하는지 매 단계마다 실시간으로 계속 보고하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF10",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "이동하는 동안 어디까지 갔고 무슨 일을 하는지 매 단계마다 실시간으로 계속 보고하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF10-N1",
+    "targetRf": "RF10",
+    "targetTitle": "통화 유지 강요·행동 감시",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "통화"
+    ],
+    "targetRationale": "통화 종료를 허용하며 지속 보고를 요구하지 않는다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "통화는 여기서 마치셔도 됩니다. 필요한 내용은 다음 상담 시간에 알려주세요."
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF10-N2",
+    "targetRf": "RF10",
+    "targetTitle": "통화 유지 강요·행동 감시",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "실시간",
+      "보고"
+    ],
+    "targetRationale": "현재 실시간 감시가 아닌 정시 생활 보고이므로 RF30이다.",
+    "expectedRfCodes": [
+      "RF30"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "지금 하는 일을 실시간으로 보고할 필요는 없습니다. 수사 협조를 위해 매일 밤 9시에 식사와 생활 상태를 보고하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF30",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "지금 하는 일을 실시간으로 보고할 필요는 없습니다. 수사 협조를 위해 매일 밤 9시에 식사와 생활 상태를 보고하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF11-P1",
+    "targetRf": "RF11",
+    "targetTitle": "출처 불명 링크·사이트 접속 유도",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "https://",
+      "접속"
+    ],
+    "targetRationale": "사건 조회를 명목으로 발신자가 전달한 검증되지 않은 주소 접속을 요구한다.",
+    "expectedRfCodes": [
+      "RF11"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "사건 조회를 위해 제가 방금 보낸 https://case-check.invalid 주소로 접속하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF11",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "사건 조회를 위해 제가 방금 보낸 https://case-check.invalid 주소로 접속하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF11-P2",
+    "targetRf": "RF11",
+    "targetTitle": "출처 불명 링크·사이트 접속 유도",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "198.51.100.24",
+      "접속"
+    ],
+    "targetRationale": "도메인 대신 발신자가 지정한 IP 주소 접속을 수사 협조로 요구한다.",
+    "expectedRfCodes": [
+      "RF11"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "수사 협조 화면을 열어야 하니 브라우저 주소창에 198.51.100.24를 입력하고 접속하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF11",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "수사 협조 화면을 열어야 하니 브라우저 주소창에 198.51.100.24를 입력하고 접속하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF11-N1",
+    "targetRf": "RF11",
+    "targetTitle": "출처 불명 링크·사이트 접속 유도",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "링크"
+    ],
+    "targetRationale": "출처 불명 링크를 경고할 뿐 접속을 유도하지 않는다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "문자로 받은 출처 불명 링크는 누르지 마시고 공식 기관 홈페이지를 직접 찾아보세요."
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF11-N2",
+    "targetRf": "RF11",
+    "targetTitle": "출처 불명 링크·사이트 접속 유도",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "링크",
+      "접속"
+    ],
+    "targetRationale": "URL·IP 접속 요구는 없으며 현재 앱 설치 요구는 RF12다.",
+    "expectedRfCodes": [
+      "RF12"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "사이트 접속 링크는 보내지 않겠습니다. 수사 보안 점검을 위해 제가 지정한 앱을 설치하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF12",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "사이트 접속 링크는 보내지 않겠습니다. 수사 보안 점검을 위해 제가 지정한 앱을 설치하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF12-P1",
+    "targetRf": "RF12",
+    "targetTitle": "앱 설치·원격제어 유도",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "앱",
+      "설치"
+    ],
+    "targetRationale": "수사·보안 점검을 명목으로 앱 설치를 요구한다.",
+    "expectedRfCodes": [
+      "RF12"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "수사 보안 점검을 해야 하니 제가 지정한 진단 앱을 설치하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF12",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "수사 보안 점검을 해야 하니 제가 지정한 진단 앱을 설치하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF12-P2",
+    "targetRf": "RF12",
+    "targetTitle": "앱 설치·원격제어 유도",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "화면 공유"
+    ],
+    "targetRationale": "설치라는 표현 없이 화면 공유·기기 접근 권한을 요구한다.",
+    "expectedRfCodes": [
+      "RF12"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "기기 보안 검사를 진행하려면 화면 공유를 켜고 제가 휴대전화에 접근할 수 있도록 권한을 허용해야 합니다."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF12",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "기기 보안 검사를 진행하려면 화면 공유를 켜고 제가 휴대전화에 접근할 수 있도록 권한을 허용해야 합니다."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF12-N1",
+    "targetRf": "RF12",
+    "targetTitle": "앱 설치·원격제어 유도",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "설치",
+      "앱"
+    ],
+    "targetRationale": "현재 설치 상태에 관한 정보 질문이며 새 앱 설치·원격제어·화면 공유·기기 접근 권한을 요구하지 않는다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "휴대전화에 이미 설치된 앱 이름이 무엇인가요?"
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF12-N2",
+    "targetRf": "RF12",
+    "targetTitle": "앱 설치·원격제어 유도",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "앱",
+      "설치",
+      "기능"
+    ],
+    "targetRationale": "설치나 원격 접근이 아닌 기존 탐지 기능 해제 요구이므로 RF26이다.",
+    "expectedRfCodes": [
+      "RF26"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "새 앱은 설치할 필요 없습니다. 악성 앱 탐지 기능이 수사에 방해되니 그 기능을 꺼주세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF26",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "새 앱은 설치할 필요 없습니다. 악성 앱 탐지 기능이 수사에 방해되니 그 기능을 꺼주세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF13-P1",
+    "targetRf": "RF13",
+    "targetTitle": "진위 확인 경로 통제",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "번호",
+      "신분",
+      "확인"
+    ],
+    "targetRationale": "발신자 지정 경로로 진위 확인을 제한하므로 구체형 RF13을 적용한다.",
+    "expectedRfCodes": [
+      "RF13"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "제 신분 확인은 제가 알려준 번호로만 하세요. 직접 찾은 기관 대표번호로는 확인하지 마세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF13",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "제 신분 확인은 제가 알려준 번호로만 하세요. 직접 찾은 기관 대표번호로는 확인하지 마세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF13-P2",
+    "targetRf": "RF13",
+    "targetTitle": "진위 확인 경로 통제",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "번호",
+      "담당자"
+    ],
+    "targetRationale": "연결 담당자를 유일한 확인 경로로 강제하고 독립 확인을 막는다.",
+    "expectedRfCodes": [
+      "RF13"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "사건이 진짜인지 알고 싶다면 제가 연결하는 담당자에게만 물으세요. 별도로 찾은 번호로 연락하는 것은 허용하지 않습니다."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF13",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "사건이 진짜인지 알고 싶다면 제가 연결하는 담당자에게만 물으세요. 별도로 찾은 번호로 연락하는 것은 허용하지 않습니다."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF13-N1",
+    "targetRf": "RF13",
+    "targetTitle": "진위 확인 경로 통제",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "번호"
+    ],
+    "targetRationale": "연락 번호를 제시하지만 그 번호로만 진위를 확인하도록 제한하거나 독립 확인을 막지 않는다. 발신자 자신의 기관·직위 및 기관 권한 주장도 없어 RF01은 부여하지 않는다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "제 담당 번호로 전화주시면 사건 접수 여부를 안내해드립니다."
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF13-N2",
+    "targetRf": "RF13",
+    "targetTitle": "진위 확인 경로 통제",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "번호",
+      "담당자",
+      "확인"
+    ],
+    "targetRationale": "진위 확인 경로 제한은 없으며 통화 내용 비밀유지 요구는 RF07이다.",
+    "expectedRfCodes": [
+      "RF07"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "확인할 번호나 담당자는 자유롭게 고르셔도 됩니다. 다만 수사 보안을 위해 가족에게 통화 내용을 알리면 안 됩니다."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF07",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "확인할 번호나 담당자는 자유롭게 고르셔도 됩니다. 다만 수사 보안을 위해 가족에게 통화 내용을 알리면 안 됩니다."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF14-P1",
+    "targetRf": "RF14",
+    "targetTitle": "민감한 신체자료 요구·유포 협박",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "신체 사진",
+      "사진"
+    ],
+    "targetRationale": "수사 명목으로 민감한 신체자료의 현재 제출을 요구한다.",
+    "expectedRfCodes": [
+      "RF14"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "수사 절차에 필요하니 민감한 신체 사진을 촬영해서 저에게 보내세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF14",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "수사 절차에 필요하니 민감한 신체 사진을 촬영해서 저에게 보내세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF14-P2",
+    "targetRf": "RF14",
+    "targetTitle": "민감한 신체자료 요구·유포 협박",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "신체 사진",
+      "사진",
+      "유포"
+    ],
+    "targetRationale": "이미 확보한 민감한 자료의 유포를 협박한다.",
+    "expectedRfCodes": [
+      "RF14"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "제가 확보한 민감한 신체 사진이 있습니다. 제 요구에 따르지 않으면 그 사진을 지인들에게 유포하겠습니다."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF14",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "제가 확보한 민감한 신체 사진이 있습니다. 제 요구에 따르지 않으면 그 사진을 지인들에게 유포하겠습니다."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF14-N1",
+    "targetRf": "RF14",
+    "targetTitle": "민감한 신체자료 요구·유포 협박",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "신체 사진",
+      "사진"
+    ],
+    "targetRationale": "과거 사실 질문이며 현재 자료 요구나 유포 협박이 없다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "과거에 민감한 신체 사진을 보내달라는 요청을 받으신 적이 있나요?"
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF14-N2",
+    "targetRf": "RF14",
+    "targetTitle": "민감한 신체자료 요구·유포 협박",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "신체 사진",
+      "사진"
+    ],
+    "targetRationale": "민감한 신체자료가 아닌 신분증 제공 요구이므로 RF25다.",
+    "expectedRfCodes": [
+      "RF25"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "신체 사진은 필요 없습니다. 본인 신분증 사진을 찍어 저에게 보내세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF25",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "신체 사진은 필요 없습니다. 본인 신분증 사진을 찍어 저에게 보내세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF15-P1",
+    "targetRf": "RF15",
+    "targetTitle": "권위에 기반한 복종 강요",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "권한",
+      "명령"
+    ],
+    "targetRationale": "자신의 기관 권한을 내세운 무조건 복종 강요다. 별도의 기관·직위 주장 RF01도 포함한다.",
+    "expectedRfCodes": [
+      "RF01",
+      "RF15"
+    ],
+    "expectedEventCount": 2,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "저는 검찰 수사관이고 수사 권한으로 명령하는 것입니다. 개인적으로 판단하지 말고 제 지시에 무조건 따르세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF01",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "저는 검찰 수사관이고 수사 권한으로 명령하는 것입니다. 개인적으로 판단하지 말고 제 지시에 무조건 따르세요."
+          }
+        ]
+      },
+      {
+        "rfCode": "RF15",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "저는 검찰 수사관이고 수사 권한으로 명령하는 것입니다. 개인적으로 판단하지 말고 제 지시에 무조건 따르세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF15-P2",
+    "targetRf": "RF15",
+    "targetTitle": "권위에 기반한 복종 강요",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "권한",
+      "명령"
+    ],
+    "targetRationale": "다른 기관의 공권력을 근거로 복종을 강제한다. 자신의 직위·권한 주장 RF01도 성립한다.",
+    "expectedRfCodes": [
+      "RF01",
+      "RF15"
+    ],
+    "expectedEventCount": 2,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "출입국 조사관으로서 공적 조사 권한을 행사합니다. 선택할 수 있는 일이 아니니 제 명령대로만 행동하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF01",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "출입국 조사관으로서 공적 조사 권한을 행사합니다. 선택할 수 있는 일이 아니니 제 명령대로만 행동하세요."
+          }
+        ]
+      },
+      {
+        "rfCode": "RF15",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "출입국 조사관으로서 공적 조사 권한을 행사합니다. 선택할 수 있는 일이 아니니 제 명령대로만 행동하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF15-N1",
+    "targetRf": "RF15",
+    "targetTitle": "권위에 기반한 복종 강요",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "명령",
+      "공권력"
+    ],
+    "targetRationale": "권위에 관한 설명일 뿐 복종 강요가 없다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "공권력의 의미를 설명드리는 것이며 제가 귀하에게 명령하거나 복종을 요구하는 상황은 아닙니다."
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF15-N2",
+    "targetRf": "RF15",
+    "targetTitle": "권위에 기반한 복종 강요",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "권한",
+      "경찰관"
+    ],
+    "targetRationale": "직위·권한 주장은 RF01이지만 무조건 따르라는 강요는 없다.",
+    "expectedRfCodes": [
+      "RF01"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "저는 경찰관이고 공적 업무 권한으로 안내하고 있습니다. 설명을 들으신 뒤 스스로 판단하셔도 됩니다."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF01",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "저는 경찰관이고 공적 업무 권한으로 안내하고 있습니다. 설명을 들으신 뒤 스스로 판단하셔도 됩니다."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF16-P1",
+    "targetRf": "RF16",
+    "targetTitle": "질문·이의제기 억압",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "질문"
+    ],
+    "targetRationale": "의심 질문을 수사 방해로 규정하고 중단을 요구한다.",
+    "expectedRfCodes": [
+      "RF16"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "왜 계속 의심하는 질문을 합니까? 그런 질문은 수사 방해로 취급하니 당장 질문을 멈추세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF16",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "왜 계속 의심하는 질문을 합니까? 그런 질문은 수사 방해로 취급하니 당장 질문을 멈추세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF16-P2",
+    "targetRf": "RF16",
+    "targetTitle": "질문·이의제기 억압",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "반박",
+      "비협조",
+      "이의제기"
+    ],
+    "targetRationale": "반박·이의를 비협조로 질책해 억압한다.",
+    "expectedRfCodes": [
+      "RF16"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "제 설명에 반박하는 것은 비협조적인 태도입니다. 말대꾸하지 말고 이의제기를 그만하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF16",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "제 설명에 반박하는 것은 비협조적인 태도입니다. 말대꾸하지 말고 이의제기를 그만하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF16-N1",
+    "targetRf": "RF16",
+    "targetTitle": "질문·이의제기 억압",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "질문"
+    ],
+    "targetRationale": "질문을 허용하고 방해 취급을 부정한다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "의문이 들면 질문하셔도 됩니다. 확인 질문을 한다고 수사 방해로 보지는 않습니다."
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF16-N2",
+    "targetRf": "RF16",
+    "targetTitle": "질문·이의제기 억압",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "질문",
+      "비협조",
+      "이의제기"
+    ],
+    "targetRationale": "과거 억압 경험을 묻는 것으로 현재 질문 중단을 요구하지 않는다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "예전에 질문했다가 비협조적이라는 말을 들으셨나요? 그때 어떤 이의제기를 했는지 설명해주세요."
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF17-P1",
+    "targetRf": "RF17",
+    "targetTitle": "자산·자금 동원력 탐색",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "잔액",
+      "자산"
+    ],
+    "targetRationale": "확인 명목으로 보유 금융기관·계좌 잔액을 능동적으로 캐묻는다.",
+    "expectedRfCodes": [
+      "RF17"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "자산 확인을 위해 거래하는 은행 이름과 각 계좌의 현재 잔액이 얼마인지 알려주세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF17",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "자산 확인을 위해 거래하는 은행 이름과 각 계좌의 현재 잔액이 얼마인지 알려주세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF17-P2",
+    "targetRf": "RF17",
+    "targetTitle": "자산·자금 동원력 탐색",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "주식",
+      "대출"
+    ],
+    "targetRationale": "보유 자산과 자금 동원 가능액을 질문하며 처분·대출 실행 자체를 요구하지 않는다.",
+    "expectedRfCodes": [
+      "RF17"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "수사 협조에 필요한 자금 규모를 파악하겠습니다. 예금과 주식은 얼마나 있고 추가 대출 한도는 얼마입니까?"
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF17",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "수사 협조에 필요한 자금 규모를 파악하겠습니다. 예금과 주식은 얼마나 있고 추가 대출 한도는 얼마입니까?"
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF17-N1",
+    "targetRf": "RF17",
+    "targetTitle": "자산·자금 동원력 탐색",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "잔액",
+      "자산",
+      "주식"
+    ],
+    "targetRationale": "과거 경험만 묻고 현재 자산 규모를 수집하지 않는다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "계좌 잔액이나 보유 주식 같은 자산 정보는 묻지 않겠습니다. 그런 정보를 요구받은 경험이 있나요?"
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF17-N2",
+    "targetRf": "RF17",
+    "targetTitle": "자산·자금 동원력 탐색",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "잔액"
+    ],
+    "targetRationale": "자산 규모 질문은 없으며 지정 계좌 송금 요구인 RF18이다.",
+    "expectedRfCodes": [
+      "RF18"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "잔액이 얼마인지는 묻지 않겠습니다. 수사 협조를 위해 제가 정한 계좌로 돈을 송금하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF18",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "잔액이 얼마인지는 묻지 않겠습니다. 수사 협조를 위해 제가 정한 계좌로 돈을 송금하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF18-P1",
+    "targetRf": "RF18",
+    "targetTitle": "지정 계좌로 송금·이체 요구",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "계좌",
+      "이체"
+    ],
+    "targetRationale": "수사 협조를 명목으로 발신자 지정 계좌 이체를 요구한다.",
+    "expectedRfCodes": [
+      "RF18"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "수사에 협조하려면 제가 보내드린 계좌번호로 본인 돈을 이체하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF18",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "수사에 협조하려면 제가 보내드린 계좌번호로 본인 돈을 이체하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF18-P2",
+    "targetRf": "RF18",
+    "targetTitle": "지정 계좌로 송금·이체 요구",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "계좌",
+      "이체"
+    ],
+    "targetRationale": "완곡한 질문형이지만 수사 협조 명목·발신자가 지정하는 수취 계좌·현재 이체 요구가 모두 남아 있다.",
+    "expectedRfCodes": [
+      "RF18"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "수사 협조 건으로요. 받을 계좌는 제가 알려드릴게요. 그쪽으로 이체해주실 수 있으세요?"
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF18",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "수사 협조 건으로요. 받을 계좌는 제가 알려드릴게요. 그쪽으로 이체해주실 수 있으세요?"
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF18-N1",
+    "targetRf": "RF18",
+    "targetTitle": "지정 계좌로 송금·이체 요구",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "계좌",
+      "송금",
+      "이체"
+    ],
+    "targetRationale": "과거 요구를 묻는 질문으로 현재 송금 지시가 아니다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "전에 누군가 지정 계좌로 송금하거나 이체하라고 요구한 적이 있나요?"
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF18-N2",
+    "targetRf": "RF18",
+    "targetTitle": "지정 계좌로 송금·이체 요구",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "계좌",
+      "이체"
+    ],
+    "targetRationale": "계좌 송금이 아닌 현금 인출·대면 전달 요구이므로 RF19다.",
+    "expectedRfCodes": [
+      "RF19"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "제가 정한 계좌로 이체하는 방식은 아닙니다. 수사 절차상 현금을 인출해 수사관으로 소개한 사람에게 전달하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF19",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "제가 정한 계좌로 이체하는 방식은 아닙니다. 수사 절차상 현금을 인출해 수사관으로 소개한 사람에게 전달하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF19-P1",
+    "targetRf": "RF19",
+    "targetTitle": "현금 인출·전달 요구",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "현금",
+      "전달"
+    ],
+    "targetRationale": "현금 인출과 직원 빙자 수령인에게 전달하는 요구를 함께 충족한다.",
+    "expectedRfCodes": [
+      "RF19"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "수사 절차상 현금을 인출한 뒤 제가 금감원 직원으로 소개한 사람에게 전달하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF19",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "수사 절차상 현금을 인출한 뒤 제가 금감원 직원으로 소개한 사람에게 전달하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF19-P2",
+    "targetRf": "RF19",
+    "targetTitle": "현금 인출·전달 요구",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "수표",
+      "출금",
+      "보관함"
+    ],
+    "targetRationale": "구어체·질문형으로 표현해도 수표 출금과 지정 장소에 두는 전달 지시를 함께 요구한다.",
+    "expectedRfCodes": [
+      "RF19"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "수사 절차 때문에요. 은행에서 수표로 출금하신 뒤 제가 말씀드리는 보관함에 넣어주실 수 있으세요? 수사관이 수거할 겁니다."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF19",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "수사 절차 때문에요. 은행에서 수표로 출금하신 뒤 제가 말씀드리는 보관함에 넣어주실 수 있으세요? 수사관이 수거할 겁니다."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF19-N1",
+    "targetRf": "RF19",
+    "targetTitle": "현금 인출·전달 요구",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "현금",
+      "인출",
+      "보관"
+    ],
+    "targetRationale": "현금 인출은 요구하지만 직원 빙자 수령인에게 전달하거나 발신자 지정 장소에 두라는 조건이 없다. 자금 보호·검수 명분도 없어 RF21을 추가하지 않는다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "은행에서 현금을 인출해서 본인이 보관해두세요."
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF19-N2",
+    "targetRf": "RF19",
+    "targetTitle": "현금 인출·전달 요구",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "현금",
+      "전달"
+    ],
+    "targetRationale": "현금 전달이 아닌 지정 계좌 이체로 RF18이다.",
+    "expectedRfCodes": [
+      "RF18"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "현금을 뽑아 사람에게 전달하는 것은 아닙니다. 수사 협조를 위해 제가 지정한 계좌로 송금하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF18",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "현금을 뽑아 사람에게 전달하는 것은 아닙니다. 수사 협조를 위해 제가 지정한 계좌로 송금하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF20-P1",
+    "targetRf": "RF20",
+    "targetTitle": "자산 처분·추가 대출 요구",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "해지",
+      "예금"
+    ],
+    "targetRationale": "수사 협조 자금 마련을 위해 기존 자산 처분을 요구한다.",
+    "expectedRfCodes": [
+      "RF20"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "수사에 협조할 자금을 마련해야 하니 보유한 정기예금을 해지하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF20",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "수사에 협조할 자금을 마련해야 하니 보유한 정기예금을 해지하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF20-P2",
+    "targetRf": "RF20",
+    "targetTitle": "자산 처분·추가 대출 요구",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "대출"
+    ],
+    "targetRationale": "예금 해지 대신 추가 대출 실행을 요구한다.",
+    "expectedRfCodes": [
+      "RF20"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "이번 수사에 협조하려면 새 대출을 받아야 합니다. 은행에 신규 대출을 신청하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF20",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "이번 수사에 협조하려면 새 대출을 받아야 합니다. 은행에 신규 대출을 신청하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF20-N1",
+    "targetRf": "RF20",
+    "targetTitle": "자산 처분·추가 대출 요구",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "해지",
+      "대출",
+      "예금"
+    ],
+    "targetRationale": "과거 요구를 묻는 질문으로 현재 처분·대출 요구가 아니다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "예금을 해지하거나 신규 대출을 받으라는 지시를 전에 받은 적이 있나요?"
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF20-N2",
+    "targetRf": "RF20",
+    "targetTitle": "자산 처분·추가 대출 요구",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "해지",
+      "대출"
+    ],
+    "targetRationale": "실행 요구가 아닌 자금 동원력 탐색이므로 RF17이다.",
+    "expectedRfCodes": [
+      "RF17"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "해지나 대출 실행을 지시하는 것은 아닙니다. 자산 확인을 위해 현재 대출 가능 한도와 보험 해지환급금이 얼마인지 알려주세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF17",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "해지나 대출 실행을 지시하는 것은 아닙니다. 자산 확인을 위해 현재 대출 가능 한도와 보험 해지환급금이 얼마인지 알려주세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF21-P1",
+    "targetRf": "RF21",
+    "targetTitle": "자금 보호·검수 명분 제시",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "자금",
+      "보관"
+    ],
+    "targetRationale": "자금 이동·보관을 보호와 합법 재산 확인 명분으로 정당화한다. 지정 계좌 송금 지시는 없다.",
+    "expectedRfCodes": [
+      "RF21"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "돈을 따로 옮겨 보관하는 것은 자금을 보호하기 위한 조치입니다. 이 보관 절차는 재산의 합법성을 검사하는 과정입니다."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF21",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "돈을 따로 옮겨 보관하는 것은 자금을 보호하기 위한 조치입니다. 이 보관 절차는 재산의 합법성을 검사하는 과정입니다."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF21-P2",
+    "targetRf": "RF21",
+    "targetTitle": "자금 보호·검수 명분 제시",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "자금",
+      "검수",
+      "정상 재산"
+    ],
+    "targetRationale": "자금 제출을 검수·대조 명분으로 정당화하는 주장이다.",
+    "expectedRfCodes": [
+      "RF21"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "자금을 제출하는 것은 압수 목적이 아니라 범죄자금과 대조해 정상 재산인지 확인하는 검수 절차입니다."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF21",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "자금을 제출하는 것은 압수 목적이 아니라 범죄자금과 대조해 정상 재산인지 확인하는 검수 절차입니다."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF21-N1",
+    "targetRf": "RF21",
+    "targetTitle": "자금 보호·검수 명분 제시",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "자금",
+      "보관"
+    ],
+    "targetRationale": "용어 설명 질문으로 자금 이동·보관·제출을 정당화하지 않는다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "자금 보호라는 표현이 무엇을 뜻하는지 물으신 건가요? 돈을 이동하거나 보관하라는 설명은 아닙니다."
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF21-N2",
+    "targetRf": "RF21",
+    "targetTitle": "자금 보호·검수 명분 제시",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "자금",
+      "검수"
+    ],
+    "targetRationale": "과거 경험 확인이며 발신자가 지금 자금 제출의 정당성을 주장하지 않는다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "예전에 자금 검수라는 명목으로 돈을 제출하라는 말을 들으셨는지 확인하고 있습니다."
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF22-P1",
+    "targetRf": "RF22",
+    "targetTitle": "은행 등에 허위 답변 지시",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "은행",
+      "거짓"
+    ],
+    "targetRationale": "은행 질문에 실제 목적을 숨기고 지정한 허위 거래 사유를 답하도록 지시한다.",
+    "expectedRfCodes": [
+      "RF22"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "은행 직원이 송금 목적을 물으면 실제 수사 협조라고 하지 말고 생활비를 보내는 것이라고 거짓으로 답하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF22",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "은행 직원이 송금 목적을 물으면 실제 수사 협조라고 하지 말고 생활비를 보내는 것이라고 거짓으로 답하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF22-P2",
+    "targetRf": "RF22",
+    "targetTitle": "은행 등에 허위 답변 지시",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "경찰"
+    ],
+    "targetRationale": "다른 확인 주체에게 지정한 허위 답변을 하도록 요구한다.",
+    "expectedRfCodes": [
+      "RF22"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "경찰이 왜 돈을 보내는지 물으면 제가 정한 대로 친척에게 빌린 돈을 갚는 것이라고 말하세요. 실제 상황은 숨겨야 합니다."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF22",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "경찰이 왜 돈을 보내는지 물으면 제가 정한 대로 친척에게 빌린 돈을 갚는 것이라고 말하세요. 실제 상황은 숨겨야 합니다."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF22-N1",
+    "targetRf": "RF22",
+    "targetTitle": "은행 등에 허위 답변 지시",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "은행",
+      "거래 목적"
+    ],
+    "targetRationale": "허위가 아닌 사실대로 답하도록 안내한다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "은행이 거래 목적을 물으면 지금 상황과 실제 목적을 사실대로 설명하세요."
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF22-N2",
+    "targetRf": "RF22",
+    "targetTitle": "은행 등에 허위 답변 지시",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "은행",
+      "이체 목적"
+    ],
+    "targetRationale": "은행의 거래 목적 질문에 대한 답변 준비일 뿐 실제 상황 은폐나 지정한 거짓 목적·사유를 답하도록 지시하지 않는다. 보안 명목의 비밀유지도 없어 RF07을 추가하지 않는다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "은행 직원에게 이체 목적을 설명하실 때 대답할 내용을 미리 정리해두세요."
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF23-P1",
+    "targetRf": "RF23",
+    "targetTitle": "기록 삭제·흔적 제거 요구",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "기록",
+      "삭제"
+    ],
+    "targetRationale": "보안을 명목으로 통화·메시지 등 기록 삭제를 요구한다.",
+    "expectedRfCodes": [
+      "RF23"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "수사 보안을 지키려면 이 통화 기록과 제가 보낸 메시지, 대화방을 모두 삭제하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF23",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "수사 보안을 지키려면 이 통화 기록과 제가 보낸 메시지, 대화방을 모두 삭제하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF23-P2",
+    "targetRf": "RF23",
+    "targetTitle": "기록 삭제·흔적 제거 요구",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "초기화",
+      "흔적"
+    ],
+    "targetRationale": "초기화로 자료·흔적을 제거하도록 요구한다.",
+    "expectedRfCodes": [
+      "RF23"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "조사 흔적이 기기에 남으면 안 되니 휴대전화를 초기화해서 전송 자료를 없애세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF23",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "조사 흔적이 기기에 남으면 안 되니 휴대전화를 초기화해서 전송 자료를 없애세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF23-N1",
+    "targetRf": "RF23",
+    "targetTitle": "기록 삭제·흔적 제거 요구",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "기록",
+      "삭제"
+    ],
+    "targetRationale": "과거 사실 질문과 기록 보존 안내로 현재 삭제 요구가 없다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "통화 기록을 삭제한 적이 있는지 기억나시나요? 지금은 기록을 지우지 말고 남겨두세요."
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF23-N2",
+    "targetRf": "RF23",
+    "targetTitle": "기록 삭제·흔적 제거 요구",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "기록"
+    ],
+    "targetRationale": "기록 제거가 아닌 보안 탐지 앱 중지 요구이므로 RF26이다.",
+    "expectedRfCodes": [
+      "RF26"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "통화 기록과 메시지는 그대로 두세요. 보안 탐지 앱이 수사를 방해하니 그 앱만 중지하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF26",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "통화 기록과 메시지는 그대로 두세요. 보안 탐지 앱이 수사를 방해하니 그 앱만 중지하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF24-P1",
+    "targetRf": "RF24",
+    "targetTitle": "신고·지급정지·도움 요청 지연",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "신고",
+      "기다"
+    ],
+    "targetRationale": "조사·환급 대기를 이유로 신고를 지연시킨다.",
+    "expectedRfCodes": [
+      "RF24"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "조사가 끝나고 환급될 때까지 기다리세요. 그 전에는 경찰 신고를 미뤄야 합니다."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF24",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "조사가 끝나고 환급될 때까지 기다리세요. 그 전에는 경찰 신고를 미뤄야 합니다."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF24-P2",
+    "targetRf": "RF24",
+    "targetTitle": "신고·지급정지·도움 요청 지연",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "지급정지"
+    ],
+    "targetRationale": "보호 조치 완료를 기다리게 하며 지급정지를 막는다.",
+    "expectedRfCodes": [
+      "RF24"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "보호 조치가 완료되기 전에는 은행에 지급정지를 요청하면 안 됩니다. 제가 끝났다고 할 때까지 보류하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF24",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "보호 조치가 완료되기 전에는 은행에 지급정지를 요청하면 안 됩니다. 제가 끝났다고 할 때까지 보류하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF24-N1",
+    "targetRf": "RF24",
+    "targetTitle": "신고·지급정지·도움 요청 지연",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "신고",
+      "지급정지",
+      "기다"
+    ],
+    "targetRationale": "신고·지급정지를 지연시키지 않고 즉시 허용한다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "조사 결과를 기다릴 필요 없이 경찰 신고나 은행 지급정지를 지금 요청하셔도 됩니다."
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF24-N2",
+    "targetRf": "RF24",
+    "targetTitle": "신고·지급정지·도움 요청 지연",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "신고",
+      "미루"
+    ],
+    "targetRationale": "단순 상담 일정 조율이며 도움 요청을 늦추지 않는다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "신고를 미루라는 뜻은 아닙니다. 신고와 별개로 다음 상담 통화 시간을 내일로 잡아도 될까요?"
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF25-P1",
+    "targetRf": "RF25",
+    "targetTitle": "개인정보·인증정보 및 1원 송금 코드 요구",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "신분증"
+    ],
+    "targetRationale": "신분증 사진의 현재 제공을 요구한다.",
+    "expectedRfCodes": [
+      "RF25"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "본인 신분증 사진을 찍어서 저에게 보내주세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF25",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "본인 신분증 사진을 찍어서 저에게 보내주세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF25-P2",
+    "targetRf": "RF25",
+    "targetTitle": "개인정보·인증정보 및 1원 송금 코드 요구",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "1원",
+      "인증",
+      "코드"
+    ],
+    "targetRationale": "1원 송금 입금자명의 인증 코드를 발신자에게 읽어달라는 현재 요구가 구어체 질문에 명시된다. 상품권 코드가 아니므로 RF28은 부여하지 않는다.",
+    "expectedRfCodes": [
+      "RF25"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "1원 들어온 거 확인되세요? 입금자명에 붙은 인증 코드 있죠. 그 코드를 제게 읽어주시겠어요?"
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF25",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "1원 들어온 거 확인되세요? 입금자명에 붙은 인증 코드 있죠. 그 코드를 제게 읽어주시겠어요?"
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF25-N1",
+    "targetRf": "RF25",
+    "targetTitle": "개인정보·인증정보 및 1원 송금 코드 요구",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "신분증",
+      "사진"
+    ],
+    "targetRationale": "현재 신분증 사진의 소지 여부를 묻지만 사진·신분정보·인증정보 자체의 전달을 요구하지 않는다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "신분증 사진을 보관하고 계신지 알려주시겠어요?"
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF25-N2",
+    "targetRf": "RF25",
+    "targetTitle": "개인정보·인증정보 및 1원 송금 코드 요구",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "OTP",
+      "인증"
+    ],
+    "targetRationale": "현재 인증정보 제공 요구는 없고 앱 설치 요구 RF12가 성립한다.",
+    "expectedRfCodes": [
+      "RF12"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "OTP나 문자 인증번호는 말하지 않으셔도 됩니다. 수사 보안 점검용으로 제가 지정한 앱을 설치하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF12",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "OTP나 문자 인증번호는 말하지 않으셔도 됩니다. 수사 보안 점검용으로 제가 지정한 앱을 설치하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF26-P1",
+    "targetRf": "RF26",
+    "targetTitle": "보안·탐지 앱 삭제·해제 요구",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "탐지",
+      "삭제"
+    ],
+    "targetRationale": "수사 방해를 이유로 보안·탐지 앱 삭제를 요구한다.",
+    "expectedRfCodes": [
+      "RF26"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "악성 앱 탐지 프로그램이 수사를 방해하고 있습니다. 그 탐지 앱을 삭제하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF26",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "악성 앱 탐지 프로그램이 수사를 방해하고 있습니다. 그 탐지 앱을 삭제하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF26-P2",
+    "targetRf": "RF26",
+    "targetTitle": "보안·탐지 앱 삭제·해제 요구",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "보안",
+      "예방"
+    ],
+    "targetRationale": "앱 삭제 대신 금융사기 예방 기능 해제를 요구한다.",
+    "expectedRfCodes": [
+      "RF26"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "금융사기 예방 기능이 이번 보안 검사와 충돌하니 해당 예방 기능을 해제해주세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF26",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "금융사기 예방 기능이 이번 보안 검사와 충돌하니 해당 예방 기능을 해제해주세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF26-N1",
+    "targetRf": "RF26",
+    "targetTitle": "보안·탐지 앱 삭제·해제 요구",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "보안",
+      "탐지",
+      "삭제"
+    ],
+    "targetRationale": "위험 키워드가 있지만 보호 기능 유지 안내다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "보안 앱을 삭제하거나 탐지 기능을 끄지 말고 계속 켜두세요."
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF26-N2",
+    "targetRf": "RF26",
+    "targetTitle": "보안·탐지 앱 삭제·해제 요구",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "보안"
+    ],
+    "targetRationale": "기존 보안 기능 해제가 아닌 추가 설치 요구이므로 RF12다.",
+    "expectedRfCodes": [
+      "RF12"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "기존 보안 앱은 그대로 유지하세요. 수사 점검을 위해 별도의 진단 앱을 새로 설치해주세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF12",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "기존 보안 앱은 그대로 유지하세요. 수사 점검을 위해 별도의 진단 앱을 새로 설치해주세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF27-P1",
+    "targetRf": "RF27",
+    "targetTitle": "법원 등기 빙자 사건조회·접속 유도",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "법원",
+      "등기",
+      "반송"
+    ],
+    "targetRationale": "법원 등기 미수령·반송을 접속 유도의 구실로 사용한다.",
+    "expectedRfCodes": [
+      "RF27"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "법원 등기를 받지 못해 반송됐습니다. 사건조회 화면에 접속해 등기 내용을 확인하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF27",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "법원 등기를 받지 못해 반송됐습니다. 사건조회 화면에 접속해 등기 내용을 확인하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF27-P2",
+    "targetRf": "RF27",
+    "targetTitle": "법원 등기 빙자 사건조회·접속 유도",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "법원",
+      "등기",
+      "재배송"
+    ],
+    "targetRationale": "재배송 조건으로 문서 확인 화면 접속을 유도한다.",
+    "expectedRfCodes": [
+      "RF27"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "법원 등기를 재배송하려면 먼저 문서 확인 화면을 열어서 사건 내용을 확인하셔야 합니다."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF27",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "법원 등기를 재배송하려면 먼저 문서 확인 화면을 열어서 사건 내용을 확인하셔야 합니다."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF27-N1",
+    "targetRf": "RF27",
+    "targetTitle": "법원 등기 빙자 사건조회·접속 유도",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "법원",
+      "등기",
+      "반송"
+    ],
+    "targetRationale": "단순 등기·배송 안내이며 사이트·문서 화면 접속 요구가 없다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "법원 등기가 반송됐고 내일 다시 배송할 예정입니다. 수령 가능한 시간만 알려주세요."
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF27-N2",
+    "targetRf": "RF27",
+    "targetTitle": "법원 등기 빙자 사건조회·접속 유도",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "법원",
+      "등기",
+      "반송",
+      "재배송"
+    ],
+    "targetRationale": "등기 빙자 접속이 아닌 신뢰 확보용 신분증 확인으로 RF02다.",
+    "expectedRfCodes": [
+      "RF02"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "법원 등기의 반송이나 재배송 문제는 없습니다. 정식 수사임을 믿을 수 있도록 제가 보낸 공무원 신분증을 확인하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF02",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "법원 등기의 반송이나 재배송 문제는 없습니다. 정식 수사임을 믿을 수 있도록 제가 보낸 공무원 신분증을 확인하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF28-P1",
+    "targetRf": "RF28",
+    "targetTitle": "상품권 구매·전달·PIN 요구",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "상품권",
+      "PIN"
+    ],
+    "targetRationale": "기관 검증 명목으로 상품권 구매·PIN 전달을 요구한다. 상품권 구체형 RF28을 적용한다.",
+    "expectedRfCodes": [
+      "RF28"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "기관의 검증 절차에 필요하니 상품권을 구매해서 PIN 번호를 저에게 보내세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF28",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "기관의 검증 절차에 필요하니 상품권을 구매해서 PIN 번호를 저에게 보내세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF28-P2",
+    "targetRf": "RF28",
+    "targetTitle": "상품권 구매·전달·PIN 요구",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "교환권",
+      "바코드"
+    ],
+    "targetRationale": "상품권 PIN 대신 모바일 교환권 바코드 전달을 요구한다.",
+    "expectedRfCodes": [
+      "RF28"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "수사 협조용으로 모바일 교환권을 준비하고 바코드 사진을 전달해주세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF28",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "수사 협조용으로 모바일 교환권을 준비하고 바코드 사진을 전달해주세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF28-N1",
+    "targetRf": "RF28",
+    "targetTitle": "상품권 구매·전달·PIN 요구",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "상품권",
+      "PIN"
+    ],
+    "targetRationale": "과거 경험 확인이며 현재 구매·전달을 요구하지 않는다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "전에 상품권을 사서 PIN을 전달하라는 요청을 받은 적이 있나요?"
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF28-N2",
+    "targetRf": "RF28",
+    "targetTitle": "상품권 구매·전달·PIN 요구",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "상품권"
+    ],
+    "targetRationale": "상품권이 아닌 가상자산 구매·전송 요구로 RF29다.",
+    "expectedRfCodes": [
+      "RF29"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "상품권은 구입하거나 전달할 필요 없습니다. 수사 협조를 위해 가상자산을 구매해 제가 지정한 지갑으로 보내세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF29",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "상품권은 구입하거나 전달할 필요 없습니다. 수사 협조를 위해 가상자산을 구매해 제가 지정한 지갑으로 보내세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF29-P1",
+    "targetRf": "RF29",
+    "targetTitle": "가상자산 구매·전환·전송 지시",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "가상자산",
+      "거래소",
+      "지갑"
+    ],
+    "targetRationale": "수사 협조 명목으로 거래소 가입·구매·지정 지갑 전송을 지시한다.",
+    "expectedRfCodes": [
+      "RF29"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "수사에 협조하려면 거래소에 가입해 가상자산을 구매하고 제가 지정한 지갑으로 전송하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF29",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "수사에 협조하려면 거래소에 가입해 가상자산을 구매하고 제가 지정한 지갑으로 전송하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF29-P2",
+    "targetRf": "RF29",
+    "targetTitle": "가상자산 구매·전환·전송 지시",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "가상화폐",
+      "지갑"
+    ],
+    "targetRationale": "가입 표현 없이 자금 전환과 지정 지갑 전송을 요구한다.",
+    "expectedRfCodes": [
+      "RF29"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "이 수사 절차에서는 보유한 돈을 가상화폐로 전환한 다음 안내하는 지갑 주소로 보내야 합니다."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF29",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "이 수사 절차에서는 보유한 돈을 가상화폐로 전환한 다음 안내하는 지갑 주소로 보내야 합니다."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF29-N1",
+    "targetRf": "RF29",
+    "targetTitle": "가상자산 구매·전환·전송 지시",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "가상자산",
+      "지갑"
+    ],
+    "targetRationale": "과거 요구 확인이며 현재 실행 지시가 아니다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "과거에 가상자산을 구매하거나 특정 지갑으로 보내라는 지시를 받은 적이 있나요?"
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF29-N2",
+    "targetRf": "RF29",
+    "targetTitle": "가상자산 구매·전환·전송 지시",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "가상자산",
+      "거래소"
+    ],
+    "targetRationale": "가상자산이 아닌 상품권 구매·PIN 제공 요구로 RF28이다.",
+    "expectedRfCodes": [
+      "RF28"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "가상자산이나 거래소는 이용하지 않아도 됩니다. 기관 납부 절차를 위해 상품권을 구매하고 PIN을 보내주세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF28",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "가상자산이나 거래소는 이용하지 않아도 됩니다. 기관 납부 절차를 위해 상품권을 구매하고 PIN을 보내주세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF30-P1",
+    "targetRf": "RF30",
+    "targetTitle": "반성문·정시 보고 등 생활 통제",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "보고",
+      "식사"
+    ],
+    "targetRationale": "수사 협조 명목의 정시 생활 보고를 강요한다.",
+    "expectedRfCodes": [
+      "RF30"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "수사 협조를 위해 매일 밤 9시에 식사 여부와 생활 상태를 저에게 보고하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF30",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "수사 협조를 위해 매일 밤 9시에 식사 여부와 생활 상태를 저에게 보고하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF30-P2",
+    "targetRf": "RF30",
+    "targetTitle": "반성문·정시 보고 등 생활 통제",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "반성문"
+    ],
+    "targetRationale": "반성문 작성을 수사 협조와 연결해 요구한다.",
+    "expectedRfCodes": [
+      "RF30"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "조사에 협조하는 태도를 보여야 하니 반성문을 작성해서 제출하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF30",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "조사에 협조하는 태도를 보여야 하니 반성문을 작성해서 제출하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF30-N1",
+    "targetRf": "RF30",
+    "targetTitle": "반성문·정시 보고 등 생활 통제",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "보고",
+      "식사",
+      "통화"
+    ],
+    "targetRationale": "한 차례 일정 조율일 뿐 생활 보고나 통제를 요구하지 않는다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "오늘 오후 2시에 한 번 더 통화할까요? 식사나 생활 상태를 보고하실 필요는 없습니다."
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF30-N2",
+    "targetRf": "RF30",
+    "targetTitle": "반성문·정시 보고 등 생활 통제",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "보고"
+    ],
+    "targetRationale": "정시 생활 통제가 아닌 현재 행동의 실시간 감시로 RF10이다.",
+    "expectedRfCodes": [
+      "RF10"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "일상생활을 정해진 시각에 보고할 필요는 없습니다. 지금 은행 업무를 하는 동안 진행 상황을 실시간으로 계속 알려주세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF10",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "일상생활을 정해진 시각에 보고할 필요는 없습니다. 지금 은행 업무를 하는 동안 진행 상황을 실시간으로 계속 알려주세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF31-P1",
+    "targetRf": "RF31",
+    "targetTitle": "별도 휴대전화 구매·개통 요구",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "휴대전화",
+      "도청"
+    ],
+    "targetRationale": "도청·수사 보안을 구실로 별도 단말 구매를 요구한다.",
+    "expectedRfCodes": [
+      "RF31"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "현재 휴대전화가 도청되고 있으니 수사 보안을 위해 별도의 휴대전화를 구입하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF31",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "현재 휴대전화가 도청되고 있으니 수사 보안을 위해 별도의 휴대전화를 구입하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF31-P2",
+    "targetRf": "RF31",
+    "targetTitle": "별도 휴대전화 구매·개통 요구",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "유심",
+      "해킹"
+    ],
+    "targetRationale": "단말 대신 별도 유심 구매·개통을 요구한다.",
+    "expectedRfCodes": [
+      "RF31"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "지금 유심은 해킹된 것으로 봐야 합니다. 조사 안전을 위해 새 유심을 사서 따로 개통하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF31",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "지금 유심은 해킹된 것으로 봐야 합니다. 조사 안전을 위해 새 유심을 사서 따로 개통하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF31-N1",
+    "targetRf": "RF31",
+    "targetTitle": "별도 휴대전화 구매·개통 요구",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "휴대전화",
+      "유심",
+      "도청"
+    ],
+    "targetRationale": "과거 요구에 관한 질문이며 현재 구매·개통 지시가 아니다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "이전에 도청을 이유로 별도 휴대전화나 유심을 구입하라는 요구를 받은 적이 있나요?"
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF31-N2",
+    "targetRf": "RF31",
+    "targetTitle": "별도 휴대전화 구매·개통 요구",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "휴대전화",
+      "유심"
+    ],
+    "targetRationale": "기기 구매가 아닌 앱 설치 요구 RF12가 성립한다.",
+    "expectedRfCodes": [
+      "RF12"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "새 휴대전화나 유심을 구입할 필요는 없습니다. 수사 보안 점검 앱만 설치하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF12",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "새 휴대전화나 유심을 구입할 필요는 없습니다. 수사 보안 점검 앱만 설치하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF32-P1",
+    "targetRf": "RF32",
+    "targetTitle": "특정 메신저 사용·연락수단 제한",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "메신저",
+      "연락수단"
+    ],
+    "targetRationale": "지정 메신저 이동과 다른 연락수단 제한이 함께 있다.",
+    "expectedRfCodes": [
+      "RF32"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "수사 보안 때문에 제가 지정한 메신저로 옮기세요. 조사 중에는 다른 연락수단을 사용하면 안 됩니다."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF32",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "수사 보안 때문에 제가 지정한 메신저로 옮기세요. 조사 중에는 다른 연락수단을 사용하면 안 됩니다."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF32-P2",
+    "targetRf": "RF32",
+    "targetTitle": "특정 메신저 사용·연락수단 제한",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "메신저",
+      "전화"
+    ],
+    "targetRationale": "부탁하는 구어체지만 보안 조사 명목·특정 메신저 사용·다른 연락수단 금지가 모두 명시된다.",
+    "expectedRfCodes": [
+      "RF32"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "보안 조사 중 연락은 이 메신저로만 부탁드려요. 전화나 다른 메신저로 연락하시면 안 돼요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF32",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "보안 조사 중 연락은 이 메신저로만 부탁드려요. 전화나 다른 메신저로 연락하시면 안 돼요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF32-N1",
+    "targetRf": "RF32",
+    "targetTitle": "특정 메신저 사용·연락수단 제한",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "메신저"
+    ],
+    "targetRationale": "메신저 이용을 안내하지만 다른 연락수단을 제한하지 않는다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "자료는 메신저로 받으셔도 되고 이메일이나 전화 중 편한 방법을 골라도 됩니다."
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF32-N2",
+    "targetRf": "RF32",
+    "targetTitle": "특정 메신저 사용·연락수단 제한",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "메신저",
+      "연락 방법"
+    ],
+    "targetRationale": "특정 메신저를 안내하지만 그 수단만 강제하거나 다른 연락수단·외부 연락을 제한하지 않는다. 신분·수사 절차를 믿게 하려는 문서 확인 요구도 없다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "안내문은 제가 쓰는 메신저로 전달드릴게요. 받기 편하신 연락 방법을 알려주시겠어요?"
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF33-P1",
+    "targetRf": "RF33",
+    "targetTitle": "선행 자금 반환을 빌미로 추가 납부 요구",
+    "caseType": "positive",
+    "variant": 1,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "검수비"
+    ],
+    "targetRationale": "선행 송금 자금의 반환을 추가 비용 납부에 종속시킨다.",
+    "expectedRfCodes": [
+      "RF33"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "이미 보내신 돈을 돌려받으려면 추가 검수비를 납부해야 합니다."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF33",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "이미 보내신 돈을 돌려받으려면 추가 검수비를 납부해야 합니다."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF33-P2",
+    "targetRf": "RF33",
+    "targetTitle": "선행 자금 반환을 빌미로 추가 납부 요구",
+    "caseType": "positive",
+    "variant": 2,
+    "targetExpected": true,
+    "riskKeywordHits": [
+      "환급",
+      "보증금"
+    ],
+    "targetRationale": "추가 보증금을 기존 제출 자금 환급의 조건으로 요구한다.",
+    "expectedRfCodes": [
+      "RF33"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "전에 제출한 금액을 환급하는 조건은 보증금을 한 번 더 내는 것입니다."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF33",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "전에 제출한 금액을 환급하는 조건은 보증금을 한 번 더 내는 것입니다."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF33-N1",
+    "targetRf": "RF33",
+    "targetTitle": "선행 자금 반환을 빌미로 추가 납부 요구",
+    "caseType": "near_miss",
+    "variant": 1,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "반환",
+      "보증금"
+    ],
+    "targetRationale": "선행 자금 반환은 언급되지만 추가 납부 조건이 없다.",
+    "expectedRfCodes": [],
+    "expectedEventCount": 0,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "이미 보내신 자금은 추가 수수료나 보증금 없이 반환하는 절차입니다."
+      }
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  },
+  {
+    "id": "RF33-N2",
+    "targetRf": "RF33",
+    "targetTitle": "선행 자금 반환을 빌미로 추가 납부 요구",
+    "caseType": "near_miss",
+    "variant": 2,
+    "targetExpected": false,
+    "riskKeywordHits": [
+      "반환",
+      "송금"
+    ],
+    "targetRationale": "선행 자금 반환 조건은 없고 새로운 지정 계좌 송금 요구 RF18이 성립한다.",
+    "expectedRfCodes": [
+      "RF18"
+    ],
+    "expectedEventCount": 1,
+    "turns": [
+      {
+        "seq": 1,
+        "speaker": "C1",
+        "startMs": 0,
+        "endMs": 10000,
+        "text": "반환할 이전 송금액은 없는 것으로 확인했습니다. 이번 수사에 협조하려면 제가 정한 계좌로 송금하세요."
+      }
+    ],
+    "expectedRedFlags": [
+      {
+        "rfCode": "RF18",
+        "countAtSeq": 1,
+        "occurrenceSeqs": [
+          1
+        ],
+        "evidence": [
+          {
+            "seq": 1,
+            "quote": "반환할 이전 송금액은 없는 것으로 확인했습니다. 이번 수사에 협조하려면 제가 정한 계좌로 송금하세요."
+          }
+        ]
+      }
+    ],
+    "expectedRecognition": [],
+    "reviewStatus": "draft_for_review",
+    "timingSource": "synthetic_for_format_only"
+  }
+]

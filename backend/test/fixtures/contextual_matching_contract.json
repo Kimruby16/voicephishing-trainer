@@ -1,0 +1,123 @@
+{
+  "rfStates": [
+    "CONFIRMED",
+    "NOT_PRESENT"
+  ],
+  "inputResultField": "isCorrect",
+  "matchingExamples": {
+    "normal_notice_no_rf": {
+      "designTestInput": {
+        "id": "states-NOT_PRESENT",
+        "pressedAtMs": 8500,
+        "candidates": [
+          {
+            "targetId": "NOT_PRESENT",
+            "state": "NOT_PRESENT",
+            "startMs": 8000,
+            "endMs": 9000,
+            "occurrenceSeq": 2,
+            "groupSeq": 1
+          }
+        ],
+        "statesPresent": [
+          "NOT_PRESENT"
+        ]
+      },
+      "expectedMatch": {
+        "isCorrect": false,
+        "matchedTargetId": null,
+        "isNewDiscovery": false
+      }
+    },
+    "non_target_after_rf_button_correct": {
+      "designTestInput": {
+        "id": "newer-non-target-does-not-block-rf",
+        "pressedAtMs": 8500,
+        "candidates": [
+          {
+            "targetId": "T1",
+            "state": "CONFIRMED",
+            "startMs": 0,
+            "endMs": 2000,
+            "occurrenceSeq": 1,
+            "groupSeq": 1
+          },
+          {
+            "targetId": "T2",
+            "state": "NOT_PRESENT",
+            "startMs": 8000,
+            "endMs": 9000,
+            "occurrenceSeq": 2,
+            "groupSeq": 1
+          }
+        ]
+      },
+      "expectedMatch": {
+        "isCorrect": true,
+        "matchedTargetId": "T1",
+        "isNewDiscovery": true
+      }
+    },
+    "overlapping_rf_latest_selected": {
+      "designTestInput": {
+        "id": "two-targets-8000",
+        "pressedAtMs": 8000,
+        "candidates": [
+          {
+            "targetId": "T1",
+            "state": "CONFIRMED",
+            "startMs": 0,
+            "endMs": 2000,
+            "occurrenceSeq": 1,
+            "groupSeq": 1
+          },
+          {
+            "targetId": "T2",
+            "state": "CONFIRMED",
+            "startMs": 8000,
+            "endMs": 9000,
+            "occurrenceSeq": 3,
+            "groupSeq": 3
+          }
+        ]
+      },
+      "expectedMatch": {
+        "isCorrect": true,
+        "matchedTargetId": "T2",
+        "isNewDiscovery": true
+      }
+    },
+    "duplicate_without_extra_credit": {
+      "designTestInput": {
+        "id": "duplicate-does-not-backfill",
+        "pressedAtMs": 8500,
+        "candidates": [
+          {
+            "targetId": "T1",
+            "state": "CONFIRMED",
+            "startMs": 0,
+            "endMs": 2000,
+            "occurrenceSeq": 1,
+            "groupSeq": 1
+          },
+          {
+            "targetId": "T2",
+            "state": "CONFIRMED",
+            "startMs": 8000,
+            "endMs": 9000,
+            "occurrenceSeq": 3,
+            "groupSeq": 3
+          }
+        ],
+        "alreadyFoundTargetIds": [
+          "T2"
+        ]
+      },
+      "expectedMatch": {
+        "isCorrect": true,
+        "matchedTargetId": "T2",
+        "isNewDiscovery": false
+      }
+    }
+  }
+}
