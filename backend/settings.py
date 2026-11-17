@@ -21,6 +21,13 @@ class Settings:
     capture_wait_seconds: float = 45
     host: str = "127.0.0.1"
     port: int = 3001
+    google_api_key: str = field(default="", repr=False)
+    evaluation_model: str = "gemini-2.5-flash"
+    evaluation_timeout_seconds: float = 60
+    evaluation_thinking_budget: int = -1
+    behavior_evaluation_enabled: bool = True
+    behavior_evaluation_model: str = ""
+    behavior_evaluation_timeout_seconds: float = 60
 
     @classmethod
     def from_env(cls):
@@ -32,6 +39,13 @@ class Settings:
             agent_name=os.getenv("LIVEKIT_AGENT_NAME", "voicephishing-trainer"),
             allowed_origins=tuple(value.strip() for value in os.getenv("ALLOWED_ORIGINS", DEFAULT_ORIGINS).split(",") if value.strip()),
             host=os.getenv("HOST", "127.0.0.1"), port=int(os.getenv("PORT", "3001")),
+            google_api_key=os.getenv("GOOGLE_API_KEY", "") or os.getenv("GEMINI_API_KEY", ""),
+            evaluation_model=os.getenv("RF_EVALUATION_MODEL", "gemini-2.5-flash"),
+            evaluation_timeout_seconds=float(os.getenv("RF_EVALUATION_TIMEOUT_SECONDS", "60")),
+            evaluation_thinking_budget=int(os.getenv("RF_EVALUATION_THINKING_BUDGET", "-1")),
+            behavior_evaluation_enabled=os.getenv("BEHAVIOR_EVALUATION_ENABLED", "true").lower() in ("true", "1", "yes"),
+            behavior_evaluation_model=os.getenv("BEHAVIOR_EVALUATION_MODEL", ""),
+            behavior_evaluation_timeout_seconds=float(os.getenv("BEHAVIOR_EVALUATION_TIMEOUT_SECONDS", "60")),
         )
 
 

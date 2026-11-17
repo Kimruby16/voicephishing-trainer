@@ -2,7 +2,7 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, StrictInt, computed_field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, StrictBool, StrictInt, computed_field, model_validator
 
 EndReason = Literal["completed", "trainee_hangup", "interrupted", "error"]
 Milliseconds = Annotated[StrictInt, Field(ge=0)]
@@ -111,6 +111,218 @@ class CaptureInfo(BaseModel):
     devicePlaybackVerified: Literal[False] = False
 
 
+RFCode = Annotated[str, Field(pattern=r"^RF(0[1-9]|[12][0-9]|3[0-3])$")]
+Sequence = Annotated[StrictInt, Field(ge=1)]
+
+
+class Evidence(InputModel):
+    seq: Sequence
+    quote: str = Field(min_length=1, max_length=20000)
+
+
+class RedFlagProposal(InputModel):
+    rfCode: RFCode
+    countAtSeq: Sequence
+    occurrenceSeqs: list[Sequence] = Field(min_length=1, max_length=100)
+    evidence: list[Evidence] = Field(min_length=1, max_length=100)
+
+
+class RecognitionProposal(InputModel):
+    seq: Sequence
+    quote: str = Field(min_length=1, max_length=20000)
+    kind: Literal["suspicion", "verification", "refusal"]
+
+
+class AnalysisProposal(InputModel):
+    redFlagEvents: list[RedFlagProposal] = Field(max_length=2000)
+    recognitionExpressions: list[RecognitionProposal] = Field(max_length=2000)
+
+
+class RedFlagEvent(InputModel):
+    eventId: str
+    rfCode: RFCode
+    countAtSeq: Sequence
+    confirmedAtSeq: Sequence
+    evidence: list[Evidence] = Field(min_length=1, max_length=100)
+    occurrenceSeqs: list[Sequence] = Field(default_factory=list)
+
+
+class RecognitionEvent(BaseModel):
+    eventId: str
+    source: Literal["button", "speech"]
+    atMs: Milliseconds
+    traineeSeq: Sequence | None = None
+    quote: str | None = None
+    kind: Literal["suspicion", "verification", "refusal"] | None = None
+    matchedSeq: Sequence | None = None
+    matchedOccurrenceSeq: Sequence | None = None
+    outcome: Literal["found", "duplicate", "false_positive"]
+
+
+class RecognitionWindow(BaseModel):
+    seq: Sequence
+    startMs: Milliseconds
+    endMs: Milliseconds
+    recognitionEndMs: Milliseconds
+    rfEventIds: list[str]
+
+
+class SuspiciousSegment(BaseModel):
+    countAtSeq: Sequence
+    seqs: list[Sequence]
+    rfEventIds: list[str]
+    found: bool
+    recognitionEventIds: list[str]
+    recognitionWindows: list[RecognitionWindow] = Field(default_factory=list)
+
+
+RACode = Literal["RA02", "RA03", "RA05", "RA06", "RA07", "RA10"]
+
+
+class ExplicitSuspicionProposal(InputModel):
+    found: StrictBool
+    evidence: list[Evidence] = Field(max_length=2000)
+
+    @model_validator(mode="after")
+    def check_evidence(self):
+        if self.found != bool(self.evidence):
+            raise ValueError("An explicit suspicion finding must have evidence")
+        return self
+
+
+class RiskRequestProposal(InputModel):
+    rfEventId: str = Field(min_length=1, max_length=100)
+    raCode: RACode
+    quote: str = Field(min_length=1, max_length=20000)
+    action: str = Field(min_length=1, max_length=1000)
+
+
+class CallerRequestProposal(InputModel):
+    callerSeq: Sequence
+    quote: str = Field(min_length=1, max_length=20000)
+    reason: str = Field(min_length=1, max_length=2000)
+    requests: list[RiskRequestProposal] = Field(max_length=100)
+
+
+class RequestRefusalProposal(InputModel):
+    requestIndex: Sequence
+    quote: str = Field(min_length=1, max_length=20000)
+
+
+class TraineeResponseProposal(InputModel):
+    traineeSeq: Sequence
+    substantive: StrictBool
+    targetCallerSeq: Sequence | None
+    refusals: list[RequestRefusalProposal] = Field(max_length=100)
+    terminationQuote: str | None = Field(max_length=20000)
+
+
+class BehaviorAnalysisProposal(InputModel):
+    suspicionExpression: ExplicitSuspicionProposal
+    callerAssessments: list[CallerRequestProposal] = Field(max_length=2000)
+    traineeAssessments: list[TraineeResponseProposal] = Field(max_length=2000)
+
+
+class RefusalAnalysisProposal(InputModel):
+    callerAssessments: list[CallerRequestProposal] = Field(max_length=2000)
+    traineeAssessments: list[TraineeResponseProposal] = Field(max_length=2000)
+
+
+class ExplicitSuspicionResult(BaseModel):
+    status: Literal["not_started", "processing", "complete", "input_incomplete", "not_configured", "error"] = "not_started"
+    code: str | None = None
+    error: str | None = None
+    found: bool | None = None
+    evidence: list[Evidence] = Field(default_factory=list)
+    score: Literal[0, 20] | None = None
+    maxScore: Literal[20] = 20
+
+
+class RiskRequest(BaseModel):
+    requestIndex: Sequence
+    rfEventId: str
+    rfCode: RFCode
+    raCode: RACode
+    quote: str
+    action: str
+
+
+class RefusalItem(BaseModel):
+    callerSeq: Sequence
+    responseWindowStartMs: Milliseconds
+    responseWindowEndMs: Milliseconds
+    rfEventIds: list[str]
+    rfCodes: list[RFCode]
+    requiredActions: list[RiskRequest]
+    receiverSeq: Sequence | None
+    decision: Literal["success", "failure"]
+    responseRaCodes: list[str]
+    refusedRequestIndexes: list[Sequence]
+    evidence: list[Evidence]
+    reason: str
+
+
+class ExcludedRefusalItem(BaseModel):
+    callerSeq: Sequence
+    reasonCode: Literal["condition_not_met", "no_response"]
+    rfEventIds: list[str]
+    quote: str
+    reason: str
+
+
+class RefusalResult(BaseModel):
+    status: Literal["not_started", "processing", "complete", "input_incomplete", "not_configured", "error"] = "not_started"
+    scoreStatus: Literal["pending", "scored", "no_targets", "unavailable"] = "pending"
+    code: str | None = None
+    error: str | None = None
+    totalEligibleUtterances: Milliseconds | None = None
+    successfulUtterances: Milliseconds | None = None
+    score: Annotated[float, Field(ge=0, le=40)] | None = None
+    maxScore: Literal[40] = 40
+    items: list[RefusalItem] = Field(default_factory=list)
+    excludedItems: list[ExcludedRefusalItem] = Field(default_factory=list)
+
+
+class ResponseBehaviorEvaluation(BaseModel):
+    status: Literal["not_started", "processing", "complete", "input_incomplete", "not_configured", "error"] = "not_started"
+    scoreStatus: Literal["pending", "scored", "no_targets", "unavailable"] = "pending"
+    ruleVersion: Literal["response-behavior-v1"] = "response-behavior-v1"
+    model: str | None = None
+    code: str | None = None
+    error: str | None = None
+    startedAt: str | None = None
+    completedAt: str | None = None
+    latencyMs: Milliseconds | None = None
+    score: Annotated[float, Field(ge=0, le=60)] | None = None
+    maxScore: Literal[60] = 60
+    suspicionExpression: ExplicitSuspicionResult = Field(default_factory=ExplicitSuspicionResult)
+    refusalEvaluation: RefusalResult = Field(default_factory=RefusalResult)
+
+
+class Evaluation(BaseModel):
+    status: Literal["not_started", "processing", "complete", "input_incomplete", "not_configured", "error"] = "not_started"
+    scoreStatus: Literal["pending", "scored", "no_targets", "unavailable"] = "pending"
+    ruleVersion: Literal["rf-v1", "rf-v2", "rf-v3"] = "rf-v3"
+    model: str | None = None
+    code: str | None = None
+    error: str | None = None
+    startedAt: str | None = None
+    completedAt: str | None = None
+    latencyMs: Milliseconds | None = None
+    recognitionWindowMs: Literal[10000] = 10000
+    maxScore: Literal[40] = 40
+    score: Annotated[FiniteFloat, Field(ge=0, le=40)] | None = None
+    responseBehaviorScore: Annotated[float, Field(ge=0, le=60)] | None = None
+    totalScore: Annotated[float, Field(ge=0, le=100)] | None = None
+    responseBehavior: ResponseBehaviorEvaluation | None = None
+    totalSegments: Milliseconds | None = None
+    foundSegments: Milliseconds | None = None
+    missedSeqs: list[Sequence] = Field(default_factory=list)
+    falsePositiveCount: Milliseconds | None = None
+    segments: list[SuspiciousSegment] = Field(default_factory=list)
+    recognitionEvents: list[RecognitionEvent] = Field(default_factory=list)
+
+
 class TrainingRecord(BaseModel):
     schemaVersion: Literal[4] = 4
     trainingId: UUID
@@ -121,8 +333,9 @@ class TrainingRecord(BaseModel):
     call: CallInfo
     turns: list[Turn]
     buttonPressEvents: list[ButtonPress]
-    redFlagEvents: list = Field(default_factory=list, max_length=0)
+    redFlagEvents: list[RedFlagEvent] = Field(default_factory=list)
     capture: CaptureInfo
+    evaluation: Evaluation | None = None
 
 
 class LegacyRecord(BaseModel):

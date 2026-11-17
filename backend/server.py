@@ -76,9 +76,9 @@ class RequestGuard:
         await self.app(scope, receive, no_cache)
 
 
-def create_app(settings: Settings | None = None):
+def create_app(settings: Settings | None = None, *, analyzer=None, behavior_analyzer=None):
     settings = settings or Settings.from_env()
-    store = RecordStore(settings)
+    store = RecordStore(settings, analyzer=analyzer, behavior_analyzer=behavior_analyzer)
     connections = LiveConnectionStore(store)
 
     @asynccontextmanager

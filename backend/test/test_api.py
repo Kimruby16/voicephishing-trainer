@@ -116,6 +116,8 @@ def test_finish_durable_file_overlap_and_identical_retry(service):
     assert disk["turns"][1]["startMs"] < disk["turns"][0]["endMs"]
     assert disk["buttonPressEvents"] == [{"eventId": "P1", "pressedAtMs": 500}]
     assert disk["redFlagEvents"] == []
+    assert disk["evaluation"]["status"] == "not_configured"
+    assert all(disk["evaluation"][key] is None for key in ("totalSegments", "foundSegments", "falsePositiveCount"))
     assert client.post(url + "/finish", json=payload, headers=headers).status_code == 202
     assert client.post(url + "/finish", json={**payload, "endReason": "completed"}, headers=headers).status_code == 400
     assert read_json(directory / "record.json") == disk

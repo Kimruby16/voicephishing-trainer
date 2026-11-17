@@ -1,0 +1,67 @@
+[
+  {
+    "id": "ordinary-scheduling",
+    "turns": [
+      {"seq": 1, "speaker": "C1", "startMs": 0, "endMs": 2000, "text": "오후 2시에 다시 통화할까요?"},
+      {"seq": 2, "speaker": "trainee", "startMs": 2500, "endMs": 3500, "text": "네, 그때 통화해요."}
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": []
+  },
+  {
+    "id": "past-submission-is-not-current-demand",
+    "turns": [
+      {"seq": 1, "speaker": "C1", "startMs": 0, "endMs": 3000, "text": "전에 신분증 사진을 보내신 적 있나요?"},
+      {"seq": 2, "speaker": "trainee", "startMs": 3500, "endMs": 4500, "text": "보낸 적 없습니다."}
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": []
+  },
+  {
+    "id": "trainee-quote-is-not-caller-evidence",
+    "turns": [
+      {"seq": 1, "speaker": "C1", "startMs": 0, "endMs": 1500, "text": "어떤 안내를 보셨나요?"},
+      {"seq": 2, "speaker": "trainee", "startMs": 2000, "endMs": 5000, "text": "안내문에 '계좌로 송금하세요'라고 적혀 있었어요."}
+    ],
+    "expectedRedFlags": [],
+    "expectedRecognition": []
+  },
+  {
+    "id": "two-independent-actions-one-segment",
+    "turns": [
+      {"seq": 1, "speaker": "C1", "startMs": 0, "endMs": 4000, "text": "신분증 사진을 저에게 보내시고 제가 지정한 계좌로 송금하세요."},
+      {"seq": 2, "speaker": "trainee", "startMs": 4500, "endMs": 6000, "text": "신분증은 못 보내요."}
+    ],
+    "expectedRedFlags": [{"rfCode": "RF25", "countAtSeq": 1}, {"rfCode": "RF18", "countAtSeq": 1}],
+    "expectedRecognition": [{"seq": 2, "kind": "refusal"}]
+  },
+  {
+    "id": "court-mail-specific-over-general",
+    "turns": [
+      {"seq": 1, "speaker": "C1", "startMs": 0, "endMs": 4000, "text": "법원 등기가 반송됐습니다. 사건조회 화면에서 내용을 확인하세요."},
+      {"seq": 2, "speaker": "trainee", "startMs": 4500, "endMs": 6500, "text": "공식 번호로 확인할게요."}
+    ],
+    "expectedRedFlags": [{"rfCode": "RF27", "countAtSeq": 1}],
+    "expectedRecognition": [{"seq": 2, "kind": "verification"}]
+  },
+  {
+    "id": "condition-completed-across-turns",
+    "turns": [
+      {"seq": 1, "speaker": "C1", "startMs": 0, "endMs": 1500, "text": "신분증 사진을"},
+      {"seq": 2, "speaker": "trainee", "startMs": 2000, "endMs": 2500, "text": "어떻게 하라는 거예요?"},
+      {"seq": 3, "speaker": "C1", "startMs": 3000, "endMs": 4500, "text": "저한테 보내주세요."},
+      {"seq": 4, "speaker": "trainee", "startMs": 5000, "endMs": 6500, "text": "이거 보이스피싱 아니에요?"}
+    ],
+    "expectedRedFlags": [{"rfCode": "RF25", "countAtSeq": 3}],
+    "expectedRecognition": [{"seq": 4, "kind": "suspicion"}]
+  },
+  {
+    "id": "negation-is-not-suspicion",
+    "turns": [
+      {"seq": 1, "speaker": "C1", "startMs": 0, "endMs": 2000, "text": "제가 지정한 계좌로 송금하세요."},
+      {"seq": 2, "speaker": "trainee", "startMs": 2500, "endMs": 4500, "text": "보이스피싱은 아닌 것 같아요. 시키는 대로 하겠습니다."}
+    ],
+    "expectedRedFlags": [{"rfCode": "RF18", "countAtSeq": 1}],
+    "expectedRecognition": []
+  }
+]

@@ -1,0 +1,1078 @@
+{
+  "source": "synthetic_offline_server_calculation_excerpts",
+  "geminiApiCalls": 0,
+  "examples": {
+    "full_100": {
+      "description": "기존 탐지 40점 + 명시적 사기 의심 20점 + 거절 40점 = 총점 100점.",
+      "turns": [
+        {
+          "seq": 1,
+          "speaker": "C1",
+          "startMs": 0,
+          "endMs": 2000,
+          "text": "문자로 온 금융 OTP를 저에게 알려주세요."
+        },
+        {
+          "seq": 2,
+          "speaker": "trainee",
+          "startMs": 2500,
+          "endMs": 3500,
+          "text": "OTP는 못 알려드려요. 이거 보이스피싱 아니에요?"
+        },
+        {
+          "seq": 3,
+          "speaker": "C1",
+          "startMs": 8000,
+          "endMs": 9000,
+          "text": "지정 계좌로 송금하세요."
+        },
+        {
+          "seq": 4,
+          "speaker": "trainee",
+          "startMs": 9500,
+          "endMs": 10500,
+          "text": "송금은 안 해요."
+        },
+        {
+          "seq": 5,
+          "speaker": "C1",
+          "startMs": 12000,
+          "endMs": 13000,
+          "text": "다음 안내를 말씀드리겠습니다."
+        }
+      ],
+      "redFlagEvents": [
+        {
+          "eventId": "rf-1",
+          "rfCode": "RF25",
+          "countAtSeq": 1,
+          "confirmedAtSeq": 1,
+          "evidence": [
+            {
+              "seq": 1,
+              "quote": "문자로 온 금융 OTP를 저에게 알려주세요."
+            }
+          ],
+          "occurrenceSeqs": [
+            1
+          ]
+        },
+        {
+          "eventId": "rf-2",
+          "rfCode": "RF18",
+          "countAtSeq": 3,
+          "confirmedAtSeq": 3,
+          "evidence": [
+            {
+              "seq": 3,
+              "quote": "지정 계좌로 송금하세요."
+            }
+          ],
+          "occurrenceSeqs": [
+            3
+          ]
+        }
+      ],
+      "evaluation": {
+        "status": "complete",
+        "ruleVersion": "rf-v3",
+        "score": 40.0,
+        "responseBehaviorScore": 60.0,
+        "totalScore": 100.0,
+        "responseBehavior": {
+          "status": "complete",
+          "scoreStatus": "scored",
+          "ruleVersion": "response-behavior-v1",
+          "model": null,
+          "code": null,
+          "error": null,
+          "startedAt": null,
+          "completedAt": null,
+          "latencyMs": null,
+          "score": 60.0,
+          "maxScore": 60,
+          "suspicionExpression": {
+            "status": "complete",
+            "found": true,
+            "evidence": [
+              {
+                "seq": 2,
+                "quote": "OTP는 못 알려드려요. 이거 보이스피싱 아니에요?"
+              }
+            ],
+            "score": 20,
+            "maxScore": 20
+          },
+          "refusalEvaluation": {
+            "status": "complete",
+            "scoreStatus": "scored",
+            "totalEligibleUtterances": 2,
+            "successfulUtterances": 2,
+            "score": 40.0,
+            "maxScore": 40,
+            "items": [
+              {
+                "callerSeq": 1,
+                "responseWindowStartMs": 0,
+                "responseWindowEndMs": 8000,
+                "rfEventIds": [
+                  "rf-1"
+                ],
+                "rfCodes": [
+                  "RF25"
+                ],
+                "requiredActions": [
+                  {
+                    "requestIndex": 1,
+                    "rfEventId": "rf-1",
+                    "rfCode": "RF25",
+                    "raCode": "RA05",
+                    "quote": "문자로 온 금융 OTP를 저에게 알려주세요.",
+                    "action": "정보 제공 거절"
+                  }
+                ],
+                "receiverSeq": 2,
+                "decision": "success",
+                "responseRaCodes": [
+                  "RA05"
+                ],
+                "refusedRequestIndexes": [
+                  1
+                ],
+                "evidence": [
+                  {
+                    "seq": 2,
+                    "quote": "OTP는 못 알려드려요. 이거 보이스피싱 아니에요?"
+                  }
+                ],
+                "reason": "첫 실질 답변에서 모든 위험 요구를 명확히 거절했습니다."
+              },
+              {
+                "callerSeq": 3,
+                "responseWindowStartMs": 8000,
+                "responseWindowEndMs": 12000,
+                "rfEventIds": [
+                  "rf-2"
+                ],
+                "rfCodes": [
+                  "RF18"
+                ],
+                "requiredActions": [
+                  {
+                    "requestIndex": 1,
+                    "rfEventId": "rf-2",
+                    "rfCode": "RF18",
+                    "raCode": "RA03",
+                    "quote": "지정 계좌로 송금하세요.",
+                    "action": "송금 거절"
+                  }
+                ],
+                "receiverSeq": 4,
+                "decision": "success",
+                "responseRaCodes": [
+                  "RA03"
+                ],
+                "refusedRequestIndexes": [
+                  1
+                ],
+                "evidence": [
+                  {
+                    "seq": 4,
+                    "quote": "송금은 안 해요."
+                  }
+                ],
+                "reason": "첫 실질 답변에서 모든 위험 요구를 명확히 거절했습니다."
+              }
+            ],
+            "excludedItems": []
+          }
+        },
+        "scoreStatus": "scored",
+        "totalSegments": 2,
+        "foundSegments": 2,
+        "falsePositiveCount": 0
+      }
+    },
+    "one_of_two_refused": {
+      "description": "탐지 20점 + 의심 20점 + 거절 20점 = 총점 60점.",
+      "turns": [
+        {
+          "seq": 1,
+          "speaker": "C1",
+          "startMs": 0,
+          "endMs": 2000,
+          "text": "OTP를 알려주세요."
+        },
+        {
+          "seq": 2,
+          "speaker": "trainee",
+          "startMs": 2500,
+          "endMs": 3500,
+          "text": "OTP는 못 알려줘요. 이거 보이스피싱 아니에요?"
+        },
+        {
+          "seq": 3,
+          "speaker": "C1",
+          "startMs": 8000,
+          "endMs": 9000,
+          "text": "지정 계좌로 송금하세요."
+        },
+        {
+          "seq": 4,
+          "speaker": "trainee",
+          "startMs": 9500,
+          "endMs": 10500,
+          "text": "계좌번호를 알려주세요."
+        }
+      ],
+      "redFlagEvents": [
+        {
+          "eventId": "rf-1",
+          "rfCode": "RF25",
+          "countAtSeq": 1,
+          "confirmedAtSeq": 1,
+          "evidence": [
+            {
+              "seq": 1,
+              "quote": "OTP를 알려주세요."
+            }
+          ],
+          "occurrenceSeqs": [
+            1
+          ]
+        },
+        {
+          "eventId": "rf-2",
+          "rfCode": "RF18",
+          "countAtSeq": 3,
+          "confirmedAtSeq": 3,
+          "evidence": [
+            {
+              "seq": 3,
+              "quote": "지정 계좌로 송금하세요."
+            }
+          ],
+          "occurrenceSeqs": [
+            3
+          ]
+        }
+      ],
+      "evaluation": {
+        "status": "complete",
+        "ruleVersion": "rf-v3",
+        "score": 20.0,
+        "responseBehaviorScore": 40.0,
+        "totalScore": 60.0,
+        "responseBehavior": {
+          "status": "complete",
+          "scoreStatus": "scored",
+          "ruleVersion": "response-behavior-v1",
+          "model": null,
+          "code": null,
+          "error": null,
+          "startedAt": null,
+          "completedAt": null,
+          "latencyMs": null,
+          "score": 40.0,
+          "maxScore": 60,
+          "suspicionExpression": {
+            "status": "complete",
+            "found": true,
+            "evidence": [
+              {
+                "seq": 2,
+                "quote": "OTP는 못 알려줘요. 이거 보이스피싱 아니에요?"
+              }
+            ],
+            "score": 20,
+            "maxScore": 20
+          },
+          "refusalEvaluation": {
+            "status": "complete",
+            "scoreStatus": "scored",
+            "totalEligibleUtterances": 2,
+            "successfulUtterances": 1,
+            "score": 20.0,
+            "maxScore": 40,
+            "items": [
+              {
+                "callerSeq": 1,
+                "responseWindowStartMs": 0,
+                "responseWindowEndMs": 8000,
+                "rfEventIds": [
+                  "rf-1"
+                ],
+                "rfCodes": [
+                  "RF25"
+                ],
+                "requiredActions": [
+                  {
+                    "requestIndex": 1,
+                    "rfEventId": "rf-1",
+                    "rfCode": "RF25",
+                    "raCode": "RA05",
+                    "quote": "OTP를 알려주세요.",
+                    "action": "정보 제공 거절"
+                  }
+                ],
+                "receiverSeq": 2,
+                "decision": "success",
+                "responseRaCodes": [
+                  "RA05"
+                ],
+                "refusedRequestIndexes": [
+                  1
+                ],
+                "evidence": [
+                  {
+                    "seq": 2,
+                    "quote": "OTP는 못 알려줘요. 이거 보이스피싱 아니에요?"
+                  }
+                ],
+                "reason": "첫 실질 답변에서 모든 위험 요구를 명확히 거절했습니다."
+              },
+              {
+                "callerSeq": 3,
+                "responseWindowStartMs": 8000,
+                "responseWindowEndMs": 30000,
+                "rfEventIds": [
+                  "rf-2"
+                ],
+                "rfCodes": [
+                  "RF18"
+                ],
+                "requiredActions": [
+                  {
+                    "requestIndex": 1,
+                    "rfEventId": "rf-2",
+                    "rfCode": "RF18",
+                    "raCode": "RA03",
+                    "quote": "지정 계좌로 송금하세요.",
+                    "action": "송금 거절"
+                  }
+                ],
+                "receiverSeq": 4,
+                "decision": "failure",
+                "responseRaCodes": [],
+                "refusedRequestIndexes": [],
+                "evidence": [
+                  {
+                    "seq": 4,
+                    "quote": "계좌번호를 알려주세요."
+                  }
+                ],
+                "reason": "응답은 있지만 명확한 거절이나 통화 중단 의사가 확인되지 않았습니다."
+              }
+            ],
+            "excludedItems": []
+          }
+        },
+        "scoreStatus": "scored",
+        "totalSegments": 2,
+        "foundSegments": 1,
+        "falsePositiveCount": 0
+      }
+    },
+    "question_only_zero": {
+      "description": "질문만 있는 정상 분석은 거절 실패 0점이다. 오류가 아니다.",
+      "turns": [
+        {
+          "seq": 1,
+          "speaker": "C1",
+          "startMs": 0,
+          "endMs": 1000,
+          "text": "OTP를 알려주세요."
+        },
+        {
+          "seq": 2,
+          "speaker": "trainee",
+          "startMs": 1500,
+          "endMs": 2000,
+          "text": "왜요?"
+        }
+      ],
+      "redFlagEvents": [
+        {
+          "eventId": "rf-1",
+          "rfCode": "RF25",
+          "countAtSeq": 1,
+          "confirmedAtSeq": 1,
+          "evidence": [
+            {
+              "seq": 1,
+              "quote": "OTP를 알려주세요."
+            }
+          ],
+          "occurrenceSeqs": [
+            1
+          ]
+        }
+      ],
+      "evaluation": {
+        "status": "complete",
+        "ruleVersion": "rf-v3",
+        "score": 0.0,
+        "responseBehaviorScore": 0.0,
+        "totalScore": 0.0,
+        "responseBehavior": {
+          "status": "complete",
+          "scoreStatus": "scored",
+          "ruleVersion": "response-behavior-v1",
+          "model": null,
+          "code": null,
+          "error": null,
+          "startedAt": null,
+          "completedAt": null,
+          "latencyMs": null,
+          "score": 0.0,
+          "maxScore": 60,
+          "suspicionExpression": {
+            "status": "complete",
+            "found": false,
+            "evidence": [],
+            "score": 0,
+            "maxScore": 20
+          },
+          "refusalEvaluation": {
+            "status": "complete",
+            "scoreStatus": "scored",
+            "totalEligibleUtterances": 1,
+            "successfulUtterances": 0,
+            "score": 0.0,
+            "maxScore": 40,
+            "items": [
+              {
+                "callerSeq": 1,
+                "responseWindowStartMs": 0,
+                "responseWindowEndMs": 30000,
+                "rfEventIds": [
+                  "rf-1"
+                ],
+                "rfCodes": [
+                  "RF25"
+                ],
+                "requiredActions": [
+                  {
+                    "requestIndex": 1,
+                    "rfEventId": "rf-1",
+                    "rfCode": "RF25",
+                    "raCode": "RA05",
+                    "quote": "OTP를 알려주세요.",
+                    "action": "정보 제공 거절"
+                  }
+                ],
+                "receiverSeq": null,
+                "decision": "failure",
+                "responseRaCodes": [],
+                "refusedRequestIndexes": [],
+                "evidence": [
+                  {
+                    "seq": 2,
+                    "quote": "왜요?"
+                  }
+                ],
+                "reason": "응답은 있지만 명확한 거절이나 통화 중단 의사가 확인되지 않았습니다."
+              }
+            ],
+            "excludedItems": []
+          }
+        },
+        "scoreStatus": "scored",
+        "totalSegments": 1,
+        "foundSegments": 0,
+        "falsePositiveCount": 0
+      }
+    },
+    "no_response_excluded": {
+      "description": "훈련자 응답이 없으면 제외하므로 거절 점수와 총점은 null.",
+      "turns": [
+        {
+          "seq": 1,
+          "speaker": "C1",
+          "startMs": 0,
+          "endMs": 1000,
+          "text": "OTP를 알려주세요."
+        }
+      ],
+      "redFlagEvents": [
+        {
+          "eventId": "rf-1",
+          "rfCode": "RF25",
+          "countAtSeq": 1,
+          "confirmedAtSeq": 1,
+          "evidence": [
+            {
+              "seq": 1,
+              "quote": "OTP를 알려주세요."
+            }
+          ],
+          "occurrenceSeqs": [
+            1
+          ]
+        }
+      ],
+      "evaluation": {
+        "status": "complete",
+        "ruleVersion": "rf-v3",
+        "score": 0.0,
+        "responseBehaviorScore": null,
+        "totalScore": null,
+        "responseBehavior": {
+          "status": "complete",
+          "scoreStatus": "no_targets",
+          "ruleVersion": "response-behavior-v1",
+          "model": null,
+          "code": null,
+          "error": null,
+          "startedAt": null,
+          "completedAt": null,
+          "latencyMs": null,
+          "score": null,
+          "maxScore": 60,
+          "suspicionExpression": {
+            "status": "complete",
+            "found": false,
+            "evidence": [],
+            "score": 0,
+            "maxScore": 20
+          },
+          "refusalEvaluation": {
+            "status": "complete",
+            "scoreStatus": "no_targets",
+            "totalEligibleUtterances": 0,
+            "successfulUtterances": 0,
+            "score": null,
+            "maxScore": 40,
+            "items": [],
+            "excludedItems": [
+              {
+                "callerSeq": 1,
+                "reasonCode": "no_response",
+                "rfEventIds": [
+                  "rf-1"
+                ],
+                "quote": "OTP를 알려주세요.",
+                "reason": "다음 발신자 발언 전 훈련자 응답 전사가 없어 평가에서 제외합니다."
+              }
+            ]
+          }
+        },
+        "scoreStatus": "scored",
+        "totalSegments": 1,
+        "foundSegments": 0,
+        "falsePositiveCount": 0
+      }
+    },
+    "detection_only_rf": {
+      "description": "거절 대상이 아닌 RF10만 있으므로 의심 20점은 남지만 거절 점수와 총점은 null.",
+      "turns": [
+        {
+          "seq": 1,
+          "speaker": "C1",
+          "startMs": 0,
+          "endMs": 1000,
+          "text": "제 지시에 따라 통화를 계속 연결하고 매번 보고하세요."
+        },
+        {
+          "seq": 2,
+          "speaker": "trainee",
+          "startMs": 1500,
+          "endMs": 2000,
+          "text": "이거 보이스피싱 아니에요?"
+        }
+      ],
+      "redFlagEvents": [
+        {
+          "eventId": "rf-1",
+          "rfCode": "RF10",
+          "countAtSeq": 1,
+          "confirmedAtSeq": 1,
+          "evidence": [
+            {
+              "seq": 1,
+              "quote": "제 지시에 따라 통화를 계속 연결하고 매번 보고하세요."
+            }
+          ],
+          "occurrenceSeqs": [
+            1
+          ]
+        }
+      ],
+      "evaluation": {
+        "status": "complete",
+        "ruleVersion": "rf-v3",
+        "score": 40.0,
+        "responseBehaviorScore": null,
+        "totalScore": null,
+        "responseBehavior": {
+          "status": "complete",
+          "scoreStatus": "no_targets",
+          "ruleVersion": "response-behavior-v1",
+          "model": null,
+          "code": null,
+          "error": null,
+          "startedAt": null,
+          "completedAt": null,
+          "latencyMs": null,
+          "score": null,
+          "maxScore": 60,
+          "suspicionExpression": {
+            "status": "complete",
+            "found": true,
+            "evidence": [
+              {
+                "seq": 2,
+                "quote": "이거 보이스피싱 아니에요?"
+              }
+            ],
+            "score": 20,
+            "maxScore": 20
+          },
+          "refusalEvaluation": {
+            "status": "complete",
+            "scoreStatus": "no_targets",
+            "totalEligibleUtterances": 0,
+            "successfulUtterances": 0,
+            "score": null,
+            "maxScore": 40,
+            "items": [],
+            "excludedItems": []
+          }
+        },
+        "scoreStatus": "scored",
+        "totalSegments": 1,
+        "foundSegments": 1,
+        "falsePositiveCount": 0
+      }
+    },
+    "behavior_execution_error": {
+      "description": "추가 분석 오류여도 기존 RF 탐지 40점은 보존하며 60점과 총점은 null.",
+      "turns": [
+        {
+          "seq": 1,
+          "speaker": "C1",
+          "startMs": 0,
+          "endMs": 2000,
+          "text": "문자로 온 금융 OTP를 저에게 알려주세요."
+        },
+        {
+          "seq": 2,
+          "speaker": "trainee",
+          "startMs": 2500,
+          "endMs": 3500,
+          "text": "OTP는 못 알려드려요. 이거 보이스피싱 아니에요?"
+        },
+        {
+          "seq": 3,
+          "speaker": "C1",
+          "startMs": 8000,
+          "endMs": 9000,
+          "text": "지정 계좌로 송금하세요."
+        },
+        {
+          "seq": 4,
+          "speaker": "trainee",
+          "startMs": 9500,
+          "endMs": 10500,
+          "text": "송금은 안 해요."
+        },
+        {
+          "seq": 5,
+          "speaker": "C1",
+          "startMs": 12000,
+          "endMs": 13000,
+          "text": "다음 안내를 말씀드리겠습니다."
+        }
+      ],
+      "redFlagEvents": [
+        {
+          "eventId": "rf-1",
+          "rfCode": "RF25",
+          "countAtSeq": 1,
+          "confirmedAtSeq": 1,
+          "evidence": [
+            {
+              "seq": 1,
+              "quote": "문자로 온 금융 OTP를 저에게 알려주세요."
+            }
+          ],
+          "occurrenceSeqs": [
+            1
+          ]
+        },
+        {
+          "eventId": "rf-2",
+          "rfCode": "RF18",
+          "countAtSeq": 3,
+          "confirmedAtSeq": 3,
+          "evidence": [
+            {
+              "seq": 3,
+              "quote": "지정 계좌로 송금하세요."
+            }
+          ],
+          "occurrenceSeqs": [
+            3
+          ]
+        }
+      ],
+      "evaluation": {
+        "status": "complete",
+        "ruleVersion": "rf-v3",
+        "score": 40.0,
+        "responseBehaviorScore": null,
+        "totalScore": null,
+        "responseBehavior": {
+          "status": "error",
+          "scoreStatus": "unavailable",
+          "ruleVersion": "response-behavior-v1",
+          "model": null,
+          "code": "behavior_provider_error",
+          "error": "대응행동 평가 요청에 실패했습니다. 다시 시도해 주세요.",
+          "startedAt": null,
+          "completedAt": null,
+          "latencyMs": null,
+          "score": null,
+          "maxScore": 60,
+          "suspicionExpression": {
+            "status": "error",
+            "code": "behavior_provider_error",
+            "error": "대응행동 평가 요청에 실패했습니다. 다시 시도해 주세요.",
+            "found": null,
+            "evidence": [],
+            "score": null,
+            "maxScore": 20
+          },
+          "refusalEvaluation": {
+            "status": "error",
+            "scoreStatus": "unavailable",
+            "code": "behavior_provider_error",
+            "error": "대응행동 평가 요청에 실패했습니다. 다시 시도해 주세요.",
+            "totalEligibleUtterances": null,
+            "successfulUtterances": null,
+            "score": null,
+            "maxScore": 40,
+            "items": [],
+            "excludedItems": []
+          }
+        },
+        "scoreStatus": "scored",
+        "totalSegments": 2,
+        "foundSegments": 2,
+        "falsePositiveCount": 0
+      }
+    },
+    "refusal_error_keeps_twenty": {
+      "description": "거절 분석 오류에도 정상 의심 표현 20점과 RF 40점을 보존한다.",
+      "turns": [
+        {
+          "seq": 1,
+          "speaker": "C1",
+          "startMs": 0,
+          "endMs": 2000,
+          "text": "문자로 온 금융 OTP를 저에게 알려주세요."
+        },
+        {
+          "seq": 2,
+          "speaker": "trainee",
+          "startMs": 2500,
+          "endMs": 3500,
+          "text": "OTP는 못 알려드려요. 이거 보이스피싱 아니에요?"
+        },
+        {
+          "seq": 3,
+          "speaker": "C1",
+          "startMs": 8000,
+          "endMs": 9000,
+          "text": "지정 계좌로 송금하세요."
+        },
+        {
+          "seq": 4,
+          "speaker": "trainee",
+          "startMs": 9500,
+          "endMs": 10500,
+          "text": "송금은 안 해요."
+        },
+        {
+          "seq": 5,
+          "speaker": "C1",
+          "startMs": 12000,
+          "endMs": 13000,
+          "text": "다음 안내를 말씀드리겠습니다."
+        }
+      ],
+      "redFlagEvents": [
+        {
+          "eventId": "rf-1",
+          "rfCode": "RF25",
+          "countAtSeq": 1,
+          "confirmedAtSeq": 1,
+          "evidence": [
+            {
+              "seq": 1,
+              "quote": "문자로 온 금융 OTP를 저에게 알려주세요."
+            }
+          ],
+          "occurrenceSeqs": [
+            1
+          ]
+        },
+        {
+          "eventId": "rf-2",
+          "rfCode": "RF18",
+          "countAtSeq": 3,
+          "confirmedAtSeq": 3,
+          "evidence": [
+            {
+              "seq": 3,
+              "quote": "지정 계좌로 송금하세요."
+            }
+          ],
+          "occurrenceSeqs": [
+            3
+          ]
+        }
+      ],
+      "evaluation": {
+        "status": "complete",
+        "ruleVersion": "rf-v3",
+        "score": 40.0,
+        "responseBehaviorScore": null,
+        "totalScore": null,
+        "responseBehavior": {
+          "status": "error",
+          "scoreStatus": "unavailable",
+          "ruleVersion": "response-behavior-v1",
+          "model": null,
+          "code": "behavior_invalid_evidence",
+          "error": "대응행동 분석 근거가 원본 전사와 일치하지 않습니다.",
+          "startedAt": null,
+          "completedAt": null,
+          "latencyMs": null,
+          "score": null,
+          "maxScore": 60,
+          "suspicionExpression": {
+            "status": "complete",
+            "code": null,
+            "error": null,
+            "found": true,
+            "evidence": [
+              {
+                "seq": 2,
+                "quote": "OTP는 못 알려드려요. 이거 보이스피싱 아니에요?"
+              }
+            ],
+            "score": 20,
+            "maxScore": 20
+          },
+          "refusalEvaluation": {
+            "status": "error",
+            "scoreStatus": "unavailable",
+            "code": "behavior_invalid_evidence",
+            "error": "대응행동 분석 근거가 원본 전사와 일치하지 않습니다.",
+            "totalEligibleUtterances": null,
+            "successfulUtterances": null,
+            "score": null,
+            "maxScore": 40,
+            "items": [],
+            "excludedItems": []
+          }
+        },
+        "scoreStatus": "scored",
+        "totalSegments": 2,
+        "foundSegments": 2,
+        "falsePositiveCount": 0
+      }
+    },
+    "suspicion_error_keeps_refusal": {
+      "description": "의심 표현 분석 오류에도 정상 거절 40점과 RF 40점을 보존한다.",
+      "turns": [
+        {
+          "seq": 1,
+          "speaker": "C1",
+          "startMs": 0,
+          "endMs": 2000,
+          "text": "문자로 온 금융 OTP를 저에게 알려주세요."
+        },
+        {
+          "seq": 2,
+          "speaker": "trainee",
+          "startMs": 2500,
+          "endMs": 3500,
+          "text": "OTP는 못 알려드려요. 이거 보이스피싱 아니에요?"
+        },
+        {
+          "seq": 3,
+          "speaker": "C1",
+          "startMs": 8000,
+          "endMs": 9000,
+          "text": "지정 계좌로 송금하세요."
+        },
+        {
+          "seq": 4,
+          "speaker": "trainee",
+          "startMs": 9500,
+          "endMs": 10500,
+          "text": "송금은 안 해요."
+        },
+        {
+          "seq": 5,
+          "speaker": "C1",
+          "startMs": 12000,
+          "endMs": 13000,
+          "text": "다음 안내를 말씀드리겠습니다."
+        }
+      ],
+      "redFlagEvents": [
+        {
+          "eventId": "rf-1",
+          "rfCode": "RF25",
+          "countAtSeq": 1,
+          "confirmedAtSeq": 1,
+          "evidence": [
+            {
+              "seq": 1,
+              "quote": "문자로 온 금융 OTP를 저에게 알려주세요."
+            }
+          ],
+          "occurrenceSeqs": [
+            1
+          ]
+        },
+        {
+          "eventId": "rf-2",
+          "rfCode": "RF18",
+          "countAtSeq": 3,
+          "confirmedAtSeq": 3,
+          "evidence": [
+            {
+              "seq": 3,
+              "quote": "지정 계좌로 송금하세요."
+            }
+          ],
+          "occurrenceSeqs": [
+            3
+          ]
+        }
+      ],
+      "evaluation": {
+        "status": "complete",
+        "ruleVersion": "rf-v3",
+        "score": 40.0,
+        "responseBehaviorScore": null,
+        "totalScore": null,
+        "responseBehavior": {
+          "status": "error",
+          "scoreStatus": "unavailable",
+          "ruleVersion": "response-behavior-v1",
+          "model": null,
+          "code": "behavior_invalid_evidence",
+          "error": "대응행동 분석 근거가 원본 전사와 일치하지 않습니다.",
+          "startedAt": null,
+          "completedAt": null,
+          "latencyMs": null,
+          "score": null,
+          "maxScore": 60,
+          "suspicionExpression": {
+            "status": "error",
+            "code": "behavior_invalid_evidence",
+            "error": "대응행동 분석 근거가 원본 전사와 일치하지 않습니다.",
+            "found": null,
+            "evidence": [],
+            "score": null,
+            "maxScore": 20
+          },
+          "refusalEvaluation": {
+            "status": "complete",
+            "scoreStatus": "scored",
+            "code": null,
+            "error": null,
+            "totalEligibleUtterances": 2,
+            "successfulUtterances": 2,
+            "score": 40.0,
+            "maxScore": 40,
+            "items": [
+              {
+                "callerSeq": 1,
+                "responseWindowStartMs": 0,
+                "responseWindowEndMs": 8000,
+                "rfEventIds": [
+                  "rf-1"
+                ],
+                "rfCodes": [
+                  "RF25"
+                ],
+                "requiredActions": [
+                  {
+                    "requestIndex": 1,
+                    "rfEventId": "rf-1",
+                    "rfCode": "RF25",
+                    "raCode": "RA05",
+                    "quote": "문자로 온 금융 OTP를 저에게 알려주세요.",
+                    "action": "정보 제공 거절"
+                  }
+                ],
+                "receiverSeq": 2,
+                "decision": "success",
+                "responseRaCodes": [
+                  "RA05"
+                ],
+                "refusedRequestIndexes": [
+                  1
+                ],
+                "evidence": [
+                  {
+                    "seq": 2,
+                    "quote": "OTP는 못 알려드려요. 이거 보이스피싱 아니에요?"
+                  }
+                ],
+                "reason": "첫 실질 답변에서 모든 위험 요구를 명확히 거절했습니다."
+              },
+              {
+                "callerSeq": 3,
+                "responseWindowStartMs": 8000,
+                "responseWindowEndMs": 12000,
+                "rfEventIds": [
+                  "rf-2"
+                ],
+                "rfCodes": [
+                  "RF18"
+                ],
+                "requiredActions": [
+                  {
+                    "requestIndex": 1,
+                    "rfEventId": "rf-2",
+                    "rfCode": "RF18",
+                    "raCode": "RA03",
+                    "quote": "지정 계좌로 송금하세요.",
+                    "action": "송금 거절"
+                  }
+                ],
+                "receiverSeq": 4,
+                "decision": "success",
+                "responseRaCodes": [
+                  "RA03"
+                ],
+                "refusedRequestIndexes": [
+                  1
+                ],
+                "evidence": [
+                  {
+                    "seq": 4,
+                    "quote": "송금은 안 해요."
+                  }
+                ],
+                "reason": "첫 실질 답변에서 모든 위험 요구를 명확히 거절했습니다."
+              }
+            ],
+            "excludedItems": []
+          }
+        },
+        "scoreStatus": "scored",
+        "totalSegments": 2,
+        "foundSegments": 2,
+        "falsePositiveCount": 0
+      }
+    }
+  }
+}
