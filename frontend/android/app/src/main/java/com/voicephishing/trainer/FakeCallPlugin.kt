@@ -20,7 +20,10 @@ import com.getcapacitor.annotation.PermissionCallback
 // 웹(src/lib/native.ts) ↔ Kotlin 연결
 @CapacitorPlugin(
     name = "FakeCall",
-    permissions = [Permission(alias = "notifications", strings = [Manifest.permission.POST_NOTIFICATIONS])],
+    permissions = [
+        Permission(alias = "notifications", strings = [Manifest.permission.POST_NOTIFICATIONS]),
+        Permission(alias = "microphone", strings = [Manifest.permission.RECORD_AUDIO]),
+    ],
 )
 class FakeCallPlugin : Plugin() {
     override fun load() {
@@ -83,6 +86,7 @@ class FakeCallPlugin : Plugin() {
                 .put("notifications", notifications)
                 .put("fullScreenIntent", fullScreenIntent)
                 .put("exactAlarm", exactAlarm)
+                .put("microphone", getPermissionState("microphone") == PermissionState.GRANTED)
                 .put("sdk", Build.VERSION.SDK_INT),
         )
     }
@@ -101,6 +105,29 @@ class FakeCallPlugin : Plugin() {
     @PermissionCallback
     private fun notificationPermissionCallback(call: PluginCall) {
         call.resolve(JSObject().put("granted", getPermissionState("notifications") == PermissionState.GRANTED))
+    }
+
+    @PluginMethod
+    fun requestMicrophonePermission(call: PluginCall) {
+        if (getPermissionState("microphone") == PermissionState.GRANTED) {
+            call.resolve(JSObject().put("granted", true))
+            return
+        }
+        requestPermissionForAlias("microphone", call, "microphonePermissionCallback")
+    }
+
+    @PermissionCallback
+    private fun microphonePermissionCallback(call: PluginCall) {
+        call.resolve(JSObject().put("granted", getPermissionState("microphone") == PermissionState.GRANTED))
+    }
+
+    // 두 번 거부해서 시스템 팝업이 더 안 뜰 때 직접 켜러 가는 앱 정보 화면
+    @PluginMethod
+    fun openAppSettings(call: PluginCall) {
+        activity.startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")),
+        )
+        call.resolve()
     }
 
     @PluginMethod

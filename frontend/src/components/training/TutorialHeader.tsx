@@ -7,13 +7,13 @@ type TutorialHeaderProps = {
   onBack: () => void
 }
 
-// progress는 0~10 (튜토리얼 진행 10칸 기준)
+// progress는 0~12 (튜토리얼 진행 12칸 기준)
 function TutorialHeader({ progress, onBack }: TutorialHeaderProps) {
   return (
     <div className={styles.header}>
       <BackButton onClick={onBack} />
       <div className={styles.progress}>
-        <ProgressBar current={progress} total={10} />
+        <ProgressBar current={progress} total={12} />
       </div>
     </div>
   )

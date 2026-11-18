@@ -65,6 +65,8 @@ export function useTrainingFlow() {
         scenarioId: session.scenarioId,
         foundRedFlags: found,
         missedRedFlags: scenario.redFlags.map((flag) => flag.id).filter((id) => !found.includes(id)),
+        // 임시 점수: 찾은 비율. 백엔드 채점(알아챔 40 + 의심 표현 20 + 거절 40)과 다르며, 연결 후 totalScore로 바꾼다.
+        score: Math.round((found.length / scenario.redFlags.length) * 100),
         startedAt: session.startedAt,
         endedAt: new Date().toISOString(),
       }

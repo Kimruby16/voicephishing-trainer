@@ -6,7 +6,13 @@ import { Capacitor, registerPlugin } from '@capacitor/core'
 export type CallInfo = { callerName: string; callerNumber: string }
 type CallEvent = CallInfo & { id: number }
 type LaunchState = { incoming: boolean } & Partial<CallEvent>
-type CallStatus = { notifications: boolean; fullScreenIntent: boolean; exactAlarm: boolean; sdk: number }
+type CallStatus = {
+  notifications: boolean
+  fullScreenIntent: boolean
+  exactAlarm: boolean
+  microphone: boolean
+  sdk: number
+}
 
 type FakeCallPlugin = {
   scheduleCall(options: { seconds: number } & CallInfo): Promise<{ exact: boolean }>
@@ -17,7 +23,9 @@ type FakeCallPlugin = {
   getLaunchState(): Promise<LaunchState>
   checkStatus(): Promise<CallStatus>
   requestNotificationPermission(): Promise<{ granted: boolean }>
+  requestMicrophonePermission(): Promise<{ granted: boolean }>
   openFullScreenIntentSettings(): Promise<void>
+  openAppSettings(): Promise<void>
   addListener(event: 'incomingCall', listener: (call: CallEvent) => void): Promise<{ remove: () => Promise<void> }>
 }
 
@@ -36,7 +44,14 @@ export const stopRinging = () => (isNative ? FakeCall.stopRinging() : Promise.re
 
 export const releaseLockScreen = () => (isNative ? FakeCall.releaseLockScreen() : Promise.resolve())
 
-// 알림 권한을 받고, 잠금화면 수신에 필요한 전체 화면 알림이 꺼져 있으면 설정 화면을 연다.
+// 권한을 하나씩 따로 묻고 확인한다 (튜토리얼·훈련 시작에서 시점이 다르다). 웹과 묶은 쪽은 lib/permissions.ts
+export const checkCallStatus = () => FakeCall.checkStatus()
+export const requestNativeNotification = () => FakeCall.requestNotificationPermission()
+export const requestNativeMicrophone = () => FakeCall.requestMicrophonePermission()
+export const openFullScreenIntentSettings = () => FakeCall.openFullScreenIntentSettings()
+export const openAppSettings = () => FakeCall.openAppSettings()
+
+// 홈 토글: 알림 권한을 받고, 잠금화면 수신에 필요한 전체 화면 알림이 꺼져 있으면 설정 화면을 바로 연다.
 export async function requestCallPermissions() {
   await FakeCall.requestNotificationPermission()
   const status = await FakeCall.checkStatus()

@@ -95,6 +95,11 @@
   word-break: keep-all;
 }
 
+// T17 1·2 안내만 줄 사이를 넓힌다 (16px → 30px)
+.stepList .safetyItem {
+  padding: 15px 0;
+}
+
 .safetyCheck {
   display: flex;
   flex-shrink: 0;
@@ -112,12 +117,223 @@
   }
 }
 
+// 체크 전 동그라미 (체크 후에는 .safetyCheck)
+.emptyCheck {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  border-radius: 50%;
+}
+
+// 설정 안내 화면: 안심 화면 목록과 같은 모양, 체크 대신 순서 번호
+.stepNumber {
+  composes: safetyCheck;
+  font-size: 15px;
+  font-weight: 800;
+  color: $color-bg;
+}
+
+// 설정 앱에서 보게 될 스위치 미리보기 (흰 카드 = 앱 밖 설정 화면)
+.settingPreview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 84%;
+  min-height: 60px;
+  margin-top: 22px;
+  padding: 0 18px;
+  border-radius: 14px;
+  outline: 2px solid $color-accent;
+  outline-offset: 3px;
+  background: #fff;
+  color: $color-bg;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 27px;
+}
+
+.switchOff {
+  position: relative;
+  flex-shrink: 0;
+  width: 46px;
+  height: 28px;
+  border-radius: 14px;
+  background: #c4cad4;
+
+  &::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #fff;
+  }
+}
+
+.previewCaption {
+  margin-top: 12px;
+  font-size: 16px;
+  line-height: 23px;
+  color: $color-muted;
+}
+
+// 연령 확인 창의 체크 한 줄 (상자 없이)
+.ageCheck {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 48px;
+  margin-top: 7px;
+  margin-bottom: -13px;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 30px;
+}
+
+// T1 [보이스피싱 훈련하기] 버튼과 같은 폭·글자
+.ageButton {
+  width: 150px;
+  max-width: 100%;
+  margin-inline: auto;
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 30px;
+}
+
+// T12 마이크·T13 알림 허용 팝업 버튼 글자
+.permissionButton {
+  width: 130px;
+  font-size: 19px;
+  font-weight: 750;
+  line-height: 28px;
+}
+
+// 두 버튼 사이: 팝업 기본 간격 10px에 더해지는 값
+.permissionButton + .permissionButton {
+  margin-left: 6px;
+}
+
+// 이름·생년월일 입력 화면
+.profile {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 97%;
+  margin-top: 40px;
+}
+
+.consentRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 0 16px;
+  margin-bottom: 12px;
+  border-radius: 16px;
+  background: $color-card;
+  text-align: left;
+}
+
+.consentText {
+  flex: 1;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 25px;
+  word-break: keep-all;
+}
+
+.consentRead {
+  flex-shrink: 0;
+  font-size: 17px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+// 이름칸과 생년월일칸 사이만 3px 더 (16px → 19px)
+.field + .field {
+  margin-top: 3px;
+}
+
+.fieldLabel {
+  font-size: 17px;
+  font-weight: 700;
+  color: #d1d5db;
+}
+
+.input,
+.lockedInput {
+  width: 100%;
+  height: 60px;
+  padding: 0 18px;
+  border-radius: 14px;
+  font-size: 21px;
+  line-height: 30px;
+  text-align: left;
+}
+
+.input {
+  border: 1.5px solid transparent;
+  background: #fff;
+  color: $color-bg;
+  font-weight: 700;
+  outline: none;
+
+  &::placeholder {
+    color: #98a2b3;
+    font-weight: 500;
+  }
+
+  &:focus {
+    border-color: $color-accent;
+  }
+}
+
+// 동의 전: 누르면 동의서가 뜨는 잠긴 입력칸
+.lockedInput {
+  border: 1.5px dashed rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.06);
+  color: $color-muted;
+  font-weight: 500;
+}
+
+.lockedHint {
+  font-size: 16px;
+  line-height: 23px;
+  color: $color-muted;
+}
+
+// 건너뛰기 / 다음: 나란히, 글자는 large와 같게
+.pair {
+  display: flex;
+  gap: 30px;
+  padding-inline: 3px; // 양옆 여백: 늘리면 버튼이 짧아진다
+
+  .pairButton {
+    flex: 1;
+    width: auto;
+    height: 64px;
+    margin: 0;
+  }
+}
+
 .choices {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 18px;
   // 버튼 위 여백 87px을 포함한 높이. 공간이 부족하면 여백부터 줄어든다.
-  flex: 0 1 227px;
+  flex: 0 1 214px;
   justify-content: flex-end;
   width: 90%;
 
@@ -146,4 +362,15 @@
   font-size: 21px;
   font-weight: 800;
   line-height: 30px;
+}
+
+// T2 연령 확인 팝업만 위·아래 여백을 넓힌다 (다른 팝업은 Modal 기본값 유지)
+:global([role="dialog"]):has(.ageCheck) {
+  padding: 33px 22px 29px;
+}
+
+// T12 마이크·T13 알림 허용 팝업 상자
+:global([role="dialog"]):has(.permissionButton) {
+  max-width: 350px;
+  padding: 33px 22px 29px;
 }
