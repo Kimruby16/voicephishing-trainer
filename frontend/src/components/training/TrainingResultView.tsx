@@ -19,11 +19,13 @@ function TrainingResultView({ scenario, result, onNext }: TrainingResultViewProp
   return (
     <div className={styles.result}>
       <div className={styles.header}>
+        <p className={styles.scoreLabel}>이번 훈련 점수</p>
         <h1 className={styles.score}>
-          수상한 말 {total}개 중
-          <br />
-          <em>{foundCount}개</em>를 찾았어요
+          <em>{result.score}</em>점
         </h1>
+        <p className={styles.foundCount}>
+          수상한 말 {total}개 중 <em>{foundCount}개</em>를 찾았어요
+        </p>
         <div className={styles.scoreChecks}>
           {scenario.redFlags.map((flag, index) => (
             <span key={flag.id} className={index < foundCount ? `${styles.scoreCheck} ${styles.filled}` : styles.scoreCheck}>
