@@ -30,9 +30,11 @@
   font-weight: 700;
 
   em {
+    font-family: 'Cafe24 Classic', $font-family;
     font-size: 88px;
     font-style: normal;
-    font-weight: 900;
+    // 폰트에 굵기가 하나뿐이라 가짜 굵게가 적용되지 않게 한다.
+    font-weight: 400;
     line-height: 1;
     letter-spacing: -2px;
     color: $color-accent;
