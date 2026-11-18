@@ -1,17 +1,28 @@
 @use '../styles/variables' as *;
 
 .faq {
+  display: flex;
   flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+// 뒤로가기 바는 고정하고, 내용은 그 아래에서만 스크롤한다. 바가 상태바 자리까지 가린다.
+.bar {
+  flex-shrink: 0;
+  padding: 50px 14px 12px;
+  background: $color-bg;
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
 }
 
-.back {
-  position: absolute;
-  top: 50px;
-  left: 14px;
-}
-
+// 바(88px) 아래에서 제목 위치를 예전(102px)과 맞춘다.
 .page {
+  padding-top: 14px;
   padding-bottom: 40px;
 }
 

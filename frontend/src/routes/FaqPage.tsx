@@ -16,22 +16,23 @@ function FaqPage() {
 
   return (
     <div className={styles.faq}>
-      <div className={page.statusCover} />
-      <div className={styles.back}>
+      <div className={styles.bar}>
         <BackButton onClick={() => navigate('/help')} />
       </div>
-      <div className={`${page.page} ${styles.page}`}>
-        <PageHeader title="자주 묻는 질문" />
-        <div className={`${page.list} ${styles.list}`}>
-          {faqs.map((faq) => (
-            <div key={faq.q} className={styles.item}>
-              <p className={styles.question}>
-                <span>Q</span>
-                {faq.q}
-              </p>
-              <p className={styles.answer}>{faq.a}</p>
-            </div>
-          ))}
+      <div className={styles.scroll}>
+        <div className={`${page.page} ${styles.page}`}>
+          <PageHeader title="자주 묻는 질문" />
+          <div className={`${page.list} ${styles.list}`}>
+            {faqs.map((faq) => (
+              <div key={faq.q} className={styles.item}>
+                <p className={styles.question}>
+                  <span>Q</span>
+                  {faq.q}
+                </p>
+                <p className={styles.answer}>{faq.a}</p>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </div>
