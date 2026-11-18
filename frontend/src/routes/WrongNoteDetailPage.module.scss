@@ -1,10 +1,27 @@
+@use '../styles/variables' as *;
+
+// 뒤로가기 줄은 제자리(위 50px, 왼쪽 14px)에 고정하고,
+// 뒤에 배경색 띠를 깔아 스크롤되는 내용이 그 밑으로 지나가면 가려지게 한다.
 .back {
   position: absolute;
   top: 50px;
+  right: 0;
   left: 14px;
+  z-index: 2;
   display: flex;
   align-items: center;
   gap: 16px;
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: -50px;
+    right: 0;
+    bottom: -10px;
+    left: -14px;
+    z-index: -1;
+    background: $color-bg;
+  }
 }
 
 .meta {

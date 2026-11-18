@@ -1,5 +1,12 @@
 @use './variables' as *;
 
+// 결과 화면 점수 숫자 전용
+@font-face {
+  font-family: 'Cafe24 Classic';
+  src: url('/assets/fonts/Cafe24Classictype.woff2') format('woff2');
+  font-display: swap;
+}
+
 *,
 *::before,
 *::after {

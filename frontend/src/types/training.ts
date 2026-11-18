@@ -6,6 +6,8 @@ export type RedFlag = {
   quote: string
   why: string
   howTo: string
+  // 결과 카드의 "기억할 것!": 평소에 기억할 원칙 (백엔드 요구의 '예방수칙')
+  remember: string
   // Mock 판정용: 통화 시작 후 이 시간대(초)에 A+D를 누르면 찾은 것으로 본다.
   startSec: number
   endSec: number
@@ -36,6 +38,8 @@ export type TrainingResult = {
   scenarioId: string
   foundRedFlags: RedFlagId[]
   missedRedFlags: RedFlagId[]
+  // 100점 만점. 백엔드 연결 후 evaluation.totalScore를 넣는다.
+  score: number
   startedAt: string
   endedAt: string
 }

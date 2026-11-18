@@ -40,6 +40,10 @@ function RedFlagCard({ redFlag, variant, defaultOpen = false }: RedFlagCardProps
             <p className={styles.label}>대응 방법</p>
             <p className={styles.body}>{redFlag.howTo}</p>
           </div>
+          <div className={styles.section}>
+            <p className={`${styles.label} ${styles.remember}`}>기억할 것!</p>
+            <p className={styles.body}>{redFlag.remember}</p>
+          </div>
         </>
       )}
     </div>
