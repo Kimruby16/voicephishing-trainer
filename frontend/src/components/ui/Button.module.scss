@@ -37,6 +37,12 @@
   color: $color-text;
 }
 
+// 누를 수 없는 상태: 회색 secondary와 헷갈리지 않게 원래 색을 흐리게 보여준다.
+.button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .icon {
   width: 21px;
   height: 21px;

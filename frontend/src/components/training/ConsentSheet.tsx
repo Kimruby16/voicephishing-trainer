@@ -1,0 +1,86 @@
+import Button from '../ui/Button.tsx'
+import styles from './ConsentSheet.module.scss'
+
+type ConsentSheetProps = {
+  onAgree: () => void
+  onClose: () => void
+}
+
+// 이름·생년월일 [선택] 수집·이용 동의서. 흰 바탕 계약서 모양으로 아래에서 올라온다.
+// 문구와 근거: etc/additional-development/personal-info/consent-screen.md
+function ConsentSheet({ onAgree, onClose }: ConsentSheetProps) {
+  return (
+    <div className={styles.dim}>
+      <div className={styles.sheet} role="dialog" aria-modal="true" aria-labelledby="consent-title">
+        <div className={styles.header}>
+          <div className={styles.heading}>
+            <span className={styles.tag}>선택</span>
+            <h2 id="consent-title" className={styles.title}>
+              개인정보 수집·이용 동의서
+            </h2>
+          </div>
+          <button type="button" className={styles.close} onClick={onClose} aria-label="닫기">
+            <svg viewBox="0 0 18 18" fill="none" aria-hidden="true">
+              <path d="m2 2 14 14M16 2 2 16" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+            </svg>
+          </button>
+        </div>
+
+        <div className={styles.body}>
+          <p className={styles.lead}>
+            더 실감 나는 훈련을 위해 아래와 같이 개인정보를 수집·이용하고자 합니다. 내용을 읽고 동의 여부를
+            결정해 주세요.
+          </p>
+          <table className={styles.table}>
+            <tbody>
+              <tr>
+                <th scope="row">수집 항목</th>
+                <td className={styles.strong}>이름, 생년월일</td>
+              </tr>
+              <tr>
+                <th scope="row">수집 목적</th>
+                <td>
+                  훈련 전화에서 상대방이 이용자의 이름과 생년월일을 말하게 하여, 실제 보이스피싱과 같은 상황에서
+                  연습하기 위함
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">
+                  보유 및<br />
+                  이용 기간
+                </th>
+                <td>
+                  <strong className={styles.period}>앱 삭제 또는 설정에서 삭제할 때까지</strong>
+                  <br />
+                  <span className={styles.note}>(이 휴대폰에만 보관)</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <p className={styles.refuse}>
+            ※ 귀하는 개인정보 수집·이용에 동의하지 않을 수 있습니다. 동의하지 않아도{' '}
+            <strong>모든 훈련을 이용할 수 있으며</strong>, 상대방이 이름을 부르지 않는 일반 훈련으로 진행됩니다.
+          </p>
+          <p className={styles.notice}>
+            훈련 전화를 만들 때 서버를 거쳐 Google(Gemini)에 전달되며, 해외 서버에 일시적으로 저장될 수 있습니다.
+            훈련 기록에는 이름과 생년월일이 가려진 채로 저장됩니다.
+          </p>
+        </div>
+
+        <div className={styles.footer}>
+          <p className={styles.question}>위 내용에 동의하십니까?</p>
+          <div className={styles.actions}>
+            <Button size="medium" className={styles.disagree} onClick={onClose}>
+              동의하지 않음
+            </Button>
+            <Button size="medium" className={styles.agree} onClick={onAgree}>
+              동의함
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export default ConsentSheet

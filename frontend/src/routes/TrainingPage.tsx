@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Navigate, useBlocker } from 'react-router'
 import { useTrainingFlow } from '../hooks/useTrainingFlow.ts'
 import { useCallTimer } from '../hooks/useCallTimer.ts'
@@ -10,11 +10,17 @@ import TrainingResultView from '../components/training/TrainingResultView.tsx'
 import TrainingPaused from '../components/training/TrainingPaused.tsx'
 import Modal from '../components/ui/Modal.tsx'
 import Button from '../components/ui/Button.tsx'
+import { isNative, stopRinging } from '../lib/native.ts'
+import { hasMicrophone, openAppSettings, requestMicrophone } from '../lib/permissions.ts'
+
+// 마이크 확인 창: ask = 팝업으로 요청, settings = 거부돼서 앱 설정에서 켜야 함
+type MicAsk = 'ask' | 'settings'
 
 function TrainingPage() {
   const { scenario, session, connectedAt, endedAt, result, accept, quit, markRedFlag, goHome } = useTrainingFlow()
   const [quitOpen, setQuitOpen] = useState(false)
   const [redFlagCount, setRedFlagCount] = useState(0)
+  const [micAsk, setMicAsk] = useState<MicAsk | null>(null)
 
   const phase = session?.phase
   const calling = phase === 'calling'
@@ -28,7 +34,38 @@ function TrainingPage() {
     setRedFlagCount((count) => count + 1)
   })
 
+  // 앱 설정에서 마이크를 켜고 돌아오면 바로 통화를 시작한다.
+  useEffect(() => {
+    if (micAsk !== 'settings') return
+    const handleVisibility = async () => {
+      if (document.visibilityState !== 'visible' || !(await hasMicrophone())) return
+      setMicAsk(null)
+      accept()
+    }
+    document.addEventListener('visibilitychange', handleVisibility)
+    return () => document.removeEventListener('visibilitychange', handleVisibility)
+  }, [micAsk, accept])
+
   if (!session) return <Navigate to="/" replace />
+
+  // 받기: 마이크 없이는 훈련이 안 되므로 먼저 확인한다. 확인 창이 떠 있는 동안 벨소리는 멈춘다.
+  const acceptCall = async () => {
+    if (await hasMicrophone()) {
+      accept()
+      return
+    }
+    void stopRinging()
+    setMicAsk('ask')
+  }
+
+  const allowMicrophone = async () => {
+    if (await requestMicrophone()) {
+      setMicAsk(null)
+      accept()
+    } else if (isNative) {
+      setMicAsk('settings')
+    }
+  }
 
   const closeQuit = () => {
     setQuitOpen(false)
@@ -48,7 +85,7 @@ function TrainingPage() {
         <IncomingCall
           callerName={scenario.callerName}
           callerNumber={scenario.callerNumber}
-          onAccept={accept}
+          onAccept={acceptCall}
           onDecline={goHome}
         />
       )}
@@ -83,6 +120,37 @@ function TrainingPage() {
               <Button size="medium" onClick={closeQuit}>
                 계속할게요
               </Button>
+            </>
+          }
+        />
+      )}
+
+      {phase === 'incoming' && micAsk && (
+        <Modal
+          title={
+            <>
+              <em>마이크</em>가 필요해요
+            </>
+          }
+          description={
+            micAsk === 'ask'
+              ? '마이크를 허용해야 훈련할 수 있어요'
+              : '설정의 권한에서 마이크를 허용해주세요'
+          }
+          actions={
+            <>
+              <Button variant="secondary" size="medium" onClick={goHome}>
+                그만할게요
+              </Button>
+              {micAsk === 'ask' ? (
+                <Button size="medium" onClick={allowMicrophone}>
+                  허용하기
+                </Button>
+              ) : (
+                <Button size="medium" onClick={() => void openAppSettings()}>
+                  설정으로 이동
+                </Button>
+              )}
             </>
           }
         />

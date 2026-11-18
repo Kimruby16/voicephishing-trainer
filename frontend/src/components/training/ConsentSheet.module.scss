@@ -1,0 +1,184 @@
+@use "../../styles/variables" as *;
+
+// 흰 바탕 동의서 전용 글자색 (앱의 남색 화면에는 쓰지 않는다)
+$doc-text: #111827;
+$doc-body: #1f2937;
+$doc-sub: #475467;
+$doc-line: #d0d5dd;
+$doc-fill: #f2f4f7;
+
+// Modal과 같은 어두운 막
+.dim {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: rgba(0, 0, 0, 0.62);
+}
+
+.sheet {
+  position: absolute;
+  top: 56px;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px 20px 0 0;
+  background: #fff;
+  color: $doc-body;
+}
+
+.header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 20px $side-padding 14px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.heading {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.tag {
+  padding: 2px 8px;
+  border: 1px solid #98a2b3;
+  border-radius: 4px;
+  color: $doc-sub;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 18px;
+}
+
+.title {
+  color: $doc-text;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 31px;
+}
+
+.close {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: -6px -10px 0 0;
+  color: $doc-sub;
+
+  svg {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+// 본문만 스크롤되고 버튼 줄은 아래에 남는다.
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  padding: 16px $side-padding 20px;
+  overflow-y: auto;
+  font-size: 16px;
+  line-height: 25px;
+  word-break: keep-all;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  border-top: 2px solid $color-bg;
+  line-height: 24px;
+
+  th,
+  td {
+    padding: 12px;
+    border-bottom: 1px solid $doc-line;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  th {
+    width: 92px;
+    padding-inline: 10px;
+    background: $doc-fill;
+    color: #344054;
+    font-size: 15px;
+    font-weight: 700;
+  }
+}
+
+.strong {
+  color: $doc-text;
+  font-weight: 700;
+}
+
+// 중요한 내용(보유·이용 기간): 굵게 + 밑줄 + 남색
+.period {
+  color: $color-bg;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 26px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.note {
+  color: $doc-sub;
+  font-size: 15px;
+}
+
+.refuse strong {
+  font-weight: 700;
+}
+
+.notice {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: $doc-fill;
+  color: $doc-sub;
+  font-size: 15px;
+  line-height: 23px;
+}
+
+.footer {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px $side-padding calc(28px + var(--safe-area-inset-bottom, 0px));
+  border-top: 1px solid #e5e7eb;
+}
+
+.question {
+  color: $doc-text;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 24px;
+  text-align: center;
+}
+
+.actions {
+  display: flex;
+  gap: 25px;
+  padding-inline: 7.5px;
+}
+
+// 흰 바탕이라 Button 기본 색 대신 남색 / 연회색을 쓴다.
+.actions .agree {
+  background: $color-bg;
+  color: #fff;
+}
+
+.actions .disagree {
+  background: #eaecf0;
+  color: #344054;
+}
