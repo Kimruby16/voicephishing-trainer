@@ -326,9 +326,9 @@
 .choices {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 18px;
   // 버튼 위 여백 87px을 포함한 높이. 공간이 부족하면 여백부터 줄어든다.
-  flex: 0 1 227px;
+  flex: 0 1 214px;
   justify-content: flex-end;
   width: 90%;
 

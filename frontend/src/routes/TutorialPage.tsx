@@ -637,7 +637,7 @@ function TutorialPage() {
 
       {step === "choice" && (
         <TutorialScreen
-          titleTop={250}
+          titleTop={280}
           title={
             <>
               실제와 같은 훈련을 위해
