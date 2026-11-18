@@ -21,15 +21,15 @@ function WrongNoteDetailPage() {
   if (!result) return <Navigate to="/wrong-notes" replace />
 
   return (
-    <div className={styles.page}>
-      <div className={styles.bar}>
+    <>
+      <div className={styles.back}>
         <BackButton onClick={() => navigate('/wrong-notes')} />
         <span className={styles.meta}>
           {results.length - resultIndex}회차 · {formatDate(result.endedAt)}
         </span>
       </div>
       <TrainingResultView scenario={mockScenario} result={result} />
-    </div>
+    </>
   )
 }
 

@@ -1,25 +1,10 @@
-@use '../styles/variables' as *;
-
-// 상단 바는 고정하고, 결과 내용은 그 아래에서만 스크롤한다.
-.page {
+.back {
+  position: absolute;
+  top: 50px;
+  left: 14px;
   display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-
-  // 상단 바가 상태바 자리를 차지하므로 결과 화면의 상태바 여백은 뺀다.
-  > :last-child {
-    margin-top: 0;
-  }
-}
-
-.bar {
-  display: flex;
-  flex-shrink: 0;
   align-items: center;
   gap: 16px;
-  padding: 50px 14px 12px;
-  background: $color-bg;
 }
 
 .meta {
