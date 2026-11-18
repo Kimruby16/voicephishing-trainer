@@ -20,7 +20,14 @@ import {
   saveRandomCall,
   saveTutorialDone,
 } from "../lib/settingsStorage.ts";
-import { requestNotificationPermission } from "../lib/notification.ts";
+import {
+  hasMicrophone,
+  hasNotification,
+  needsFullScreenSetting,
+  openFullScreenIntentSettings,
+  requestMicrophone,
+  requestNotification,
+} from "../lib/permissions.ts";
 import { mockScenario } from "../mocks/scenario.ts";
 import styles from "./TutorialPage.module.scss";
 
@@ -36,8 +43,12 @@ type Step =
   | "safety"
   | "profile"
   | "choice"
+  | "fullScreen"
   | "completeOn"
   | "completeOff";
+
+// 안심 화면 다음에 차례로 띄우는 권한 창
+type PermissionAsk = "microphone" | "notification";
 
 const ORDER: Step[] = [
   "intro",
@@ -53,7 +64,7 @@ const ORDER: Step[] = [
   "choice",
 ];
 
-// 진행바 칸 수 (11칸 기준)
+// 진행바 칸 수 (12칸 기준)
 const PROGRESS: Record<Step, number> = {
   intro: 0,
   start: 1,
@@ -66,8 +77,9 @@ const PROGRESS: Record<Step, number> = {
   safety: 8,
   profile: 9,
   choice: 10,
-  completeOn: 11,
-  completeOff: 11,
+  fullScreen: 11,
+  completeOn: 12,
+  completeOff: 12,
 };
 
 // 잠시 보여준 뒤 다음 단계로 자동으로 넘어가는 화면
@@ -86,6 +98,12 @@ const safetyItems = [
   "원하면 언제든 훈련을 끝낼 수 있어요",
   "개인정보나 계좌번호는 말하지 않아도 돼요",
   "AI가 만든 가상의 목소리로 걸려 오는 전화예요",
+];
+
+const fullScreenSteps = [
+  "아래 버튼을 누르면 설정이 열려요",
+  "표시된 스위치를 켜주세요",
+  "뒤로 가기를 누르면 돌아와요",
 ];
 
 // 숫자만 남겨 1965.03.12 모양으로 맞춘다.
@@ -123,6 +141,9 @@ function TutorialPage() {
   const [agreed, setAgreed] = useState(false);
   const [name, setName] = useState("");
   const [birth, setBirth] = useState("");
+  const [permissionAsk, setPermissionAsk] = useState<PermissionAsk | null>(
+    null,
+  );
   const seconds = useCallTimer(connectedAt);
 
   useEffect(() => {
@@ -142,6 +163,18 @@ function TutorialPage() {
     return () => clearTimeout(timer);
   }, [pressed]);
 
+  // 설정에서 전체 화면 알림을 켜고 앱으로 돌아오면 완료로 넘어간다.
+  useEffect(() => {
+    if (step !== "fullScreen") return;
+    const handleVisibility = async () => {
+      if (document.visibilityState !== "visible") return;
+      if (!(await needsFullScreenSetting())) setStep("completeOn");
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () =>
+      document.removeEventListener("visibilitychange", handleVisibility);
+  }, [step]);
+
   const pressVolume = () => setPressed(true);
   useRedFlagKeys(step === "volume" && !pressed, pressVolume);
 
@@ -152,7 +185,7 @@ function TutorialPage() {
       navigate(-1);
       return;
     }
-    if (isComplete) {
+    if (isComplete || step === "fullScreen") {
       setStep("choice");
       return;
     }
@@ -192,10 +225,42 @@ function TutorialPage() {
     setStep("choice");
   };
 
-  const choose = (randomCall: boolean) => {
-    if (randomCall) requestNotificationPermission();
+  // 안심 화면 다음: 아직 없는 권한만 마이크 → 알림 순서로 묻는다. 거부해도 다음 단계로 간다.
+  const askNotificationOrNext = async () => {
+    if (await hasNotification()) {
+      setPermissionAsk(null);
+      setStep("profile");
+    } else {
+      setPermissionAsk("notification");
+    }
+  };
+
+  const confirmSafety = async () => {
+    if (await hasMicrophone()) await askNotificationOrNext();
+    else setPermissionAsk("microphone");
+  };
+
+  const allowMicrophone = async () => {
+    await requestMicrophone();
+    await askNotificationOrNext();
+  };
+
+  const closeNotificationAsk = () => {
+    setPermissionAsk(null);
+    setStep("profile");
+  };
+
+  const allowNotification = async () => {
+    await requestNotification();
+    closeNotificationAsk();
+  };
+
+  // 네: 잠금화면에 전화 화면을 띄우는 전체 화면 알림이 꺼져 있으면 설정 안내로 간다.
+  const choose = async (randomCall: boolean) => {
     saveRandomCall(randomCall);
-    setStep(randomCall ? "completeOn" : "completeOff");
+    if (!randomCall) setStep("completeOff");
+    else if (await needsFullScreenSetting()) setStep("fullScreen");
+    else setStep("completeOn");
   };
 
   const finish = () => {
@@ -390,7 +455,7 @@ function TutorialPage() {
               <em>안심하고 받으세요</em>
             </>
           }
-          footer={<Button onClick={() => setStep("profile")}>확인했어요</Button>}
+          footer={<Button onClick={confirmSafety}>확인했어요</Button>}
         >
           <ul className={styles.safetyList}>
             {safetyItems.map((item) => (
@@ -403,6 +468,58 @@ function TutorialPage() {
             ))}
           </ul>
         </TutorialScreen>
+      )}
+
+      {permissionAsk === "microphone" && (
+        <Modal
+          title={
+            <>
+              <em>마이크</em>를 허용해주세요
+            </>
+          }
+          description="훈련 전화에서 직접 대답할 때만 써요"
+          actions={
+            <>
+              <Button
+                variant="secondary"
+                size="medium"
+                onClick={askNotificationOrNext}
+              >
+                나중에
+              </Button>
+              <Button size="medium" onClick={allowMicrophone}>
+                허용하기
+              </Button>
+            </>
+          }
+        />
+      )}
+
+      {permissionAsk === "notification" && (
+        <Modal
+          title={
+            <>
+              <em>잊지 않고</em> 훈련할 수 있게
+              <br />
+              알려드릴게요
+            </>
+          }
+          description="알림을 허용하면 훈련 전화를 받을 수 있어요"
+          actions={
+            <>
+              <Button
+                variant="secondary"
+                size="medium"
+                onClick={closeNotificationAsk}
+              >
+                나중에
+              </Button>
+              <Button size="medium" onClick={allowNotification}>
+                허용하기
+              </Button>
+            </>
+          }
+        />
       )}
 
       {step === "profile" && (
@@ -532,6 +649,52 @@ function TutorialPage() {
               아니요, 이대로도 충분해요
             </button>
           </div>
+        </TutorialScreen>
+      )}
+
+      {step === "fullScreen" && (
+        <TutorialScreen
+          titleTop={150}
+          title={
+            <>
+              잠금화면에도
+              <br />
+              <em>전화 화면</em>이 뜨게 해주세요
+            </>
+          }
+          sub="이 설정은 앱 설정에서만 켤 수 있어요"
+          subClassName={styles.muted}
+          footer={
+            <div className={styles.pair}>
+              <Button
+                variant="secondary"
+                className={styles.pairButton}
+                onClick={() => setStep("completeOn")}
+              >
+                나중에 할게요
+              </Button>
+              <Button
+                className={styles.pairButton}
+                onClick={() => void openFullScreenIntentSettings()}
+              >
+                설정으로 이동
+              </Button>
+            </div>
+          }
+        >
+          <ol className={styles.safetyList}>
+            {fullScreenSteps.map((item, index) => (
+              <li key={item} className={styles.safetyItem}>
+                <span className={styles.stepNumber}>{index + 1}</span>
+                {item}
+              </li>
+            ))}
+          </ol>
+          <div className={styles.settingPreview} aria-hidden="true">
+            전체 화면 알림 허용
+            <span className={styles.switchOff} />
+          </div>
+          <p className={styles.previewCaption}>설정에서 이 스위치를 켜주세요</p>
         </TutorialScreen>
       )}
 

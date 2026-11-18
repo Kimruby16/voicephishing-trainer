@@ -121,6 +121,61 @@
   border-radius: 50%;
 }
 
+// 설정 안내 화면: 안심 화면 목록과 같은 모양, 체크 대신 순서 번호
+.stepNumber {
+  composes: safetyCheck;
+  font-size: 15px;
+  font-weight: 800;
+  color: $color-bg;
+}
+
+// 설정 앱에서 보게 될 스위치 미리보기 (흰 카드 = 앱 밖 설정 화면)
+.settingPreview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 84%;
+  min-height: 60px;
+  margin-top: 22px;
+  padding: 0 18px;
+  border-radius: 14px;
+  outline: 2px solid $color-accent;
+  outline-offset: 3px;
+  background: #fff;
+  color: $color-bg;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 27px;
+}
+
+.switchOff {
+  position: relative;
+  flex-shrink: 0;
+  width: 46px;
+  height: 28px;
+  border-radius: 14px;
+  background: #c4cad4;
+
+  &::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #fff;
+  }
+}
+
+.previewCaption {
+  margin-top: 12px;
+  font-size: 16px;
+  line-height: 23px;
+  color: $color-muted;
+}
+
 // 연령 확인 창의 체크 한 줄 (상자 없이)
 .ageCheck {
   display: flex;
