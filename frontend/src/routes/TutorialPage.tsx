@@ -503,12 +503,10 @@ function TutorialPage() {
         <Modal
           title={
             <>
-              <em>잊지 않고</em> 훈련할 수 있게
-              <br />
-              알려드릴게요
+              <em>알림</em>을 허용해주세요
             </>
           }
-          description="알림을 허용하면 훈련 전화를 받을 수 있어요"
+          description="잊지 않고 훈련하실 수 있게 알려드릴게요"
           actions={
             <>
               <Button
