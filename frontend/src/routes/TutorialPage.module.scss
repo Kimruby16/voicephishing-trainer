@@ -95,6 +95,11 @@
   word-break: keep-all;
 }
 
+// T17 1·2 안내만 줄 사이를 넓힌다 (16px → 30px)
+.stepList .safetyItem {
+  padding: 15px 0;
+}
+
 .safetyCheck {
   display: flex;
   flex-shrink: 0;

@@ -103,7 +103,6 @@ const safetyItems = [
 const fullScreenSteps = [
   "아래 버튼을 누르면 설정이 열려요",
   "표시된 스위치를 켜주세요",
-  "뒤로 가기를 누르면 돌아와요",
 ];
 
 // 숫자만 남겨 1965.03.12 모양으로 맞춘다.
@@ -665,7 +664,7 @@ function TutorialPage() {
 
       {step === "fullScreen" && (
         <TutorialScreen
-          titleTop={150}
+          titleTop={205}
           title={
             <>
               잠금화면에도
@@ -693,7 +692,7 @@ function TutorialPage() {
             </div>
           }
         >
-          <ol className={styles.safetyList}>
+          <ol className={`${styles.safetyList} ${styles.stepList}`}>
             {fullScreenSteps.map((item, index) => (
               <li key={item} className={styles.safetyItem}>
                 <span className={styles.stepNumber}>{index + 1}</span>
