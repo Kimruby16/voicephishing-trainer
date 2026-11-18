@@ -217,8 +217,7 @@ function TutorialPage() {
     setConsentOpen(false);
   };
 
-  const canSubmitProfile =
-    agreed && name.trim() !== "" && birth.length === 10;
+  const canSubmitProfile = agreed && name.trim() !== "" && birth.length === 10;
 
   const submitProfile = () => {
     saveProfile({ name: name.trim(), birth });
@@ -292,7 +291,12 @@ function TutorialPage() {
           }
           description="AI 훈련은 만 18세 이상만 이용할 수 있어요"
           actions={
-            <Button size="medium" className={styles.ageButton} disabled={!ageChecked} onClick={confirmAge}>
+            <Button
+              size="medium"
+              className={styles.ageButton}
+              disabled={!ageChecked}
+              onClick={confirmAge}
+            >
               확인
             </Button>
           }
@@ -304,8 +308,7 @@ function TutorialPage() {
             className={styles.ageCheck}
             onClick={() => setAgeChecked(!ageChecked)}
           >
-            <CheckCircle checked={ageChecked} />
-            만 18세 이상입니다
+            <CheckCircle checked={ageChecked} />만 18세 이상입니다
           </button>
         </Modal>
       )}
@@ -447,7 +450,7 @@ function TutorialPage() {
 
       {step === "safety" && (
         <TutorialScreen
-          titleTop={200}
+          titleTop={180}
           title={
             <>
               훈련용 전화는
@@ -483,11 +486,12 @@ function TutorialPage() {
               <Button
                 variant="secondary"
                 size="medium"
+                className={styles.permissionButton}
                 onClick={askNotificationOrNext}
               >
                 나중에
               </Button>
-              <Button size="medium" onClick={allowMicrophone}>
+              <Button size="medium" className={styles.permissionButton} onClick={allowMicrophone}>
                 허용하기
               </Button>
             </>
@@ -510,11 +514,12 @@ function TutorialPage() {
               <Button
                 variant="secondary"
                 size="medium"
+                className={styles.permissionButton}
                 onClick={closeNotificationAsk}
               >
                 나중에
               </Button>
-              <Button size="medium" onClick={allowNotification}>
+              <Button size="medium" className={styles.permissionButton} onClick={allowNotification}>
                 허용하기
               </Button>
             </>
@@ -595,7 +600,9 @@ function TutorialPage() {
                 <input
                   className={styles.input}
                   value={birth}
-                  onChange={(event) => setBirth(formatBirth(event.target.value))}
+                  onChange={(event) =>
+                    setBirth(formatBirth(event.target.value))
+                  }
                   placeholder="예: 1965.03.12"
                   inputMode="numeric"
                   autoComplete="bday"

@@ -200,6 +200,19 @@
   line-height: 30px;
 }
 
+// T12 마이크·T13 알림 허용 팝업 버튼 글자
+.permissionButton {
+  width: 130px;
+  font-size: 19px;
+  font-weight: 750;
+  line-height: 28px;
+}
+
+// 두 버튼 사이: 팝업 기본 간격 10px에 더해지는 값
+.permissionButton + .permissionButton {
+  margin-left: 6px;
+}
+
 // 이름·생년월일 입력 화면
 .profile {
   display: flex;
