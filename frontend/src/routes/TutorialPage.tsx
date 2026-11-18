@@ -537,8 +537,6 @@ function TutorialPage() {
               알려주세요
             </>
           }
-          sub={"선택 사항이에요. 알려주지 않아도\n모든 훈련을 할 수 있어요"}
-          subClassName={styles.muted}
           footer={
             <div className={styles.pair}>
               <Button
