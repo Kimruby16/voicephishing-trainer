@@ -290,9 +290,9 @@ function TutorialPage() {
               만 <em>18세 이상</em>이신가요?
             </>
           }
-          description="AI 훈련 전화는 만 18세 이상만 이용할 수 있어요"
+          description="AI 훈련은 만 18세 이상만 이용할 수 있어요"
           actions={
-            <Button size="medium" disabled={!ageChecked} onClick={confirmAge}>
+            <Button size="medium" className={styles.ageButton} disabled={!ageChecked} onClick={confirmAge}>
               확인
             </Button>
           }

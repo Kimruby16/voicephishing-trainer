@@ -183,9 +183,20 @@
   justify-content: center;
   gap: 12px;
   min-height: 48px;
-  margin-top: 16px;
+  margin-top: 7px;
+  margin-bottom: -13px;
   font-size: 21px;
   font-weight: 700;
+  line-height: 30px;
+}
+
+// T1 [보이스피싱 훈련하기] 버튼과 같은 폭·글자
+.ageButton {
+  width: 150px;
+  max-width: 100%;
+  margin-inline: auto;
+  font-size: 21px;
+  font-weight: 800;
   line-height: 30px;
 }
 
@@ -326,4 +337,9 @@
   font-size: 21px;
   font-weight: 800;
   line-height: 30px;
+}
+
+// T2 연령 확인 팝업만 위·아래 여백을 넓힌다 (다른 팝업은 Modal 기본값 유지)
+:global([role="dialog"]):has(.ageCheck) {
+  padding: 35px 22px 29px;
 }
