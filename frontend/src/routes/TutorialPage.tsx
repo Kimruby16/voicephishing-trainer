@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import Button from "../components/ui/Button.tsx";
+import Modal from "../components/ui/Modal.tsx";
 import TutorialIntro from "../components/training/TutorialIntro.tsx";
+import ConsentSheet from "../components/training/ConsentSheet.tsx";
 import TutorialHeader from "../components/training/TutorialHeader.tsx";
 import TutorialScreen from "../components/training/TutorialScreen.tsx";
 import TutorialGuide from "../components/training/TutorialGuide.tsx";
@@ -10,7 +12,14 @@ import InCall from "../components/training/InCall.tsx";
 import guide from "../components/training/TutorialGuide.module.scss";
 import { useCallTimer } from "../hooks/useCallTimer.ts";
 import { useRedFlagKeys } from "../hooks/useRedFlagKeys.ts";
-import { saveRandomCall, saveTutorialDone } from "../lib/settingsStorage.ts";
+import {
+  loadAgeConfirmed,
+  saveAgeConfirmed,
+  saveProfile,
+  saveProfileConsent,
+  saveRandomCall,
+  saveTutorialDone,
+} from "../lib/settingsStorage.ts";
 import { requestNotificationPermission } from "../lib/notification.ts";
 import { mockScenario } from "../mocks/scenario.ts";
 import styles from "./TutorialPage.module.scss";
@@ -25,6 +34,7 @@ type Step =
   | "volume"
   | "wellDone"
   | "safety"
+  | "profile"
   | "choice"
   | "completeOn"
   | "completeOff";
@@ -39,10 +49,11 @@ const ORDER: Step[] = [
   "volume",
   "wellDone",
   "safety",
+  "profile",
   "choice",
 ];
 
-// 진행바 칸 수 (10칸 기준)
+// 진행바 칸 수 (11칸 기준)
 const PROGRESS: Record<Step, number> = {
   intro: 0,
   start: 1,
@@ -53,9 +64,10 @@ const PROGRESS: Record<Step, number> = {
   volume: 6,
   wellDone: 7,
   safety: 8,
-  choice: 9,
-  completeOn: 10,
-  completeOff: 10,
+  profile: 9,
+  choice: 10,
+  completeOn: 11,
+  completeOff: 11,
 };
 
 // 잠시 보여준 뒤 다음 단계로 자동으로 넘어가는 화면
@@ -73,7 +85,26 @@ const safetyItems = [
   "실제 문자나 기관의 연락이 아니에요",
   "원하면 언제든 훈련을 끝낼 수 있어요",
   "개인정보나 계좌번호는 말하지 않아도 돼요",
+  "AI가 만든 가상의 목소리로 걸려 오는 전화예요",
 ];
+
+// 숫자만 남겨 1965.03.12 모양으로 맞춘다.
+function formatBirth(value: string) {
+  const digits = value.replace(/\D/g, "").slice(0, 8);
+  return [digits.slice(0, 4), digits.slice(4, 6), digits.slice(6, 8)]
+    .filter(Boolean)
+    .join(".");
+}
+
+function CheckCircle({ checked }: { checked: boolean }) {
+  return checked ? (
+    <span className={styles.safetyCheck}>
+      <img src="/assets/icons/safety-check.svg" alt="" />
+    </span>
+  ) : (
+    <span className={styles.emptyCheck} />
+  );
+}
 
 // 처음 실행하면 인트로부터, 도움말에서 다시 보면 2번(시작) 화면부터 보여준다.
 function TutorialPage() {
@@ -86,6 +117,12 @@ function TutorialPage() {
   if (visit.step !== step) setVisit({ step, count: visit.count + 1 });
   const [connectedAt, setConnectedAt] = useState<number | null>(null);
   const [pressed, setPressed] = useState(false);
+  const [ageOpen, setAgeOpen] = useState(false);
+  const [ageChecked, setAgeChecked] = useState(false);
+  const [consentOpen, setConsentOpen] = useState(false);
+  const [agreed, setAgreed] = useState(false);
+  const [name, setName] = useState("");
+  const [birth, setBirth] = useState("");
   const seconds = useCallTimer(connectedAt);
 
   useEffect(() => {
@@ -129,6 +166,32 @@ function TutorialPage() {
     setStep("callListen");
   };
 
+  // 시작 화면 버튼: 만 18세 이상 확인을 한 번도 안 했으면 확인 창부터 띄운다.
+  const startTutorial = () => {
+    if (loadAgeConfirmed()) setStep("start");
+    else setAgeOpen(true);
+  };
+
+  const confirmAge = () => {
+    saveAgeConfirmed();
+    setAgeOpen(false);
+    setStep("start");
+  };
+
+  const agree = () => {
+    saveProfileConsent();
+    setAgreed(true);
+    setConsentOpen(false);
+  };
+
+  const canSubmitProfile =
+    agreed && name.trim() !== "" && birth.length === 10;
+
+  const submitProfile = () => {
+    saveProfile({ name: name.trim(), birth });
+    setStep("choice");
+  };
+
   const choose = (randomCall: boolean) => {
     if (randomCall) requestNotificationPermission();
     saveRandomCall(randomCall);
@@ -153,7 +216,34 @@ function TutorialPage() {
     <div className={styles.tutorial}>
       {header}
 
-      {step === "intro" && <TutorialIntro onStart={() => setStep("start")} />}
+      {step === "intro" && <TutorialIntro onStart={startTutorial} />}
+
+      {ageOpen && (
+        <Modal
+          title={
+            <>
+              만 <em>18세 이상</em>이신가요?
+            </>
+          }
+          description="AI 훈련 전화는 만 18세 이상만 이용할 수 있어요"
+          actions={
+            <Button size="medium" disabled={!ageChecked} onClick={confirmAge}>
+              확인
+            </Button>
+          }
+        >
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={ageChecked}
+            className={styles.ageCheck}
+            onClick={() => setAgeChecked(!ageChecked)}
+          >
+            <CheckCircle checked={ageChecked} />
+            만 18세 이상입니다
+          </button>
+        </Modal>
+      )}
 
       {step === "start" && (
         <TutorialScreen
@@ -300,7 +390,7 @@ function TutorialPage() {
               <em>안심하고 받으세요</em>
             </>
           }
-          footer={<Button onClick={() => setStep("choice")}>확인했어요</Button>}
+          footer={<Button onClick={() => setStep("profile")}>확인했어요</Button>}
         >
           <ul className={styles.safetyList}>
             {safetyItems.map((item) => (
@@ -313,6 +403,108 @@ function TutorialPage() {
             ))}
           </ul>
         </TutorialScreen>
+      )}
+
+      {step === "profile" && (
+        <TutorialScreen
+          titleTop={140}
+          title={
+            <>
+              더 실감 나는 훈련을 위해
+              <br />
+              <em>이름과 생년월일</em>을
+              <br />
+              알려주세요
+            </>
+          }
+          sub={"선택 사항이에요. 알려주지 않아도\n모든 훈련을 할 수 있어요"}
+          subClassName={styles.muted}
+          footer={
+            <div className={styles.pair}>
+              <Button
+                variant="secondary"
+                className={styles.pairButton}
+                onClick={() => setStep("choice")}
+              >
+                건너뛰기
+              </Button>
+              <Button
+                className={styles.pairButton}
+                disabled={!canSubmitProfile}
+                onClick={submitProfile}
+              >
+                다음
+              </Button>
+            </div>
+          }
+        >
+          <div className={styles.profile}>
+            <button
+              type="button"
+              className={styles.consentRow}
+              onClick={() => setConsentOpen(true)}
+            >
+              <CheckCircle checked={agreed} />
+              <span className={styles.consentText}>
+                [선택] 개인정보 수집·이용 동의
+              </span>
+              <span className={styles.consentRead}>읽기</span>
+            </button>
+
+            <label className={styles.field}>
+              <span className={styles.fieldLabel}>이름</span>
+              {agreed ? (
+                <input
+                  className={styles.input}
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  placeholder="예: 홍길동"
+                  autoComplete="name"
+                />
+              ) : (
+                <button
+                  type="button"
+                  className={styles.lockedInput}
+                  onClick={() => setConsentOpen(true)}
+                >
+                  예: 홍길동
+                </button>
+              )}
+            </label>
+
+            <label className={styles.field}>
+              <span className={styles.fieldLabel}>생년월일</span>
+              {agreed ? (
+                <input
+                  className={styles.input}
+                  value={birth}
+                  onChange={(event) => setBirth(formatBirth(event.target.value))}
+                  placeholder="예: 1965.03.12"
+                  inputMode="numeric"
+                  autoComplete="bday"
+                />
+              ) : (
+                <button
+                  type="button"
+                  className={styles.lockedInput}
+                  onClick={() => setConsentOpen(true)}
+                >
+                  예: 1965.03.12
+                </button>
+              )}
+            </label>
+
+            {!agreed && (
+              <p className={styles.lockedHint}>
+                입력칸을 누르면 동의 내용을 먼저 보여드려요
+              </p>
+            )}
+          </div>
+        </TutorialScreen>
+      )}
+
+      {consentOpen && (
+        <ConsentSheet onAgree={agree} onClose={() => setConsentOpen(false)} />
       )}
 
       {step === "choice" && (
