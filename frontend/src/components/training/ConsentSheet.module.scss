@@ -168,7 +168,8 @@ $doc-fill: #f2f4f7;
 
 .actions {
   display: flex;
-  gap: 10px;
+  gap: 25px;
+  padding-inline: 7.5px;
 }
 
 // 흰 바탕이라 Button 기본 색 대신 남색 / 연회색을 쓴다.
