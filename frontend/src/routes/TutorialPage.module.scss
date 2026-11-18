@@ -354,5 +354,11 @@
 
 // T2 연령 확인 팝업만 위·아래 여백을 넓힌다 (다른 팝업은 Modal 기본값 유지)
 :global([role="dialog"]):has(.ageCheck) {
-  padding: 35px 22px 29px;
+  padding: 33px 22px 29px;
+}
+
+// T12 마이크·T13 알림 허용 팝업 상자
+:global([role="dialog"]):has(.permissionButton) {
+  max-width: 350px;
+  padding: 33px 22px 29px;
 }
