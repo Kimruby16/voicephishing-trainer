@@ -219,7 +219,7 @@
   flex-direction: column;
   gap: 16px;
   width: 100%;
-  margin-top: 24px;
+  margin-top: 40px;
 }
 
 .consentRow {
@@ -228,6 +228,7 @@
   gap: 12px;
   min-height: 64px;
   padding: 0 16px;
+  margin-bottom: 12px;
   border-radius: 16px;
   background: $color-card;
   text-align: left;
@@ -253,6 +254,11 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+// 이름칸과 생년월일칸 사이만 3px 더 (16px → 19px)
+.field + .field {
+  margin-top: 3px;
 }
 
 .fieldLabel {
@@ -306,12 +312,13 @@
 // 건너뛰기 / 다음: 나란히, 글자는 large와 같게
 .pair {
   display: flex;
-  gap: 8px;
+  gap: 30px;
+  padding-inline: 3px; // 양옆 여백: 늘리면 버튼이 짧아진다
 
   .pairButton {
     flex: 1;
     width: auto;
-    height: 56px;
+    height: 64px;
     margin: 0;
   }
 }

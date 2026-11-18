@@ -491,7 +491,11 @@ function TutorialPage() {
               >
                 나중에
               </Button>
-              <Button size="medium" className={styles.permissionButton} onClick={allowMicrophone}>
+              <Button
+                size="medium"
+                className={styles.permissionButton}
+                onClick={allowMicrophone}
+              >
                 허용하기
               </Button>
             </>
@@ -517,7 +521,11 @@ function TutorialPage() {
               >
                 나중에
               </Button>
-              <Button size="medium" className={styles.permissionButton} onClick={allowNotification}>
+              <Button
+                size="medium"
+                className={styles.permissionButton}
+                onClick={allowNotification}
+              >
                 허용하기
               </Button>
             </>
@@ -527,7 +535,7 @@ function TutorialPage() {
 
       {step === "profile" && (
         <TutorialScreen
-          titleTop={140}
+          titleTop={188}
           title={
             <>
               더 실감 나는 훈련을 위해
