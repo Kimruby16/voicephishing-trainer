@@ -535,7 +535,7 @@ function TutorialPage() {
 
       {step === "profile" && (
         <TutorialScreen
-          titleTop={188}
+          titleTop={187}
           title={
             <>
               더 실감 나는 훈련을 위해
