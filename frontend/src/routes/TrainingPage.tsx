@@ -116,10 +116,10 @@ function TrainingPage() {
           actions={
             <>
               <Button variant="secondary" size="medium" onClick={confirmQuit}>
-                그만할게요
+                훈련 종료
               </Button>
               <Button size="medium" onClick={closeQuit}>
-                계속할게요
+                계속하기
               </Button>
             </>
           }
