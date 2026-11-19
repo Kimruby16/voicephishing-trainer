@@ -141,6 +141,12 @@ class FakeCallPlugin : Plugin() {
         call.resolve()
     }
 
+    // 개발자 앱(dev flavor)인지. 웹은 시작할 때 한 번 물어서 개발자 화면을 열지 정한다 (src/lib/devMode.ts)
+    @PluginMethod
+    fun getBuildInfo(call: PluginCall) {
+        call.resolve(JSObject().put("dev", BuildConfig.FLAVOR == "dev"))
+    }
+
     private fun FakeCallState.Call.toJS() = JSObject()
         .put("id", id)
         .put("callerName", callerName)
