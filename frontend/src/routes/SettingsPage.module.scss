@@ -1,0 +1,32 @@
+@use "../styles/variables" as *;
+
+.icon {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(250, 185, 91, 0.16);
+
+  img {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+// 묶음 (사용법 / 내 정보 / 훈련 전화)
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sectionTitle {
+  padding: 0 4px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 22px;
+  color: $color-muted;
+}

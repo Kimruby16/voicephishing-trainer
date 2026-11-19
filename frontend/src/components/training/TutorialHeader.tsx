@@ -4,16 +4,17 @@ import styles from './TutorialHeader.module.scss'
 
 type TutorialHeaderProps = {
   progress: number
+  // 이 사용자가 보게 될 전체 화면 수
+  total: number
   onBack: () => void
 }
 
-// progress는 0~12 (튜토리얼 진행 12칸 기준)
-function TutorialHeader({ progress, onBack }: TutorialHeaderProps) {
+function TutorialHeader({ progress, total, onBack }: TutorialHeaderProps) {
   return (
     <div className={styles.header}>
       <BackButton onClick={onBack} />
       <div className={styles.progress}>
-        <ProgressBar current={progress} total={12} />
+        <ProgressBar current={progress} total={total} />
       </div>
     </div>
   )

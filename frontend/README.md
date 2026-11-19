@@ -14,3 +14,5 @@ npm install
 npm run dev      # 개발 서버 (http://localhost:5173)
 npm run build    # 타입 검사 + 빌드
 ```
+
+안드로이드 앱(사용자 앱 / 개발자 앱) 빌드와 실행: [docs/android-app.md](../docs/android-app.md)

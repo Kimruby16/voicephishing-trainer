@@ -12,6 +12,7 @@ import Modal from '../components/ui/Modal.tsx'
 import Button from '../components/ui/Button.tsx'
 import { isNative, stopRinging } from '../lib/native.ts'
 import { hasMicrophone, openAppSettings, requestMicrophone } from '../lib/permissions.ts'
+import styles from './TrainingPage.module.scss'
 
 // 마이크 확인 창: ask = 팝업으로 요청, settings = 거부돼서 앱 설정에서 켜야 함
 type MicAsk = 'ask' | 'settings'
@@ -21,6 +22,8 @@ function TrainingPage() {
   const [quitOpen, setQuitOpen] = useState(false)
   const [redFlagCount, setRedFlagCount] = useState(0)
   const [micAsk, setMicAsk] = useState<MicAsk | null>(null)
+  // LiveKit 재연결을 3번 실패하면 띄운다. (LiveKit 연결 시 true로 바꾸는 부분을 붙인다)
+  const [reconnectOpen, setReconnectOpen] = useState(false)
 
   const phase = session?.phase
   const calling = phase === 'calling'
@@ -114,11 +117,40 @@ function TrainingPage() {
           description="끝내도 언제든 다시 훈련할 수 있어요"
           actions={
             <>
-              <Button variant="secondary" size="medium" onClick={confirmQuit}>
-                그만할게요
+              <Button variant="secondary" size="medium" className={styles.permissionButton} onClick={confirmQuit}>
+                훈련 종료
               </Button>
-              <Button size="medium" onClick={closeQuit}>
-                계속할게요
+              <Button size="medium" className={`${styles.permissionButton} ${styles.permissionButtonPrimary}`} onClick={closeQuit}>
+                계속하기
+              </Button>
+            </>
+          }
+        />
+      )}
+
+      {calling && reconnectOpen && (
+        <Modal
+          title={
+            <>
+              현재 연결이 <em>원활하지 않습니다</em>
+            </>
+          }
+          description="끝내도 언제든 다시 할 수 있어요"
+          actions={
+            <>
+              <Button
+                variant="secondary"
+                size="medium"
+                onClick={() => {
+                  setReconnectOpen(false)
+                  quit()
+                }}
+              >
+                훈련 중단
+              </Button>
+              {/* 재연결: LiveKit 연결 시 다시 연결하는 동작을 붙인다 */}
+              <Button size="medium" onClick={() => setReconnectOpen(false)}>
+                재연결
               </Button>
             </>
           }
@@ -139,15 +171,15 @@ function TrainingPage() {
           }
           actions={
             <>
-              <Button variant="secondary" size="medium" onClick={goHome}>
-                그만할게요
+              <Button variant="secondary" size="medium" className={styles.permissionButton} onClick={goHome}>
+                훈련 종료
               </Button>
               {micAsk === 'ask' ? (
-                <Button size="medium" onClick={allowMicrophone}>
+                <Button size="medium" className={`${styles.permissionButton} ${styles.permissionButtonPrimary}`} onClick={allowMicrophone}>
                   허용하기
                 </Button>
               ) : (
-                <Button size="medium" onClick={() => void openAppSettings()}>
+                <Button size="medium" className={`${styles.permissionButton} ${styles.permissionButtonPrimary}`} onClick={() => void openAppSettings()}>
                   설정으로 이동
                 </Button>
               )}

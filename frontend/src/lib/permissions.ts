@@ -52,3 +52,9 @@ export async function needsFullScreenSetting() {
 }
 
 export { openAppSettings, openFullScreenIntentSettings }
+
+// 설정 > 권한 확인: 훈련 전화에 필요한 권한 중 꺼진 것의 개수
+export async function countOffPermissions() {
+  const on = await Promise.all([hasMicrophone(), hasNotification(), needsFullScreenSetting().then((needs) => !needs)])
+  return on.filter((granted) => !granted).length
+}

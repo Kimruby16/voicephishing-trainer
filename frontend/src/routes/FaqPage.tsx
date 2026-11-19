@@ -18,7 +18,7 @@ function FaqPage() {
     <div className={styles.faq}>
       <div className={page.statusCover} />
       <div className={styles.back}>
-        <BackButton onClick={() => navigate('/help')} />
+        <BackButton onClick={() => navigate('/settings')} />
       </div>
       <div className={`${page.page} ${styles.page}`}>
         <PageHeader title="자주 묻는 질문" />

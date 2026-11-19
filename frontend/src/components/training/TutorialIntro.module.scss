@@ -184,7 +184,7 @@
 }
 
 .cta {
-  width: 278px;
+  width: calc(0.9 * (100% - 2 * #{$side-padding}));
   height: 64px;
   border-radius: 17px;
   background: #fff;

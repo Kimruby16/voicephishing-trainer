@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!-- 개발자 앱(dev flavor)에서만 main의 이름을 덮어쓴다. 홈 화면에서 잘리지 않게 짧게 둔다 -->
+<resources>
+    <string name="app_name">개발자모드</string>
+    <string name="title_activity_main">개발자모드</string>
+</resources>

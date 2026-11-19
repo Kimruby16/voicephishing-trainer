@@ -2,7 +2,8 @@
 
 .dim {
   position: absolute;
-  inset: 0;
+  // 앱: 시스템 내비게이션 바 뒤까지 어둡게 덮는다.
+  inset: 0 0 calc(-1 * var(--safe-area-inset-bottom, 0px));
   z-index: 20;
   display: flex;
   align-items: center;

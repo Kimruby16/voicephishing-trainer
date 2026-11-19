@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import Button from "../components/ui/Button.tsx";
 import Modal from "../components/ui/Modal.tsx";
@@ -10,10 +10,12 @@ import TutorialGuide from "../components/training/TutorialGuide.tsx";
 import IncomingCall from "../components/training/IncomingCall.tsx";
 import InCall from "../components/training/InCall.tsx";
 import guide from "../components/training/TutorialGuide.module.scss";
+import { formatBirth } from "../lib/birth.ts";
 import { useCallTimer } from "../hooks/useCallTimer.ts";
 import { useRedFlagKeys } from "../hooks/useRedFlagKeys.ts";
 import {
   loadAgeConfirmed,
+  loadRandomCall,
   saveAgeConfirmed,
   saveProfile,
   saveProfileConsent,
@@ -64,7 +66,8 @@ const ORDER: Step[] = [
   "choice",
 ];
 
-// 진행바 칸 수 (12칸 기준)
+// 화면 순서 번호. 진행바는 이 번호 ÷ 이 사용자가 보게 될 전체 화면 수로 찬다.
+// 완료 화면은 항상 마지막 칸이라 번호 대신 전체 수를 쓴다.
 const PROGRESS: Record<Step, number> = {
   intro: 0,
   start: 1,
@@ -85,7 +88,8 @@ const PROGRESS: Record<Step, number> = {
 // 잠시 보여준 뒤 다음 단계로 자동으로 넘어가는 화면
 const AUTO_NEXT: Partial<Record<Step, { next: Step; ms: number }>> = {
   incoming: { next: "incomingHint", ms: 1500 },
-  callListen: { next: "callRedFlag", ms: 3000 },
+  // 통화 음성(17.4초)이 끝난 뒤에 위험 신호 화면을 띄운다.
+  callListen: { next: "callRedFlag", ms: 17600 },
   callRedFlag: { next: "volume", ms: 4000 },
   wellDone: { next: "safety", ms: 2500 },
 };
@@ -101,17 +105,9 @@ const safetyItems = [
 ];
 
 const fullScreenSteps = [
-  "아래 버튼을 누르면 설정이 열려요",
+  '"설정으로 이동" 버튼을 누르면 설정이 열려요',
   "표시된 스위치를 켜주세요",
 ];
-
-// 숫자만 남겨 1965.03.12 모양으로 맞춘다.
-function formatBirth(value: string) {
-  const digits = value.replace(/\D/g, "").slice(0, 8);
-  return [digits.slice(0, 4), digits.slice(4, 6), digits.slice(6, 8)]
-    .filter(Boolean)
-    .join(".");
-}
 
 function CheckCircle({ checked }: { checked: boolean }) {
   return checked ? (
@@ -123,7 +119,7 @@ function CheckCircle({ checked }: { checked: boolean }) {
   );
 }
 
-// 처음 실행하면 인트로부터, 도움말에서 다시 보면 2번(시작) 화면부터 보여준다.
+// 처음 실행하면 인트로부터, 설정에서 다시 보면 2번(시작) 화면부터 7번(잘하셨어요)까지만 보여준다.
 function TutorialPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -143,13 +139,36 @@ function TutorialPage() {
   const [permissionAsk, setPermissionAsk] = useState<PermissionAsk | null>(
     null,
   );
+  // 전체 화면 알림이 이미 켜져 있으면 11번(설정 안내) 화면을 보지 않는다.
+  const [fullScreenNeeded, setFullScreenNeeded] = useState(true);
   const seconds = useCallTimer(connectedAt);
+  const audioRef = useRef<HTMLAudioElement>(null);
+
+  useEffect(() => {
+    if (replay) return;
+    void needsFullScreenSetting().then(setFullScreenNeeded);
+  }, [replay]);
+
+  // 다시 보기: 1~7번 + 완료 = 8칸 / 처음: 11번을 볼 수도 있으면 12칸, 아니면 11칸
+  const total = replay ? 8 : fullScreenNeeded ? 12 : 11;
 
   useEffect(() => {
     const auto = AUTO_NEXT[step];
     if (!auto) return;
-    const timer = setTimeout(() => setStep(auto.next), auto.ms);
+    // 다시 보기는 소리 버튼 누르는 법까지만: 잘하셨어요 다음 바로 완료 화면
+    const next =
+      replay && step === "wellDone"
+        ? loadRandomCall()
+          ? "completeOn"
+          : "completeOff"
+        : auto.next;
+    const timer = setTimeout(() => setStep(next), auto.ms);
     return () => clearTimeout(timer);
+  }, [step, replay]);
+
+  // 통화 화면(듣기·위험 신호)을 벗어나면 통화 음성을 멈춘다.
+  useEffect(() => {
+    if (step !== "callListen" && step !== "callRedFlag") audioRef.current?.pause();
   }, [step]);
 
   // 소리 버튼 두 개 누르기: 누른 그림을 잠깐 보여준 뒤 다음으로
@@ -184,16 +203,30 @@ function TutorialPage() {
       navigate(-1);
       return;
     }
+    if (isComplete && replay) {
+      setStep("volume");
+      return;
+    }
     if (isComplete || step === "fullScreen") {
       setStep("choice");
       return;
+    }
+    // 위험 신호 화면에서 듣기 화면으로 돌아가면 음성도 처음부터 다시 튼다.
+    if (step === "callRedFlag" && audioRef.current) {
+      audioRef.current.currentTime = 0;
+      void audioRef.current.play().catch(() => {});
     }
     const previous =
       step === "incomingHint" ? "start" : ORDER[ORDER.indexOf(step) - 1];
     if (previous) setStep(previous);
   };
 
+  // 휴대폰 앱은 누르지 않은 소리 재생을 막을 수 있어서, 받기 버튼을 누를 때 재생을 시작한다.
   const accept = () => {
+    if (audioRef.current) {
+      audioRef.current.currentTime = 0;
+      void audioRef.current.play().catch(() => {});
+    }
     setConnectedAt(Date.now());
     setStep("callListen");
   };
@@ -267,7 +300,7 @@ function TutorialPage() {
   };
 
   const header = step !== "intro" && (
-    <TutorialHeader progress={PROGRESS[step]} onBack={back} />
+    <TutorialHeader progress={isComplete ? total : PROGRESS[step]} total={total} onBack={back} />
   );
 
   const callerProps = {
@@ -278,6 +311,7 @@ function TutorialPage() {
   return (
     <div className={styles.tutorial}>
       {header}
+      <audio ref={audioRef} src="/assets/audio/tutorial-call.mp3" preload="auto" />
 
       {step === "intro" && <TutorialIntro onStart={startTutorial} />}
 
@@ -375,6 +409,11 @@ function TutorialPage() {
                 <br />
                 <em>들어볼까요?</em>
               </p>
+              <p className={styles.audioSource}>
+                금융감독원에 신고된 실제 사례를
+                <br />
+                바탕으로 AI 목소리로 만들었어요
+              </p>
             </TutorialGuide>
           ) : (
             <TutorialGuide top={280}>
@@ -449,7 +488,7 @@ function TutorialPage() {
 
       {step === "safety" && (
         <TutorialScreen
-          titleTop={180}
+          titleTop={170}
           title={
             <>
               훈련용 전화는
@@ -488,11 +527,11 @@ function TutorialPage() {
                 className={styles.permissionButton}
                 onClick={askNotificationOrNext}
               >
-                나중에
+                건너뛰기
               </Button>
               <Button
                 size="medium"
-                className={styles.permissionButton}
+                className={`${styles.permissionButton} ${styles.permissionButtonPrimary}`}
                 onClick={allowMicrophone}
               >
                 허용하기
@@ -518,11 +557,11 @@ function TutorialPage() {
                 className={styles.permissionButton}
                 onClick={closeNotificationAsk}
               >
-                나중에
+                건너뛰기
               </Button>
               <Button
                 size="medium"
-                className={styles.permissionButton}
+                className={`${styles.permissionButton} ${styles.permissionButtonPrimary}`}
                 onClick={allowNotification}
               >
                 허용하기
@@ -620,12 +659,6 @@ function TutorialPage() {
                 </button>
               )}
             </label>
-
-            {!agreed && (
-              <p className={styles.lockedHint}>
-                입력칸을 누르면 동의 내용을 먼저 보여드려요
-              </p>
-            )}
           </div>
         </TutorialScreen>
       )}
@@ -681,7 +714,7 @@ function TutorialPage() {
                 className={styles.pairButton}
                 onClick={() => setStep("completeOn")}
               >
-                나중에 할게요
+                건너뛰기
               </Button>
               <Button
                 className={styles.pairButton}
