@@ -101,7 +101,7 @@ const safetyItems = [
 ];
 
 const fullScreenSteps = [
-  "아래 버튼을 누르면 설정이 열려요",
+  '"설정으로 이동" 버튼을 누르면 설정이 열려요',
   "표시된 스위치를 켜주세요",
 ];
 
@@ -449,7 +449,7 @@ function TutorialPage() {
 
       {step === "safety" && (
         <TutorialScreen
-          titleTop={180}
+          titleTop={170}
           title={
             <>
               훈련용 전화는
@@ -488,11 +488,11 @@ function TutorialPage() {
                 className={styles.permissionButton}
                 onClick={askNotificationOrNext}
               >
-                나중에
+                건너뛰기
               </Button>
               <Button
                 size="medium"
-                className={styles.permissionButton}
+                className={`${styles.permissionButton} ${styles.permissionButtonPrimary}`}
                 onClick={allowMicrophone}
               >
                 허용하기
@@ -518,11 +518,11 @@ function TutorialPage() {
                 className={styles.permissionButton}
                 onClick={closeNotificationAsk}
               >
-                나중에
+                건너뛰기
               </Button>
               <Button
                 size="medium"
-                className={styles.permissionButton}
+                className={`${styles.permissionButton} ${styles.permissionButtonPrimary}`}
                 onClick={allowNotification}
               >
                 허용하기
@@ -620,12 +620,6 @@ function TutorialPage() {
                 </button>
               )}
             </label>
-
-            {!agreed && (
-              <p className={styles.lockedHint}>
-                입력칸을 누르면 동의 내용을 먼저 보여드려요
-              </p>
-            )}
           </div>
         </TutorialScreen>
       )}
@@ -681,7 +675,7 @@ function TutorialPage() {
                 className={styles.pairButton}
                 onClick={() => setStep("completeOn")}
               >
-                나중에 할게요
+                건너뛰기
               </Button>
               <Button
                 className={styles.pairButton}

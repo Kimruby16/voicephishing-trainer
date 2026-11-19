@@ -79,7 +79,7 @@
 
 .safetyList {
   width: 84%;
-  margin: 26px auto 0;
+  margin: 32px auto 0;
   padding: 0;
 }
 
@@ -191,7 +191,7 @@
   margin-top: 7px;
   margin-bottom: -13px;
   font-size: 21px;
-  font-weight: 700;
+  font-weight: 650;
   line-height: 30px;
 }
 
@@ -201,7 +201,7 @@
   max-width: 100%;
   margin-inline: auto;
   font-size: 21px;
-  font-weight: 800;
+  font-weight: 670;
   line-height: 30px;
 }
 
@@ -209,8 +209,13 @@
 .permissionButton {
   width: 130px;
   font-size: 19px;
-  font-weight: 750;
+  font-weight: 650;
   line-height: 28px;
+}
+
+// 노란 버튼은 같은 굵기여도 얇아 보여서 조금 더 굵게
+.permissionButtonPrimary {
+  font-weight: 670;
 }
 
 // 두 버튼 사이: 팝업 기본 간격 10px에 더해지는 값
@@ -306,12 +311,6 @@
   background: rgba(255, 255, 255, 0.06);
   color: $color-muted;
   font-weight: 500;
-}
-
-.lockedHint {
-  font-size: 16px;
-  line-height: 23px;
-  color: $color-muted;
 }
 
 // 건너뛰기 / 다음: 나란히, 글자는 large와 같게
