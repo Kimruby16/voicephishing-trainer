@@ -1,0 +1,206 @@
+@use '../../styles/variables' as *;
+
+// 판정 색: 발견 = 파랑, 놓침 = 빨강, 오탐 = 노랑 (남색 배경에서 대비 4.5:1 이상)
+$color-found: #8ccaff;
+$color-missed: #ff9a9a;
+$color-false-positive: $color-accent;
+
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+
+  // 아래 클래스의 여백이 이기도록 우선순위 0으로 초기화
+  :where(ul, dl, dd) {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+}
+
+.notice,
+.empty {
+  font-size: 15px;
+  line-height: 22px;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.total {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 18px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.label {
+  font-size: 15px;
+  color: $color-muted;
+}
+
+.totalScore {
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 44px;
+  color: $color-accent;
+}
+
+.max {
+  font-size: 17px;
+  font-weight: 600;
+  color: $color-muted;
+}
+
+.totalNone {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 30px;
+}
+
+.scoreRows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.scoreRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.scoreValue {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.state {
+  font-size: 13px;
+  font-weight: 500;
+  color: $color-muted;
+}
+
+.stateWarn {
+  color: $color-missed;
+}
+
+.chips {
+  display: flex;
+  gap: 8px;
+}
+
+.chip,
+.badge {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  color: $color-muted;
+}
+
+.badge {
+  align-self: flex-start;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.found {
+  color: $color-found;
+}
+
+.missed {
+  color: $color-missed;
+}
+
+.falsePositive {
+  color: $color-false-positive;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.heading {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 24px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.seq {
+  font-size: 13px;
+  color: $color-muted;
+}
+
+.quote {
+  font-weight: 600;
+}
+
+.subQuote {
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.rfList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 14px;
+}
+
+.rfCode {
+  font-weight: 700;
+  color: $color-accent;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  font-size: 14px;
+  line-height: 20px;
+
+  dt {
+    color: $color-muted;
+    white-space: nowrap;
+  }
+}
+
+.line {
+  display: block;
+}
+
+.reason {
+  font-size: 14px;
+  line-height: 20px;
+  color: rgba(255, 255, 255, 0.7);
+}

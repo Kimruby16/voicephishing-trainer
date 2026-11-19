@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
+import SummaryTab from '../components/dev/SummaryTab.tsx'
 import BackButton from '../components/ui/BackButton.tsx'
 import { isDevMode } from '../lib/devMode.ts'
 import { devRecords } from '../mocks/devRecords.ts'
@@ -86,6 +87,8 @@ function DevEvaluationPage() {
                 </button>
               ))}
             </div>
+
+            {tab === 'summary' && <SummaryTab record={record} />}
           </>
         )}
       </div>
