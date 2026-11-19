@@ -1,0 +1,145 @@
+@use '../../styles/variables' as *;
+
+// 판정 색은 요약 탭과 같다: 발견 = 파랑, 놓침 = 빨강, 오탐 = 노랑
+$color-found: #8ccaff;
+$color-missed: #ff9a9a;
+$color-false-positive: $color-accent;
+
+.log {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+
+  :where(ul) {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+}
+
+.turn {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 88%;
+  scroll-margin: 120px;
+}
+
+.caller {
+  align-self: flex-start;
+}
+
+.trainee {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.meta {
+  font-size: 13px;
+  color: $color-muted;
+}
+
+.bubble {
+  padding: 12px 14px;
+  border-radius: 16px;
+  font-size: 15px;
+  line-height: 22px;
+
+  mark {
+    padding: 0 2px;
+    border-radius: 4px;
+    color: inherit;
+    background: rgba($color-accent, 0.3);
+  }
+}
+
+.caller .bubble {
+  border-top-left-radius: 4px;
+  background: $color-card;
+}
+
+.trainee .bubble {
+  border-top-right-radius: 4px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+// 요약 탭에서 눌러서 들어온 발언
+.focus .bubble {
+  outline: 2px solid $color-accent;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.trainee .tags {
+  justify-content: flex-end;
+}
+
+.rf {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.rfCode {
+  font-weight: 700;
+  color: $color-accent;
+}
+
+.repeat {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: $color-muted;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.tag {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.found {
+  color: $color-found;
+}
+
+.missed {
+  color: $color-missed;
+}
+
+.falsePositive {
+  color: $color-false-positive;
+}
+
+// 버튼 입력: 누른 시각 위치의 가로줄
+.button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: $color-accent;
+
+  &::before,
+  &::after {
+    content: '';
+    flex: 1;
+    border-top: 1px dashed rgba($color-accent, 0.6);
+  }
+}
+
+.untimed {
+  margin-top: 10px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
+  font-size: 14px;
+  font-weight: 600;
+  color: $color-muted;
+}

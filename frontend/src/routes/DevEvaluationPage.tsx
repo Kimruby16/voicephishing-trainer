@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
+import LogTab from '../components/dev/LogTab.tsx'
 import SummaryTab from '../components/dev/SummaryTab.tsx'
 import BackButton from '../components/ui/BackButton.tsx'
 import { isDevMode } from '../lib/devMode.ts'
@@ -41,6 +42,8 @@ function DevEvaluationPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const [tab, setTab] = useState<Tab>('summary')
+  // 요약 탭에서 누른 발언. 대화 로그 탭이 이 발언으로 스크롤한다.
+  const [focusSeq, setFocusSeq] = useState<number | null>(null)
 
   if (!isDevMode()) return <Navigate to={`/wrong-notes/${id}`} replace />
 
@@ -81,14 +84,26 @@ function DevEvaluationPage() {
                   role="tab"
                   aria-selected={tab === item.id}
                   className={tab === item.id ? `${styles.tab} ${styles.active}` : styles.tab}
-                  onClick={() => setTab(item.id)}
+                  onClick={() => {
+                    setFocusSeq(null)
+                    setTab(item.id)
+                  }}
                 >
                   {item.label}
                 </button>
               ))}
             </div>
 
-            {tab === 'summary' && <SummaryTab record={record} />}
+            {tab === 'summary' && (
+              <SummaryTab
+                record={record}
+                onSelectSeq={(seq) => {
+                  setFocusSeq(seq)
+                  setTab('log')
+                }}
+              />
+            )}
+            {tab === 'log' && <LogTab record={record} focusSeq={focusSeq} />}
           </>
         )}
       </div>

@@ -31,10 +31,12 @@ const describeEvent = (event: RecognitionEvent) =>
 
 type Props = {
   record: TrainingRecord
+  // 의심 구간의 "대화 로그에서 보기"를 누르면 그 발언 번호로 호출
+  onSelectSeq: (seq: number) => void
 }
 
 // 개발자 평가 화면의 요약 탭. 서버가 준 점수와 판정을 그대로 보여준다.
-function SummaryTab({ record }: Props) {
+function SummaryTab({ record, onSelectSeq }: Props) {
   const evaluation = record.evaluation
 
   if (!evaluation || evaluation.status === 'not_started' || evaluation.status === 'processing') {
@@ -161,6 +163,9 @@ function SummaryTab({ record }: Props) {
                     })}
               </dd>
             </dl>
+            <button type="button" className={styles.link} onClick={() => onSelectSeq(segment.countAtSeq)}>
+              대화 로그에서 보기 ›
+            </button>
           </article>
         ))}
       </section>

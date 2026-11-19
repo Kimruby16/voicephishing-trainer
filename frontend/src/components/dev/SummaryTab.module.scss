@@ -199,6 +199,14 @@ $color-false-positive: $color-accent;
   display: block;
 }
 
+.link {
+  align-self: flex-end;
+  min-height: 32px;
+  font-size: 14px;
+  font-weight: 600;
+  color: $color-accent;
+}
+
 .reason {
   font-size: 14px;
   line-height: 20px;
