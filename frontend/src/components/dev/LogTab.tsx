@@ -57,9 +57,10 @@ function LogTab({ record, focusSeq }: Props) {
     document.getElementById(`turn-${focusSeq}`)?.scrollIntoView({ block: 'center' })
   }, [focusSeq])
 
-  // 평가가 있으면 버튼 입력에 판정을 붙이고, 없으면 누른 시각만 보여준다.
-  const buttons = evaluation
-    ? evaluation.recognitionEvents
+  // 평가가 끝났으면 버튼 입력에 판정을 붙이고, 아니면(평가 중·실패) 누른 시각만 보여준다.
+  const buttons =
+    evaluation?.status === 'complete'
+      ? evaluation.recognitionEvents
         .filter((event) => event.source === 'button')
         .map((event) => ({ eventId: event.eventId, atMs: event.atMs, outcome: outcomeLabels[event.outcome] }))
     : record.buttonPressEvents.map((event) => ({ eventId: event.eventId, atMs: event.pressedAtMs, outcome: null }))
