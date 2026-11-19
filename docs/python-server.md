@@ -41,7 +41,7 @@ LiveKit 에이전트는 위와 같이 별도 프로세스로 실행한다. 통�
 
 ## 프런트 연동 계약
 
-프런트(`frontend/src/lib/api.ts`, `hooks/useTrainingFlow.ts`)는 토큰 발급·LiveKit 접속·연결 상태 조회·`/finish`를 호출한다. 결과 조회(`GET /api/training/{id}`)·재시도·수동 재연결 화면은 아직 연결하지 않았다.
+프런트(`frontend/src/lib/api.ts`, `hooks/useTrainingFlow.ts`)는 토큰 발급·LiveKit 접속·연결 상태 조회·`/finish`·결과 조회·`/retry`를 호출한다. 수동 재연결(`/connection/retry`) 화면은 아직 연결하지 않았다.
 
 | 요청 | 내용 |
 | --- | --- |
