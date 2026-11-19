@@ -1,0 +1,85 @@
+@use '../styles/variables' as *;
+
+.dev {
+  flex: 1;
+  overflow-y: auto;
+}
+
+// 뒤로가기 줄은 제자리(위 50px, 왼쪽 14px)에 고정하고,
+// 뒤에 배경색 띠를 깔아 스크롤되는 내용이 그 밑으로 지나가면 가려지게 한다.
+.back {
+  position: absolute;
+  top: 50px;
+  right: 0;
+  left: 14px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: -50px;
+    right: 0;
+    bottom: -10px;
+    left: -14px;
+    z-index: -1;
+    background: $color-bg;
+  }
+}
+
+.title {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 24px;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 102px $side-padding 40px;
+}
+
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.scenario {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 27px;
+}
+
+.meta,
+.empty {
+  font-size: 15px;
+  line-height: 22px;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.tab {
+  min-height: 46px;
+  margin-bottom: -1px;
+  border-bottom: 3px solid transparent;
+  font-size: 16px;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.active {
+  border-bottom-color: $color-accent;
+  font-weight: 700;
+  color: $color-text;
+}

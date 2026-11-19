@@ -7,6 +7,7 @@ import PreventionPage from './PreventionPage.tsx'
 import SettingsPage from './SettingsPage.tsx'
 import TrainingPage from './TrainingPage.tsx'
 import WrongNoteDetailPage from './WrongNoteDetailPage.tsx'
+import DevEvaluationPage from './DevEvaluationPage.tsx'
 import FaqPage from './FaqPage.tsx'
 import SettingsProfilePage from './SettingsProfilePage.tsx'
 import SettingsPermissionsPage from './SettingsPermissionsPage.tsx'
@@ -27,6 +28,7 @@ export const router = createBrowserRouter([
       },
       { path: '/training', element: <TrainingPage /> },
       { path: '/wrong-notes/:id', element: <WrongNoteDetailPage /> },
+      { path: '/wrong-notes/:id/dev', element: <DevEvaluationPage /> },
       { path: '/settings/faq', element: <FaqPage /> },
       { path: '/settings/profile', element: <SettingsProfilePage /> },
       { path: '/settings/permissions', element: <SettingsPermissionsPage /> },
