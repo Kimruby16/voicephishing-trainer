@@ -488,7 +488,7 @@ function TutorialPage() {
                 className={styles.permissionButton}
                 onClick={askNotificationOrNext}
               >
-                나중에
+                건너뛰기
               </Button>
               <Button
                 size="medium"
@@ -518,7 +518,7 @@ function TutorialPage() {
                 className={styles.permissionButton}
                 onClick={closeNotificationAsk}
               >
-                나중에
+                건너뛰기
               </Button>
               <Button
                 size="medium"
