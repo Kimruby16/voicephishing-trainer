@@ -117,10 +117,10 @@ function TrainingPage() {
           description="끝내도 언제든 다시 훈련할 수 있어요"
           actions={
             <>
-              <Button variant="secondary" size="medium" onClick={confirmQuit}>
+              <Button variant="secondary" size="medium" className={styles.permissionButton} onClick={confirmQuit}>
                 훈련 종료
               </Button>
-              <Button size="medium" onClick={closeQuit}>
+              <Button size="medium" className={`${styles.permissionButton} ${styles.permissionButtonPrimary}`} onClick={closeQuit}>
                 계속하기
               </Button>
             </>
