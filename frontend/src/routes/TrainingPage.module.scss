@@ -6,6 +6,11 @@
   line-height: 28px;
 }
 
+// 노란 버튼은 같은 굵기여도 얇아 보여서 조금 더 굵게
+.permissionButtonPrimary {
+  font-weight: 670;
+}
+
 // 두 버튼 사이: 팝업 기본 간격 10px에 더해지는 값
 .permissionButton + .permissionButton {
   margin-left: 6px;

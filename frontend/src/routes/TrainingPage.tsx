@@ -175,11 +175,11 @@ function TrainingPage() {
                 훈련 종료
               </Button>
               {micAsk === 'ask' ? (
-                <Button size="medium" className={styles.permissionButton} onClick={allowMicrophone}>
+                <Button size="medium" className={`${styles.permissionButton} ${styles.permissionButtonPrimary}`} onClick={allowMicrophone}>
                   허용하기
                 </Button>
               ) : (
-                <Button size="medium" className={styles.permissionButton} onClick={() => void openAppSettings()}>
+                <Button size="medium" className={`${styles.permissionButton} ${styles.permissionButtonPrimary}`} onClick={() => void openAppSettings()}>
                   설정으로 이동
                 </Button>
               )}

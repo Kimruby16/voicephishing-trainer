@@ -492,7 +492,7 @@ function TutorialPage() {
               </Button>
               <Button
                 size="medium"
-                className={styles.permissionButton}
+                className={`${styles.permissionButton} ${styles.permissionButtonPrimary}`}
                 onClick={allowMicrophone}
               >
                 허용하기
@@ -522,7 +522,7 @@ function TutorialPage() {
               </Button>
               <Button
                 size="medium"
-                className={styles.permissionButton}
+                className={`${styles.permissionButton} ${styles.permissionButtonPrimary}`}
                 onClick={allowNotification}
               >
                 허용하기
