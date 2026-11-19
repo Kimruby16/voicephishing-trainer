@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import Button from "../components/ui/Button.tsx";
 import Modal from "../components/ui/Modal.tsx";
@@ -88,7 +88,8 @@ const PROGRESS: Record<Step, number> = {
 // 잠시 보여준 뒤 다음 단계로 자동으로 넘어가는 화면
 const AUTO_NEXT: Partial<Record<Step, { next: Step; ms: number }>> = {
   incoming: { next: "incomingHint", ms: 1500 },
-  callListen: { next: "callRedFlag", ms: 3000 },
+  // 통화 음성(17.4초)이 끝난 뒤에 위험 신호 화면을 띄운다.
+  callListen: { next: "callRedFlag", ms: 17600 },
   callRedFlag: { next: "volume", ms: 4000 },
   wellDone: { next: "safety", ms: 2500 },
 };
@@ -141,6 +142,7 @@ function TutorialPage() {
   // 전체 화면 알림이 이미 켜져 있으면 11번(설정 안내) 화면을 보지 않는다.
   const [fullScreenNeeded, setFullScreenNeeded] = useState(true);
   const seconds = useCallTimer(connectedAt);
+  const audioRef = useRef<HTMLAudioElement>(null);
 
   useEffect(() => {
     if (replay) return;
@@ -163,6 +165,11 @@ function TutorialPage() {
     const timer = setTimeout(() => setStep(next), auto.ms);
     return () => clearTimeout(timer);
   }, [step, replay]);
+
+  // 통화 화면(듣기·위험 신호)을 벗어나면 통화 음성을 멈춘다.
+  useEffect(() => {
+    if (step !== "callListen" && step !== "callRedFlag") audioRef.current?.pause();
+  }, [step]);
 
   // 소리 버튼 두 개 누르기: 누른 그림을 잠깐 보여준 뒤 다음으로
   useEffect(() => {
@@ -204,12 +211,22 @@ function TutorialPage() {
       setStep("choice");
       return;
     }
+    // 위험 신호 화면에서 듣기 화면으로 돌아가면 음성도 처음부터 다시 튼다.
+    if (step === "callRedFlag" && audioRef.current) {
+      audioRef.current.currentTime = 0;
+      void audioRef.current.play().catch(() => {});
+    }
     const previous =
       step === "incomingHint" ? "start" : ORDER[ORDER.indexOf(step) - 1];
     if (previous) setStep(previous);
   };
 
+  // 휴대폰 앱은 누르지 않은 소리 재생을 막을 수 있어서, 받기 버튼을 누를 때 재생을 시작한다.
   const accept = () => {
+    if (audioRef.current) {
+      audioRef.current.currentTime = 0;
+      void audioRef.current.play().catch(() => {});
+    }
     setConnectedAt(Date.now());
     setStep("callListen");
   };
@@ -294,6 +311,7 @@ function TutorialPage() {
   return (
     <div className={styles.tutorial}>
       {header}
+      <audio ref={audioRef} src="/assets/audio/tutorial-call.mp3" preload="auto" />
 
       {step === "intro" && <TutorialIntro onStart={startTutorial} />}
 
@@ -390,6 +408,11 @@ function TutorialPage() {
                 뭐라고 하는지
                 <br />
                 <em>들어볼까요?</em>
+              </p>
+              <p className={styles.audioSource}>
+                금융감독원에 신고된 실제 사례를
+                <br />
+                바탕으로 AI 목소리로 만들었어요
               </p>
             </TutorialGuide>
           ) : (
