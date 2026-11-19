@@ -4,7 +4,6 @@ import BackButton from '../components/ui/BackButton.tsx'
 import Button from '../components/ui/Button.tsx'
 import { isDevMode } from '../lib/devMode.ts'
 import { loadResults } from '../lib/resultStorage.ts'
-import { mockScenario } from '../mocks/scenario.ts'
 import styles from './WrongNoteDetailPage.module.scss'
 
 const formatDate = (iso: string) => {
@@ -30,7 +29,7 @@ function WrongNoteDetailPage() {
           {results.length - resultIndex}회차 · {formatDate(result.endedAt)}
         </span>
       </div>
-      <TrainingResultView scenario={mockScenario} result={result} />
+      <TrainingResultView result={result} />
       {isDevMode() && (
         <div className={styles.dev}>
           <Button variant="secondary" size="medium" onClick={() => navigate(`/wrong-notes/${result.id}/dev`)}>

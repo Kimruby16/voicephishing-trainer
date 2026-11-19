@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import type { RedFlag } from '../../types/training.ts'
+import type { RfGuide } from '../../lib/rfRules.ts'
 import styles from './RedFlagCard.module.scss'
 
 type RedFlagCardProps = {
-  redFlag: RedFlag
+  // 카드 문구(lib/rfRules.ts)와 AI가 실제로 한 말
+  redFlag: RfGuide & { quote: string }
   variant: 'missed' | 'found'
   defaultOpen?: boolean
 }
@@ -25,7 +26,7 @@ function RedFlagCard({ redFlag, variant, defaultOpen = false }: RedFlagCardProps
       {open && (
         <>
           <div className={styles.quote}>
-            <p>{redFlag.quote}</p>
+            <p>"{redFlag.quote}"</p>
             {/* 실제 음성은 백엔드 연결 후 재생한다. */}
             <button type="button" className={styles.replay}>
               <img src="/assets/icons/result-speaker.svg" alt="" />

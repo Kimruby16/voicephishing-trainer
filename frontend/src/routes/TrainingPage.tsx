@@ -8,6 +8,7 @@ import InCall from '../components/training/InCall.tsx'
 import CallEnded from '../components/training/CallEnded.tsx'
 import TrainingResultView from '../components/training/TrainingResultView.tsx'
 import TrainingPaused from '../components/training/TrainingPaused.tsx'
+import TrainingAnalyzing from '../components/training/TrainingAnalyzing.tsx'
 import Modal from '../components/ui/Modal.tsx'
 import Button from '../components/ui/Button.tsx'
 import { isNative, stopRinging } from '../lib/native.ts'
@@ -18,8 +19,21 @@ import styles from './TrainingPage.module.scss'
 type MicAsk = 'ask' | 'settings'
 
 function TrainingPage() {
-  const { scenario, session, connectedAt, endedAt, result, callError, accept, hangUp, quit, markRedFlag, goHome } =
-    useTrainingFlow()
+  const {
+    scenario,
+    session,
+    connectedAt,
+    endedAt,
+    result,
+    retryable,
+    callError,
+    accept,
+    hangUp,
+    quit,
+    markRedFlag,
+    retryEvaluation,
+    goHome,
+  } = useTrainingFlow()
   const [redFlagCount, setRedFlagCount] = useState(0)
   const [micAsk, setMicAsk] = useState<MicAsk | null>(null)
   // LiveKit 재연결을 3번 실패하면 띄운다. (LiveKit 연결 시 true로 바꾸는 부분을 붙인다)
@@ -103,7 +117,10 @@ function TrainingPage() {
       {phase === 'ended' && (
         <CallEnded callerName={scenario.callerName} callerNumber={scenario.callerNumber} seconds={endedSeconds} />
       )}
-      {phase === 'result' && result && <TrainingResultView scenario={scenario} result={result} onNext={goHome} />}
+      {phase === 'analyzing' && <TrainingAnalyzing />}
+      {phase === 'result' && result && (
+        <TrainingResultView result={result} onNext={goHome} onRetry={retryable ? retryEvaluation : undefined} />
+      )}
       {phase === 'paused' && <TrainingPaused onConfirm={goHome} />}
 
       {/* 통화 중 뒤로가기: 그만둘지 묻는다. 빨간 끊기 버튼은 묻지 않고 바로 끊는다(의심해서 끊음). */}
