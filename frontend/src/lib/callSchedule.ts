@@ -5,9 +5,6 @@ import { mockScenario } from '../mocks/scenario.ts'
 // 앱의 "아무때나 전화오기" 예약 (3단계에서 백엔드 푸시로 바뀌기 전까지 앱 혼자 정한다)
 // - 09:00 ~ 21:50 사이 무작위 시각
 // - 며칠에 한 번: 전화가 온 날로부터 1~3일 뒤 중 하루. 처음 켤 때는 오늘(시간이 남았으면)부터 3일 중 하루
-// - 테스트 빌드(npm run build:test)에서는 쓰지 않고, 앱을 벗어나면 30초 뒤 전화가 온다 (useRandomCall)
-
-export const CALL_TEST_MODE = import.meta.env.VITE_CALL_TEST === 'true'
 
 const NEXT_CALL_KEY = 'vpt.v1.nextCallAt'
 const WINDOW_START_MIN = 9 * 60
@@ -62,7 +59,7 @@ function saveNextCallAt(time: number | null) {
 // 이미 정한 시각이 아직 안 왔으면 그 시각으로 다시 등록한다 (폰을 재부팅하면 기기 알람이 지워지므로).
 // 정한 시각이 지났으면 전화가 왔거나 훈련 중이라 건너뛴 것이므로 새로 고른다 (그날 지났으면 다음 날부터).
 export function syncCallSchedule() {
-  if (!isNative || CALL_TEST_MODE) return
+  if (!isNative) return
 
   if (!loadRandomCall() || !loadTutorialDone()) {
     saveNextCallAt(null)
