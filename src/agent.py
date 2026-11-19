@@ -297,7 +297,7 @@ class DefaultAgent(Agent):
 server = AgentServer()
 
 
-@server.rtc_session(agent_name="assistant-8d0")
+@server.rtc_session(agent_name="assistant-capstone-2026")
 async def entrypoint(ctx: JobContext):
     session = AgentSession(
         # llm=inference.RealtimeModel(
