@@ -66,7 +66,8 @@ const ORDER: Step[] = [
   "choice",
 ];
 
-// 진행바 칸 수 (12칸 기준)
+// 화면 순서 번호. 진행바는 이 번호 ÷ 이 사용자가 보게 될 전체 화면 수로 찬다.
+// 완료 화면은 항상 마지막 칸이라 번호 대신 전체 수를 쓴다.
 const PROGRESS: Record<Step, number> = {
   intro: 0,
   start: 1,
@@ -137,7 +138,17 @@ function TutorialPage() {
   const [permissionAsk, setPermissionAsk] = useState<PermissionAsk | null>(
     null,
   );
+  // 전체 화면 알림이 이미 켜져 있으면 11번(설정 안내) 화면을 보지 않는다.
+  const [fullScreenNeeded, setFullScreenNeeded] = useState(true);
   const seconds = useCallTimer(connectedAt);
+
+  useEffect(() => {
+    if (replay) return;
+    void needsFullScreenSetting().then(setFullScreenNeeded);
+  }, [replay]);
+
+  // 다시 보기: 1~7번 + 완료 = 8칸 / 처음: 11번을 볼 수도 있으면 12칸, 아니면 11칸
+  const total = replay ? 8 : fullScreenNeeded ? 12 : 11;
 
   useEffect(() => {
     const auto = AUTO_NEXT[step];
@@ -272,7 +283,7 @@ function TutorialPage() {
   };
 
   const header = step !== "intro" && (
-    <TutorialHeader progress={PROGRESS[step]} onBack={back} />
+    <TutorialHeader progress={isComplete ? total : PROGRESS[step]} total={total} onBack={back} />
   );
 
   const callerProps = {
