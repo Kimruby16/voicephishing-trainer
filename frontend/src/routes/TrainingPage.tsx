@@ -18,7 +18,8 @@ import styles from './TrainingPage.module.scss'
 type MicAsk = 'ask' | 'settings'
 
 function TrainingPage() {
-  const { scenario, session, connectedAt, endedAt, result, accept, quit, markRedFlag, goHome } = useTrainingFlow()
+  const { scenario, session, connectedAt, endedAt, result, callError, accept, quit, markRedFlag, goHome } =
+    useTrainingFlow()
   const [quitOpen, setQuitOpen] = useState(false)
   const [redFlagCount, setRedFlagCount] = useState(0)
   const [micAsk, setMicAsk] = useState<MicAsk | null>(null)
@@ -32,9 +33,9 @@ function TrainingPage() {
   // 통화 중에 브라우저 뒤로가기를 누르면 이동을 막고 중단 확인 창을 띄운다.
   const blocker = useBlocker(calling)
 
+  // 기록된 입력만 안내 문구를 띄운다 (통화가 연결되기 전 입력은 버린다).
   useRedFlagKeys(calling, () => {
-    markRedFlag()
-    setRedFlagCount((count) => count + 1)
+    if (markRedFlag()) setRedFlagCount((count) => count + 1)
   })
 
   // 앱 설정에서 마이크를 켜고 돌아오면 바로 통화를 시작한다.
@@ -124,6 +125,22 @@ function TrainingPage() {
                 계속하기
               </Button>
             </>
+          }
+        />
+      )}
+
+      {calling && callError && (
+        <Modal
+          title={
+            <>
+              통화를 <em>연결하지 못했어요</em>
+            </>
+          }
+          description={callError}
+          actions={
+            <Button size="medium" className={styles.permissionButtonPrimary} onClick={goHome}>
+              홈으로
+            </Button>
           }
         />
       )}
