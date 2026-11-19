@@ -1,13 +1,38 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
+import { Room, RoomEvent, Track } from 'livekit-client'
 import { mockScenario } from '../mocks/scenario.ts'
 import { saveResult } from '../lib/resultStorage.ts'
 import { releaseLockScreen, stopRinging } from '../lib/native.ts'
+import {
+  finishTraining,
+  getConnection,
+  requestToken,
+  serverNow,
+  type ButtonPress,
+  type ConnectionStatus,
+  type FinishBody,
+  type RecordingAccess,
+  type ServerClock,
+} from '../lib/api.ts'
+import type { EndReason } from '../types/record.ts'
 import type { RedFlagId, TrainingPhase, TrainingResult, TrainingSession } from '../types/training.ts'
 
 const RESULT_DELAY_MS = 2000
+const CONNECTION_POLL_MS = 1000
+const FINISH_ATTEMPTS = 3
+const FINISH_RETRY_MS = 1000
 
 export type TrainingStartState = { startTraining: true }
+
+// 실제 통화(LiveKit 방)와 기록에 필요한 값. 화면에 그리지 않으므로 ref에 둔다.
+type LiveCall = {
+  room: Room
+  clock: ServerClock
+  // 에이전트가 기록을 시작했는지(연결 상태가 처음 connected가 됨). 그 전 버튼은 서버가 채점을 막아서 받지 않는다.
+  agentReady: boolean
+  buttons: ButtonPress[]
+}
 
 // 홈에서 navigate('/training', { state: { startTraining: true } })로 들어올 때만 세션을 만든다.
 // 새로고침이나 주소 직접 입력이면 세션이 없어서 페이지가 홈으로 보낸다.
@@ -24,6 +49,10 @@ export function useTrainingFlow() {
   const [connectedAt, setConnectedAt] = useState<number | null>(null)
   const [endedAt, setEndedAt] = useState<number | null>(null)
   const [result, setResult] = useState<TrainingResult | null>(null)
+  const [access, setAccess] = useState<RecordingAccess | null>(null)
+  const [connection, setConnection] = useState<ConnectionStatus | null>(null)
+  const [callError, setCallError] = useState<string | null>(null)
+  const callRef = useRef<LiveCall | null>(null)
 
   // 시작 신호를 지워서 새로고침하면 세션이 다시 만들어지지 않게 한다.
   useEffect(() => {
@@ -31,29 +60,43 @@ export function useTrainingFlow() {
   }, [location.state, navigate])
 
   // 앱: 훈련 화면을 벗어나면(거절·결과 확인·중단·뒤로가기 모두) 벨소리를 멈추고 잠금화면 위 표시를 해제한다.
-  // (개발 서버의 StrictMode에서는 처음에 한 번 더 실행되지만, 앱은 배포용 빌드라 화면을 떠날 때만 실행된다)
+  // 통화 중이었다면 방에서도 나간다.
+  // (개발 서버의 StrictMode에서는 처음에 한 번 더 실행되지만, 그때는 아직 방이 없다)
   useEffect(
     () => () => {
       void stopRinging()
       void releaseLockScreen()
+      void callRef.current?.room.disconnect()
+      callRef.current = null
     },
     [],
   )
 
   const phase = session?.phase
 
-  const setPhase =(next: TrainingPhase) => setSession((prev) => (prev ? { ...prev, phase: next } : prev))
+  const setPhase = (next: TrainingPhase) => setSession((prev) => (prev ? { ...prev, phase: next } : prev))
 
-  // 통화 중: 시나리오 길이가 지나면 상대가 끊는다.
+  // 통화 중: 에이전트·Gemini 연결 상태를 약 1초마다 확인한다.
   useEffect(() => {
-    if (phase !== 'calling' || connectedAt === null) return
-    const remaining = connectedAt + scenario.durationSec * 1000 - Date.now()
-    const timer = setTimeout(() => {
-      setEndedAt(Date.now())
-      setPhase('ended')
-    }, remaining)
-    return () => clearTimeout(timer)
-  }, [phase, connectedAt, scenario.durationSec])
+    if (phase !== 'calling' || !access) return
+    let stopped = false
+    const poll = async () => {
+      try {
+        const status = await getConnection(access)
+        if (stopped) return
+        if (status.status === 'connected' && callRef.current) callRef.current.agentReady = true
+        setConnection(status)
+      } catch {
+        // 한 번 실패는 넘기고 다음 조회에서 다시 확인한다.
+      }
+    }
+    void poll()
+    const timer = setInterval(poll, CONNECTION_POLL_MS)
+    return () => {
+      stopped = true
+      clearInterval(timer)
+    }
+  }, [phase, access])
 
   // 통화 종료: 2초 뒤 결과를 저장하고 결과 화면으로. 화면을 벗어나면 타이머가 취소된다.
   useEffect(() => {
@@ -77,31 +120,105 @@ export function useTrainingFlow() {
     return () => clearTimeout(timer)
   }, [phase, session, scenario.redFlags])
 
-  // 앱: 벨소리를 멈추고, 잠금화면 위에 떠 있었다면 통화가 끝날 때까지 그대로 둔다.
-  const accept = () => {
+  // 받기: 토큰 → 방 접속 → 마이크 발행. 상대 음성은 구독되는 대로 재생한다.
+  // StrictMode에서 두 번 실행되지 않도록 effect가 아니라 이 클릭 동작 안에서만 접속한다.
+  const accept = async () => {
     void stopRinging()
     setConnectedAt(Date.now())
     setPhase('calling')
+    try {
+      const { token, clock } = await requestToken()
+      const room = new Room()
+      callRef.current = { room, clock, agentReady: false, buttons: [] }
+      room.on(RoomEvent.TrackSubscribed, (track) => {
+        if (track.kind === Track.Kind.Audio) document.body.appendChild(track.attach())
+      })
+      room.on(RoomEvent.TrackUnsubscribed, (track) => track.detach().forEach((element) => element.remove()))
+      setAccess(token.recording)
+      await room.connect(token.serverUrl, token.participantToken)
+      // 접속하는 사이에 화면을 떠났으면 바로 나간다.
+      if (callRef.current?.room !== room) {
+        void room.disconnect()
+        return
+      }
+      await room.localParticipant.setMicrophoneEnabled(true)
+    } catch (error) {
+      setCallError(error instanceof Error ? error.message : '통화를 연결하지 못했어요.')
+    }
   }
 
-  const quit = () => {
+  // 종료 정보를 서버에 저장한 뒤 방에서 나간다 (에이전트가 종료 파일을 보고 마지막 전사를 저장한다).
+  // 에이전트가 기록을 시작하기 전이면 서버 기록이 생기지 않으므로 보내지 않고 나가기만 한다.
+  const endCall = async (endReason: EndReason) => {
+    const call = callRef.current
+    callRef.current = null
     setEndedAt(Date.now())
+    if (!call) return
+    let sent = false
+    if (call.agentReady && access) {
+      // 재전송은 처음과 같은 본문이어야 해서 한 번만 만든다.
+      const body: FinishBody = {
+        endReason,
+        endedAtUnixMs: serverNow(call.clock),
+        buttonPressEvents: call.buttons,
+        clockUncertaintyMs: call.clock.uncertaintyMs,
+      }
+      for (let attempt = 0; attempt < FINISH_ATTEMPTS && !sent; attempt++) {
+        try {
+          await finishTraining(access, body)
+          sent = true
+        } catch {
+          await new Promise((resolve) => setTimeout(resolve, FINISH_RETRY_MS))
+        }
+      }
+    }
+    void call.room.disconnect()
+  }
+
+  // 빨간 끊기: 의심해서 끊음. 채점 대상이라 결과로 간다. 연결 전이면 취소로 처리한다.
+  const hangUp = () => {
+    setPhase(callRef.current?.agentReady ? 'ended' : 'paused')
+    void endCall('trainee_hangup')
+  }
+
+  // 훈련 그만두기(뒤로가기 확인 창·재연결 실패 창): 결과 없이 멈춤 화면으로.
+  const quit = () => {
+    void endCall('interrupted')
     setPhase('paused')
   }
 
-  // 지금 시점에 나오고 있는 Red Flag를 찾은 것으로 기록한다.
+  // 수상한 말 표시(A+D). 서버 시계로 보정한 시각을 P1, P2… 순서로 쌓는다. 기록했으면 true.
   const markRedFlag = () => {
-    if (phase !== 'calling' || connectedAt === null) return
+    const call = callRef.current
+    if (phase !== 'calling' || connectedAt === null || !call?.agentReady) return false
+    call.buttons.push({ eventId: `P${call.buttons.length + 1}`, pressedAtUnixMs: serverNow(call.clock) })
+
+    // 임시 결과용 시간대 판정 (5단계에서 서버 평가로 바꾼다)
     const elapsedSec = (Date.now() - connectedAt) / 1000
     const current = scenario.redFlags.find((flag) => elapsedSec >= flag.startSec && elapsedSec < flag.endSec)
-    if (!current) return
-    const id: RedFlagId = current.id
-    setSession((prev) =>
-      prev && !prev.foundRedFlags.includes(id) ? { ...prev, foundRedFlags: [...prev.foundRedFlags, id] } : prev,
-    )
+    if (current) {
+      const id: RedFlagId = current.id
+      setSession((prev) =>
+        prev && !prev.foundRedFlags.includes(id) ? { ...prev, foundRedFlags: [...prev.foundRedFlags, id] } : prev,
+      )
+    }
+    return true
   }
 
   const goHome = () => navigate('/', { replace: true })
 
-  return { scenario, session, connectedAt, endedAt, result, accept, quit, markRedFlag, goHome }
+  return {
+    scenario,
+    session,
+    connectedAt,
+    endedAt,
+    result,
+    connection,
+    callError,
+    accept,
+    hangUp,
+    quit,
+    markRedFlag,
+    goHome,
+  }
 }

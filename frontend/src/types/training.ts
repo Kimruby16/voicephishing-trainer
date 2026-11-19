@@ -17,8 +17,6 @@ export type Scenario = {
   id: string
   callerName: string
   callerNumber: string
-  // Mock 통화 길이(초). 이 시간이 지나면 상대가 전화를 끊는다.
-  durationSec: number
   redFlags: RedFlag[]
 }
 

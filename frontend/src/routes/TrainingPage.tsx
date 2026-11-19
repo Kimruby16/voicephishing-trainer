@@ -18,8 +18,8 @@ import styles from './TrainingPage.module.scss'
 type MicAsk = 'ask' | 'settings'
 
 function TrainingPage() {
-  const { scenario, session, connectedAt, endedAt, result, accept, quit, markRedFlag, goHome } = useTrainingFlow()
-  const [quitOpen, setQuitOpen] = useState(false)
+  const { scenario, session, connectedAt, endedAt, result, callError, accept, hangUp, quit, markRedFlag, goHome } =
+    useTrainingFlow()
   const [redFlagCount, setRedFlagCount] = useState(0)
   const [micAsk, setMicAsk] = useState<MicAsk | null>(null)
   // LiveKit 재연결을 3번 실패하면 띄운다. (LiveKit 연결 시 true로 바꾸는 부분을 붙인다)
@@ -32,9 +32,9 @@ function TrainingPage() {
   // 통화 중에 브라우저 뒤로가기를 누르면 이동을 막고 중단 확인 창을 띄운다.
   const blocker = useBlocker(calling)
 
+  // 기록된 입력만 안내 문구를 띄운다 (통화가 연결되기 전 입력은 버린다).
   useRedFlagKeys(calling, () => {
-    markRedFlag()
-    setRedFlagCount((count) => count + 1)
+    if (markRedFlag()) setRedFlagCount((count) => count + 1)
   })
 
   // 앱 설정에서 마이크를 켜고 돌아오면 바로 통화를 시작한다.
@@ -71,7 +71,6 @@ function TrainingPage() {
   }
 
   const closeQuit = () => {
-    setQuitOpen(false)
     if (blocker.state === 'blocked') blocker.reset()
   }
 
@@ -98,7 +97,7 @@ function TrainingPage() {
           callerNumber={scenario.callerNumber}
           seconds={seconds}
           redFlagCount={redFlagCount}
-          onEnd={() => setQuitOpen(true)}
+          onEnd={hangUp}
         />
       )}
       {phase === 'ended' && (
@@ -107,7 +106,8 @@ function TrainingPage() {
       {phase === 'result' && result && <TrainingResultView scenario={scenario} result={result} onNext={goHome} />}
       {phase === 'paused' && <TrainingPaused onConfirm={goHome} />}
 
-      {calling && (quitOpen || blocker.state === 'blocked') && (
+      {/* 통화 중 뒤로가기: 그만둘지 묻는다. 빨간 끊기 버튼은 묻지 않고 바로 끊는다(의심해서 끊음). */}
+      {calling && blocker.state === 'blocked' && (
         <Modal
           title={
             <>
@@ -124,6 +124,22 @@ function TrainingPage() {
                 계속하기
               </Button>
             </>
+          }
+        />
+      )}
+
+      {calling && callError && (
+        <Modal
+          title={
+            <>
+              통화를 <em>연결하지 못했어요</em>
+            </>
+          }
+          description={callError}
+          actions={
+            <Button size="medium" className={styles.permissionButtonPrimary} onClick={goHome}>
+              홈으로
+            </Button>
           }
         />
       )}

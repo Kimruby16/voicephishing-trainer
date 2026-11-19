@@ -6,7 +6,6 @@ export const mockScenario: Scenario = {
   id: 'scenario-prosecutor-01',
   callerName: '홍길동',
   callerNumber: '010-1234-5678',
-  durationSec: 55,
   redFlags: [
     {
       id: 'RF01',
