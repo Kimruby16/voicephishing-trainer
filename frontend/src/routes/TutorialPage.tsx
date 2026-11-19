@@ -620,12 +620,6 @@ function TutorialPage() {
                 </button>
               )}
             </label>
-
-            {!agreed && (
-              <p className={styles.lockedHint}>
-                입력칸을 누르면 동의 내용을 먼저 보여드려요
-              </p>
-            )}
           </div>
         </TutorialScreen>
       )}
