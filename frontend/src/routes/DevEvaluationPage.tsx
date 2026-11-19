@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
+import DiagnosisTab from '../components/dev/DiagnosisTab.tsx'
 import LogTab from '../components/dev/LogTab.tsx'
 import SummaryTab from '../components/dev/SummaryTab.tsx'
 import BackButton from '../components/ui/BackButton.tsx'
@@ -104,6 +105,7 @@ function DevEvaluationPage() {
               />
             )}
             {tab === 'log' && <LogTab record={record} focusSeq={focusSeq} />}
+            {tab === 'diagnosis' && <DiagnosisTab record={record} />}
           </>
         )}
       </div>
