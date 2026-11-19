@@ -15,6 +15,7 @@ import { useCallTimer } from "../hooks/useCallTimer.ts";
 import { useRedFlagKeys } from "../hooks/useRedFlagKeys.ts";
 import {
   loadAgeConfirmed,
+  loadRandomCall,
   saveAgeConfirmed,
   saveProfile,
   saveProfileConsent,
@@ -116,7 +117,7 @@ function CheckCircle({ checked }: { checked: boolean }) {
   );
 }
 
-// 처음 실행하면 인트로부터, 도움말에서 다시 보면 2번(시작) 화면부터 보여준다.
+// 처음 실행하면 인트로부터, 설정에서 다시 보면 2번(시작) 화면부터 7번(잘하셨어요)까지만 보여준다.
 function TutorialPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -141,9 +142,16 @@ function TutorialPage() {
   useEffect(() => {
     const auto = AUTO_NEXT[step];
     if (!auto) return;
-    const timer = setTimeout(() => setStep(auto.next), auto.ms);
+    // 다시 보기는 소리 버튼 누르는 법까지만: 잘하셨어요 다음 바로 완료 화면
+    const next =
+      replay && step === "wellDone"
+        ? loadRandomCall()
+          ? "completeOn"
+          : "completeOff"
+        : auto.next;
+    const timer = setTimeout(() => setStep(next), auto.ms);
     return () => clearTimeout(timer);
-  }, [step]);
+  }, [step, replay]);
 
   // 소리 버튼 두 개 누르기: 누른 그림을 잠깐 보여준 뒤 다음으로
   useEffect(() => {
@@ -175,6 +183,10 @@ function TutorialPage() {
   const back = () => {
     if (step === "start" && replay) {
       navigate(-1);
+      return;
+    }
+    if (isComplete && replay) {
+      setStep("volume");
       return;
     }
     if (isComplete || step === "fullScreen") {
