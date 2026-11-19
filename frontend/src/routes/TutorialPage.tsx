@@ -10,6 +10,7 @@ import TutorialGuide from "../components/training/TutorialGuide.tsx";
 import IncomingCall from "../components/training/IncomingCall.tsx";
 import InCall from "../components/training/InCall.tsx";
 import guide from "../components/training/TutorialGuide.module.scss";
+import { formatBirth } from "../lib/birth.ts";
 import { useCallTimer } from "../hooks/useCallTimer.ts";
 import { useRedFlagKeys } from "../hooks/useRedFlagKeys.ts";
 import {
@@ -104,14 +105,6 @@ const fullScreenSteps = [
   '"설정으로 이동" 버튼을 누르면 설정이 열려요',
   "표시된 스위치를 켜주세요",
 ];
-
-// 숫자만 남겨 1965.03.12 모양으로 맞춘다.
-function formatBirth(value: string) {
-  const digits = value.replace(/\D/g, "").slice(0, 8);
-  return [digits.slice(0, 4), digits.slice(4, 6), digits.slice(6, 8)]
-    .filter(Boolean)
-    .join(".");
-}
 
 function CheckCircle({ checked }: { checked: boolean }) {
   return checked ? (
