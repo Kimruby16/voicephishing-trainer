@@ -1,0 +1,119 @@
+import { isDevMode } from './devMode.ts'
+import { isNative } from './native.ts'
+import type { EndReason, TrainingRecord } from '../types/record.ts'
+
+// 백엔드(backend/server.py) 호출 모음. 요청·응답 원본 정의: backend/models.py
+// 주소를 바꾸려면 frontend/.env.local에 VITE_API_URL을 넣는다.
+const API_URL = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:3001'
+const APP_VERSION = '0.0.0'
+
+export class ApiError extends Error {
+  status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+// 토큰 응답의 recording. 기록·연결 API에 Bearer로 쓴다.
+export type RecordingAccess = {
+  trainingId: string
+  recordToken: string
+  serverTimeUnixMs: number
+}
+
+export type TokenResponse = {
+  serverUrl: string
+  participantToken: string
+  roomName: string
+  participantIdentity: string
+  recording: RecordingAccess
+}
+
+// 기기 시계와 서버 시계 차이. 토큰 요청 왕복으로 추정한다.
+export type ServerClock = {
+  offsetMs: number
+  uncertaintyMs: number
+}
+
+export type ButtonPress = { eventId: string; pressedAtUnixMs: number }
+
+export type FinishBody = {
+  endReason: EndReason
+  endedAtUnixMs: number
+  buttonPressEvents: ButtonPress[]
+  clockUncertaintyMs: number
+}
+
+export type RecordStatus = {
+  status: 'recording' | 'processing' | 'saved' | 'partial' | 'error'
+  record?: TrainingRecord | null
+  error?: string | null
+  code?: string | null
+}
+
+export type ConnectionStatus = {
+  status: 'connecting' | 'connected' | 'reconnecting' | 'retry_exhausted' | 'unavailable' | 'ended'
+  attempt: number
+  retryMode: 'automatic' | 'manual'
+  maxAttempts: 1 | 3
+  outageId: string | null
+  canRetry: boolean
+  code: string | null
+  failureSource: 'gemini_connection' | 'agent' | null
+  retryTarget: 'gemini' | null
+}
+
+async function request<T>(path: string, init: RequestInit = {}, access?: RecordingAccess): Promise<T> {
+  const headers = new Headers(init.headers)
+  if (init.body) headers.set('Content-Type', 'application/json')
+  if (access) headers.set('Authorization', `Bearer ${access.recordToken}`)
+  const response = await fetch(`${API_URL}${path}`, { ...init, headers })
+  const data = await response.json().catch(() => null)
+  if (!response.ok) throw new ApiError(response.status, data?.error ?? `요청 실패 (${response.status})`)
+  return data as T
+}
+
+const trainingPath = (access: RecordingAccess) => `/api/training/${access.trainingId}`
+
+export async function requestToken() {
+  const startedAt = Date.now()
+  const token = await request<TokenResponse>('/api/livekit/token', {
+    method: 'POST',
+    body: JSON.stringify({
+      scenarioId: 'scenario-prosecutor-01',
+      client: { appVersion: APP_VERSION, buildType: isDevMode() ? 'dev' : 'release', platform: isNative ? 'android' : 'web' },
+    }),
+  })
+  const receivedAt = Date.now()
+  const clock: ServerClock = {
+    offsetMs: token.recording.serverTimeUnixMs - (startedAt + receivedAt) / 2,
+    uncertaintyMs: Math.min(60000, (receivedAt - startedAt) / 2),
+  }
+  return { token, clock }
+}
+
+// 서버 시계 기준 지금 시각 (정수 ms)
+export const serverNow = (clock: ServerClock) => Math.round(Date.now() + clock.offsetMs)
+
+// 다시 보낼 때는 처음과 같은 본문이어야 한다 (다르면 400).
+export const finishTraining = (access: RecordingAccess, body: FinishBody) =>
+  request<RecordStatus>(`${trainingPath(access)}/finish`, { method: 'POST', body: JSON.stringify(body) }, access)
+
+export const getTraining = (access: RecordingAccess) => request<RecordStatus>(trainingPath(access), {}, access)
+
+// 기록 저장·평가 실패 후 재시도 (JSON 생성 재시도. 통화 재연결과 다르다)
+export const retryTraining = (access: RecordingAccess) =>
+  request<RecordStatus>(`${trainingPath(access)}/retry`, { method: 'POST' }, access)
+
+export const getConnection = (access: RecordingAccess) =>
+  request<ConnectionStatus>(`${trainingPath(access)}/connection`, {}, access)
+
+// 자동 재연결 실패 후 사용자가 고른 재연결. 202는 접수일 뿐 성공이 아니다.
+export const retryConnection = (access: RecordingAccess, outageId: string, requestId: string) =>
+  request<{ status: 'accepted'; requestId: string }>(
+    `${trainingPath(access)}/connection/retry`,
+    { method: 'POST', body: JSON.stringify({ requestId, outageId }) },
+    access,
+  )
