@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import DiagnosisTab from '../components/dev/DiagnosisTab.tsx'
+import ExportSheet from '../components/dev/ExportSheet.tsx'
 import LogTab from '../components/dev/LogTab.tsx'
 import SummaryTab from '../components/dev/SummaryTab.tsx'
 import BackButton from '../components/ui/BackButton.tsx'
@@ -45,6 +46,7 @@ function DevEvaluationPage() {
   const [tab, setTab] = useState<Tab>('summary')
   // 요약 탭에서 누른 발언. 대화 로그 탭이 이 발언으로 스크롤한다.
   const [focusSeq, setFocusSeq] = useState<number | null>(null)
+  const [exportOpen, setExportOpen] = useState(false)
 
   if (!isDevMode()) return <Navigate to={`/wrong-notes/${id}`} replace />
 
@@ -55,6 +57,11 @@ function DevEvaluationPage() {
       <div className={styles.back}>
         <BackButton onClick={() => navigate(`/wrong-notes/${id}`)} />
         <h1 className={styles.title}>개발자 평가</h1>
+        {record && (
+          <button type="button" className={styles.export} onClick={() => setExportOpen(true)}>
+            내보내기
+          </button>
+        )}
       </div>
 
       <div className={styles.content}>
@@ -109,6 +116,8 @@ function DevEvaluationPage() {
           </>
         )}
       </div>
+
+      {record && exportOpen && <ExportSheet record={record} onClose={() => setExportOpen(false)} />}
     </div>
   )
 }
