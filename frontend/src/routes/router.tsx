@@ -4,7 +4,7 @@ import TabLayout from './TabLayout.tsx'
 import HomePage from './HomePage.tsx'
 import WrongNotesPage from './WrongNotesPage.tsx'
 import PreventionPage from './PreventionPage.tsx'
-import HelpPage from './HelpPage.tsx'
+import SettingsPage from './SettingsPage.tsx'
 import TrainingPage from './TrainingPage.tsx'
 import WrongNoteDetailPage from './WrongNoteDetailPage.tsx'
 import FaqPage from './FaqPage.tsx'
@@ -20,12 +20,12 @@ export const router = createBrowserRouter([
           { path: '/', element: <HomePage /> },
           { path: '/wrong-notes', element: <WrongNotesPage /> },
           { path: '/prevention', element: <PreventionPage /> },
-          { path: '/help', element: <HelpPage /> },
+          { path: '/settings', element: <SettingsPage /> },
         ],
       },
       { path: '/training', element: <TrainingPage /> },
       { path: '/wrong-notes/:id', element: <WrongNoteDetailPage /> },
-      { path: '/help/faq', element: <FaqPage /> },
+      { path: '/settings/faq', element: <FaqPage /> },
       { path: '/tutorial', element: <TutorialPage /> },
     ],
   },

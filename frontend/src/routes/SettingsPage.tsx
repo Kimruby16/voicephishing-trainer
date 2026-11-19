@@ -1,17 +1,17 @@
 import PageHeader from '../components/ui/PageHeader.tsx'
 import ListItem from '../components/ui/ListItem.tsx'
 import page from './TabPage.module.scss'
-import styles from './HelpPage.module.scss'
+import styles from './SettingsPage.module.scss'
 
 const items = [
   { to: '/tutorial?replay=1', icon: '/assets/icons/help-replay.svg', title: '튜토리얼 다시 보기', sub: '소리 버튼 누르는 법' },
-  { to: '/help/faq', icon: '/assets/icons/help-faq.svg', title: '자주 묻는 질문', sub: '훈련이 안전한지 궁금할 때' },
+  { to: '/settings/faq', icon: '/assets/icons/help-faq.svg', title: '자주 묻는 질문', sub: '훈련이 안전한지 궁금할 때' },
 ]
 
-function HelpPage() {
+function SettingsPage() {
   return (
     <div className={page.page}>
-      <PageHeader title="도움말" sub="궁금한 게 있으면 눌러 보세요" />
+      <PageHeader title="설정" sub="내 정보와 훈련 설정, 사용법을 볼 수 있어요" />
       <div className={page.list}>
         {items.map((item) => (
           <ListItem
@@ -32,4 +32,4 @@ function HelpPage() {
   )
 }
 
-export default HelpPage
+export default SettingsPage
