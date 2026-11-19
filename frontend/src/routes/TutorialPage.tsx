@@ -681,7 +681,7 @@ function TutorialPage() {
                 className={styles.pairButton}
                 onClick={() => setStep("completeOn")}
               >
-                나중에 할게요
+                건너뛰기
               </Button>
               <Button
                 className={styles.pairButton}
