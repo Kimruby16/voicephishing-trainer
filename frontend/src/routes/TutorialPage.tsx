@@ -88,8 +88,8 @@ const PROGRESS: Record<Step, number> = {
 // 잠시 보여준 뒤 다음 단계로 자동으로 넘어가는 화면
 const AUTO_NEXT: Partial<Record<Step, { next: Step; ms: number }>> = {
   incoming: { next: "incomingHint", ms: 1500 },
-  // 통화 음성에서 "지금 바로 안전계좌로…"가 14.6초에 시작한다.
-  callListen: { next: "callRedFlag", ms: 14600 },
+  // 통화 음성(17.4초)이 끝난 뒤에 위험 신호 화면을 띄운다.
+  callListen: { next: "callRedFlag", ms: 17600 },
   callRedFlag: { next: "volume", ms: 4000 },
   wellDone: { next: "safety", ms: 2500 },
 };
