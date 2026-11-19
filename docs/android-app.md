@@ -54,6 +54,20 @@ npx cap sync android   # 빌드 결과를 안드로이드 프로젝트로 복사
 
 웹 코드를 고쳤으면 `npm run build` → `npx cap sync android`를 다시 해야 앱에 반영된다.
 
+### 에뮬레이터에서 훈련 통화하기
+
+훈련 통화는 PC의 백엔드 API(`server.py`, 3001번)와 에이전트(`agent.py dev`)가 켜져 있어야 한다. 에뮬레이터 안의 `127.0.0.1`은 에뮬레이터 자신이라, 켤 때마다 PC 포트로 넘겨준다.
+
+```powershell
+# "emulator-5554  device"가 보이면 연결됨
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" devices
+# 에뮬레이터 3001 → PC 3001. "3001"이 출력되면 성공
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" reverse tcp:3001 tcp:3001
+```
+
+- 마이크: 에뮬레이터 `⋯`(Extended controls) → Microphone → "Virtual microphone uses host audio input"을 켠다. 실행할 때마다 꺼질 수 있다.
+- AI는 먼저 말하지 않는다. 받은 뒤 먼저 말을 건다.
+
 ## 주의
 
 - Android Studio에서 ▶만 누르면 지금 선택된 Variant로 실행된다. 실행 전에 Build Variants를 확인한다.
