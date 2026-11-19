@@ -1,0 +1,91 @@
+@use '../../styles/variables' as *;
+
+// 판정 색은 요약 탭과 같다: 정상 = 파랑, 문제 = 빨강
+$color-ok: #8ccaff;
+$color-bad: #ff9a9a;
+
+.diagnosis {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+
+  :where(dl, dd) {
+    margin: 0;
+    padding: 0;
+  }
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.heading {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 24px;
+}
+
+.alert {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid $color-bad;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+  color: $color-bad;
+}
+
+.card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 14px;
+  line-height: 20px;
+
+  dt {
+    color: $color-muted;
+    white-space: nowrap;
+  }
+
+  dd {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.rowTitle {
+  font-size: 15px;
+  font-weight: 700;
+  color: $color-text !important;
+}
+
+.ok {
+  font-weight: 600;
+  color: $color-ok;
+}
+
+.bad {
+  font-weight: 600;
+  color: $color-bad;
+}
+
+.line {
+  display: block;
+}
+
+.code {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 13px;
+  color: $color-accent;
+}
+
+.empty {
+  font-size: 15px;
+  line-height: 22px;
+  color: rgba(255, 255, 255, 0.7);
+}

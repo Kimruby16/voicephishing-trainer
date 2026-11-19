@@ -1,6 +1,8 @@
 import { Navigate, useNavigate, useParams } from 'react-router'
 import TrainingResultView from '../components/training/TrainingResultView.tsx'
 import BackButton from '../components/ui/BackButton.tsx'
+import Button from '../components/ui/Button.tsx'
+import { isDevMode } from '../lib/devMode.ts'
 import { loadResults } from '../lib/resultStorage.ts'
 import { mockScenario } from '../mocks/scenario.ts'
 import styles from './WrongNoteDetailPage.module.scss'
@@ -29,6 +31,13 @@ function WrongNoteDetailPage() {
         </span>
       </div>
       <TrainingResultView scenario={mockScenario} result={result} />
+      {isDevMode() && (
+        <div className={styles.dev}>
+          <Button variant="secondary" size="medium" onClick={() => navigate(`/wrong-notes/${result.id}/dev`)}>
+            개발자 평가 보기
+          </Button>
+        </div>
+      )}
     </>
   )
 }

@@ -26,6 +26,7 @@ type FakeCallPlugin = {
   requestMicrophonePermission(): Promise<{ granted: boolean }>
   openFullScreenIntentSettings(): Promise<void>
   openAppSettings(): Promise<void>
+  getBuildInfo(): Promise<{ dev: boolean }>
   addListener(event: 'incomingCall', listener: (call: CallEvent) => void): Promise<{ remove: () => Promise<void> }>
 }
 
@@ -50,6 +51,9 @@ export const requestNativeNotification = () => FakeCall.requestNotificationPermi
 export const requestNativeMicrophone = () => FakeCall.requestMicrophonePermission()
 export const openFullScreenIntentSettings = () => FakeCall.openFullScreenIntentSettings()
 export const openAppSettings = () => FakeCall.openAppSettings()
+
+// 개발자 앱(Android dev flavor)인지
+export const getBuildInfo = () => FakeCall.getBuildInfo()
 
 // 홈 토글: 알림 권한을 받고, 잠금화면 수신에 필요한 전체 화면 알림이 꺼져 있으면 설정 화면을 바로 연다.
 export async function requestCallPermissions() {

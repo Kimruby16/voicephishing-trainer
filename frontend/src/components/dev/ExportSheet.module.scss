@@ -1,0 +1,67 @@
+@use '../../styles/variables' as *;
+
+// Modal·ConsentSheet와 같은 어두운 막
+.dim {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: rgba(0, 0, 0, 0.62);
+}
+
+.sheet {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px $side-padding 32px;
+  border-radius: 20px 20px 0 0;
+  background: $color-bg-deep;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.title {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 28px;
+}
+
+.close {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -12px;
+
+  svg {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+.text {
+  font-size: 15px;
+  line-height: 22px;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.warn {
+  margin-bottom: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+  color: $color-accent;
+}
+
+.result {
+  font-size: 14px;
+  text-align: center;
+  color: $color-muted;
+}

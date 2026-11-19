@@ -23,6 +23,21 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
+    // 사용자 앱 / 개발자 앱. 같은 코드로 빌드하고, 개발자 앱에서만 개발자 평가 화면이 열린다.
+    // 개발자 앱은 앱 ID가 달라서 사용자 앱과 함께 설치된다. 이름은 src/dev/res/values/strings.xml
+    buildFeatures {
+        buildConfig true
+    }
+    flavorDimensions "mode"
+    productFlavors {
+        user {
+            dimension "mode"
+        }
+        dev {
+            dimension "mode"
+            applicationIdSuffix ".dev"
+        }
+    }
 }
 
 repositories {
