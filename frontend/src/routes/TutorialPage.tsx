@@ -449,7 +449,7 @@ function TutorialPage() {
 
       {step === "safety" && (
         <TutorialScreen
-          titleTop={180}
+          titleTop={170}
           title={
             <>
               훈련용 전화는
