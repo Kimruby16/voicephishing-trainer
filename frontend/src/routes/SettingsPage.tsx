@@ -1,11 +1,21 @@
 import { useState } from 'react'
 import PageHeader from '../components/ui/PageHeader.tsx'
 import ListItem from '../components/ui/ListItem.tsx'
-import { loadProfile, loadProfileConsent, loadRandomCall, saveRandomCall } from '../lib/settingsStorage.ts'
+import Modal from '../components/ui/Modal.tsx'
+import Button from '../components/ui/Button.tsx'
+import ConsentSheet from '../components/training/ConsentSheet.tsx'
+import {
+  clearProfile,
+  loadProfile,
+  loadProfileConsent,
+  loadRandomCall,
+  saveRandomCall,
+} from '../lib/settingsStorage.ts'
 import { requestNotificationPermission } from '../lib/notification.ts'
 import { syncCallSchedule } from '../lib/callSchedule.ts'
 import page from './TabPage.module.scss'
 import home from './HomePage.module.scss'
+import modal from './TrainingPage.module.scss'
 import styles from './SettingsPage.module.scss'
 
 const guideItems = [
@@ -23,8 +33,16 @@ function ItemIcon({ src }: { src: string }) {
 
 function SettingsPage() {
   const [randomCall, setRandomCall] = useState(loadRandomCall)
-  const consented = loadProfileConsent()
+  const [consented, setConsented] = useState(loadProfileConsent)
   const profile = consented ? loadProfile() : null
+  const [consentOpen, setConsentOpen] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+
+  const deleteProfile = () => {
+    clearProfile()
+    setConsented(false)
+    setDeleteOpen(false)
+  }
 
   // 홈 화면 스위치와 같은 동작: 저장만 하면 전화가 예약되지 않는다.
   const toggleRandomCall = () => {
@@ -61,6 +79,18 @@ function SettingsPage() {
               {profile ? `${profile.name} · ${profile.birth}` : '아직 입력하지 않았어요'}
             </span>
           </ListItem>
+          {consented && (
+            <>
+              <ListItem onClick={() => setConsentOpen(true)} leading={<ItemIcon src="/assets/icons/settings-consent.svg" />}>
+                <span className={page.itemTitle}>동의 내용 다시 보기</span>
+                <span className={page.itemSub}>개인정보 수집·이용 동의</span>
+              </ListItem>
+              <ListItem onClick={() => setDeleteOpen(true)} leading={<ItemIcon src="/assets/icons/settings-delete.svg" />}>
+                <span className={page.itemTitle}>내 정보 지우기</span>
+                <span className={page.itemSub}>맞춤 훈련을 그만할 때</span>
+              </ListItem>
+            </>
+          )}
         </div>
       </section>
 
@@ -81,6 +111,38 @@ function SettingsPage() {
           </ListItem>
         </div>
       </section>
+
+      {consentOpen && <ConsentSheet onClose={() => setConsentOpen(false)} />}
+
+      {deleteOpen && (
+        <Modal
+          title={
+            <>
+              내 정보를 <em>지울까요?</em>
+            </>
+          }
+          description="이름·생년월일과 동의 기록이 지워져요"
+          actions={
+            <>
+              <Button
+                variant="secondary"
+                size="medium"
+                className={modal.permissionButton}
+                onClick={() => setDeleteOpen(false)}
+              >
+                취소
+              </Button>
+              <Button
+                size="medium"
+                className={`${modal.permissionButton} ${modal.permissionButtonPrimary}`}
+                onClick={deleteProfile}
+              >
+                지우기
+              </Button>
+            </>
+          }
+        />
+      )}
     </div>
   )
 }
