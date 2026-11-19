@@ -307,8 +307,73 @@ const noTargets: TrainingRecord = {
   },
 }
 
+// 4. 기록 문제: 발화 시각이 빠져(speech_timing_missing) 서버가 채점하지 않은 통화
+// RF 평가가 input_incomplete면 대응행동 평가도 behavior_rf_not_ready로 멈춘다 (record_store.py)
+const RF_NOT_READY = '기존 RF 평가를 완료한 뒤 대응행동을 평가할 수 있습니다.'
+const inputIncomplete: TrainingRecord = {
+  schemaVersion: 4,
+  trainingId: '9b8c7d6e-5f4a-4b3c-8d2e-1f0a9b8c7d6e',
+  scenario: { scenarioId: 'scenario-prosecutor-01', caseType: 'prosecutor' },
+  call: { startedAt: '2026-10-02T01:00:00.000Z', endedAt: '2026-10-02T01:00:24.000Z', endReason: 'completed' },
+  // 시각을 모르는 발언은 서버가 맨 뒤로 보낸다
+  turns: [
+    { seq: 1, speaker: 'C1', startMs: 1500, endMs: 7000, text: '서울중앙지검 수사관 김민수입니다. 고객님 명의 계좌가 범죄에 연루되었습니다.' },
+    { seq: 2, speaker: 'trainee', startMs: 8000, endMs: 10000, text: '네? 무슨 말씀이세요?' },
+    { seq: 3, speaker: 'C1', startMs: 12000, endMs: 18000, text: '자산 보호를 위해 안전계좌로 옮기셔야 합니다.' },
+    { seq: 4, speaker: 'trainee', startMs: null, endMs: null, text: '그건 못 하겠어요.' },
+  ],
+  buttonPressEvents: [{ eventId: 'P1', pressedAtMs: 14000 }],
+  redFlagEvents: [],
+  capture: { status: 'partial', issues: ['speech_timing_missing'], buttonClockUncertaintyMs: 130 },
+  evaluation: {
+    status: 'input_incomplete',
+    scoreStatus: 'unavailable',
+    ruleVersion: 'rf-v3',
+    model: MODEL,
+    code: 'evaluation_input_incomplete',
+    error: '전사·재생·발화 시간 기록이 불완전해 평가할 수 없습니다.',
+    latencyMs: 3,
+    score: null,
+    maxScore: 40,
+    responseBehaviorScore: null,
+    totalScore: null,
+    responseBehavior: {
+      status: 'input_incomplete',
+      scoreStatus: 'unavailable',
+      ruleVersion: 'response-behavior-v1',
+      model: null,
+      code: 'behavior_rf_not_ready',
+      error: RF_NOT_READY,
+      latencyMs: null,
+      score: null,
+      maxScore: 60,
+      suspicionExpression: { status: 'input_incomplete', code: 'behavior_rf_not_ready', error: RF_NOT_READY, found: null, evidence: [], score: null, maxScore: 20 },
+      refusalEvaluation: {
+        status: 'input_incomplete',
+        scoreStatus: 'unavailable',
+        code: 'behavior_rf_not_ready',
+        error: RF_NOT_READY,
+        totalEligibleUtterances: null,
+        successfulUtterances: null,
+        score: null,
+        maxScore: 40,
+        items: [],
+        excludedItems: [],
+      },
+    },
+    totalSegments: null,
+    foundSegments: null,
+    missedSeqs: [],
+    falsePositiveCount: null,
+    segments: [],
+    recognitionEvents: [],
+  },
+}
+
+// 'dev-incomplete'는 오답노트 목록에 없고 주소(/wrong-notes/dev-incomplete/dev)로만 연다
 export const devRecords: Record<string, TrainingRecord> = {
   'initial-3': normal,
   'initial-2': behaviorError,
   'initial-1': noTargets,
+  'dev-incomplete': inputIncomplete,
 }
