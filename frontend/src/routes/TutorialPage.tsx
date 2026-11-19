@@ -101,7 +101,7 @@ const safetyItems = [
 ];
 
 const fullScreenSteps = [
-  "아래 버튼을 누르면 설정이 열려요",
+  '"설정으로 이동" 버튼을 누르면 설정이 열려요',
   "표시된 스위치를 켜주세요",
 ];
 
