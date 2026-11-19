@@ -5,18 +5,23 @@ import { mockScenario } from '../mocks/scenario.ts'
 import { saveResult } from '../lib/resultStorage.ts'
 import { releaseLockScreen, stopRinging } from '../lib/native.ts'
 import {
+  finishTraining,
   getConnection,
   requestToken,
   serverNow,
   type ButtonPress,
   type ConnectionStatus,
+  type FinishBody,
   type RecordingAccess,
   type ServerClock,
 } from '../lib/api.ts'
+import type { EndReason } from '../types/record.ts'
 import type { RedFlagId, TrainingPhase, TrainingResult, TrainingSession } from '../types/training.ts'
 
 const RESULT_DELAY_MS = 2000
 const CONNECTION_POLL_MS = 1000
+const FINISH_ATTEMPTS = 3
+const FINISH_RETRY_MS = 1000
 
 export type TrainingStartState = { startTraining: true }
 
@@ -70,17 +75,6 @@ export function useTrainingFlow() {
   const phase = session?.phase
 
   const setPhase = (next: TrainingPhase) => setSession((prev) => (prev ? { ...prev, phase: next } : prev))
-
-  // 통화 중: 시나리오 길이가 지나면 상대가 끊는다.
-  useEffect(() => {
-    if (phase !== 'calling' || connectedAt === null) return
-    const remaining = connectedAt + scenario.durationSec * 1000 - Date.now()
-    const timer = setTimeout(() => {
-      setEndedAt(Date.now())
-      setPhase('ended')
-    }, remaining)
-    return () => clearTimeout(timer)
-  }, [phase, connectedAt, scenario.durationSec])
 
   // 통화 중: 에이전트·Gemini 연결 상태를 약 1초마다 확인한다.
   useEffect(() => {
@@ -153,8 +147,43 @@ export function useTrainingFlow() {
     }
   }
 
-  const quit = () => {
+  // 종료 정보를 서버에 저장한 뒤 방에서 나간다 (에이전트가 종료 파일을 보고 마지막 전사를 저장한다).
+  // 에이전트가 기록을 시작하기 전이면 서버 기록이 생기지 않으므로 보내지 않고 나가기만 한다.
+  const endCall = async (endReason: EndReason) => {
+    const call = callRef.current
+    callRef.current = null
     setEndedAt(Date.now())
+    if (!call) return
+    let sent = false
+    if (call.agentReady && access) {
+      // 재전송은 처음과 같은 본문이어야 해서 한 번만 만든다.
+      const body: FinishBody = {
+        endReason,
+        endedAtUnixMs: serverNow(call.clock),
+        buttonPressEvents: call.buttons,
+        clockUncertaintyMs: call.clock.uncertaintyMs,
+      }
+      for (let attempt = 0; attempt < FINISH_ATTEMPTS && !sent; attempt++) {
+        try {
+          await finishTraining(access, body)
+          sent = true
+        } catch {
+          await new Promise((resolve) => setTimeout(resolve, FINISH_RETRY_MS))
+        }
+      }
+    }
+    void call.room.disconnect()
+  }
+
+  // 빨간 끊기: 의심해서 끊음. 채점 대상이라 결과로 간다. 연결 전이면 취소로 처리한다.
+  const hangUp = () => {
+    setPhase(callRef.current?.agentReady ? 'ended' : 'paused')
+    void endCall('trainee_hangup')
+  }
+
+  // 훈련 그만두기(뒤로가기 확인 창·재연결 실패 창): 결과 없이 멈춤 화면으로.
+  const quit = () => {
+    void endCall('interrupted')
     setPhase('paused')
   }
 
@@ -178,5 +207,18 @@ export function useTrainingFlow() {
 
   const goHome = () => navigate('/', { replace: true })
 
-  return { scenario, session, connectedAt, endedAt, result, connection, callError, accept, quit, markRedFlag, goHome }
+  return {
+    scenario,
+    session,
+    connectedAt,
+    endedAt,
+    result,
+    connection,
+    callError,
+    accept,
+    hangUp,
+    quit,
+    markRedFlag,
+    goHome,
+  }
 }

@@ -18,9 +18,8 @@ import styles from './TrainingPage.module.scss'
 type MicAsk = 'ask' | 'settings'
 
 function TrainingPage() {
-  const { scenario, session, connectedAt, endedAt, result, callError, accept, quit, markRedFlag, goHome } =
+  const { scenario, session, connectedAt, endedAt, result, callError, accept, hangUp, quit, markRedFlag, goHome } =
     useTrainingFlow()
-  const [quitOpen, setQuitOpen] = useState(false)
   const [redFlagCount, setRedFlagCount] = useState(0)
   const [micAsk, setMicAsk] = useState<MicAsk | null>(null)
   // LiveKit 재연결을 3번 실패하면 띄운다. (LiveKit 연결 시 true로 바꾸는 부분을 붙인다)
@@ -72,7 +71,6 @@ function TrainingPage() {
   }
 
   const closeQuit = () => {
-    setQuitOpen(false)
     if (blocker.state === 'blocked') blocker.reset()
   }
 
@@ -99,7 +97,7 @@ function TrainingPage() {
           callerNumber={scenario.callerNumber}
           seconds={seconds}
           redFlagCount={redFlagCount}
-          onEnd={() => setQuitOpen(true)}
+          onEnd={hangUp}
         />
       )}
       {phase === 'ended' && (
@@ -108,7 +106,8 @@ function TrainingPage() {
       {phase === 'result' && result && <TrainingResultView scenario={scenario} result={result} onNext={goHome} />}
       {phase === 'paused' && <TrainingPaused onConfirm={goHome} />}
 
-      {calling && (quitOpen || blocker.state === 'blocked') && (
+      {/* 통화 중 뒤로가기: 그만둘지 묻는다. 빨간 끊기 버튼은 묻지 않고 바로 끊는다(의심해서 끊음). */}
+      {calling && blocker.state === 'blocked' && (
         <Modal
           title={
             <>
