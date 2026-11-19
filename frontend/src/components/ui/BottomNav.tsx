@@ -6,7 +6,7 @@ const tabs = [
   { to: '/', label: '홈', icon: '/assets/icons/nav-home.svg' },
   { to: '/wrong-notes', label: '오답노트', icon: '/assets/icons/nav-wrong-note.svg' },
   { to: '/prevention', label: '예방수칙', icon: '/assets/icons/nav-prevention.svg' },
-  { to: '/help', label: '도움말', icon: '/assets/icons/nav-help.svg' },
+  { to: '/settings', label: '설정', icon: '/assets/icons/nav-settings.svg' },
 ]
 
 function BottomNav() {

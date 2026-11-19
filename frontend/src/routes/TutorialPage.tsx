@@ -10,10 +10,12 @@ import TutorialGuide from "../components/training/TutorialGuide.tsx";
 import IncomingCall from "../components/training/IncomingCall.tsx";
 import InCall from "../components/training/InCall.tsx";
 import guide from "../components/training/TutorialGuide.module.scss";
+import { formatBirth } from "../lib/birth.ts";
 import { useCallTimer } from "../hooks/useCallTimer.ts";
 import { useRedFlagKeys } from "../hooks/useRedFlagKeys.ts";
 import {
   loadAgeConfirmed,
+  loadRandomCall,
   saveAgeConfirmed,
   saveProfile,
   saveProfileConsent,
@@ -64,7 +66,8 @@ const ORDER: Step[] = [
   "choice",
 ];
 
-// 진행바 칸 수 (12칸 기준)
+// 화면 순서 번호. 진행바는 이 번호 ÷ 이 사용자가 보게 될 전체 화면 수로 찬다.
+// 완료 화면은 항상 마지막 칸이라 번호 대신 전체 수를 쓴다.
 const PROGRESS: Record<Step, number> = {
   intro: 0,
   start: 1,
@@ -105,14 +108,6 @@ const fullScreenSteps = [
   "표시된 스위치를 켜주세요",
 ];
 
-// 숫자만 남겨 1965.03.12 모양으로 맞춘다.
-function formatBirth(value: string) {
-  const digits = value.replace(/\D/g, "").slice(0, 8);
-  return [digits.slice(0, 4), digits.slice(4, 6), digits.slice(6, 8)]
-    .filter(Boolean)
-    .join(".");
-}
-
 function CheckCircle({ checked }: { checked: boolean }) {
   return checked ? (
     <span className={styles.safetyCheck}>
@@ -123,7 +118,7 @@ function CheckCircle({ checked }: { checked: boolean }) {
   );
 }
 
-// 처음 실행하면 인트로부터, 도움말에서 다시 보면 2번(시작) 화면부터 보여준다.
+// 처음 실행하면 인트로부터, 설정에서 다시 보면 2번(시작) 화면부터 7번(잘하셨어요)까지만 보여준다.
 function TutorialPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -143,14 +138,31 @@ function TutorialPage() {
   const [permissionAsk, setPermissionAsk] = useState<PermissionAsk | null>(
     null,
   );
+  // 전체 화면 알림이 이미 켜져 있으면 11번(설정 안내) 화면을 보지 않는다.
+  const [fullScreenNeeded, setFullScreenNeeded] = useState(true);
   const seconds = useCallTimer(connectedAt);
+
+  useEffect(() => {
+    if (replay) return;
+    void needsFullScreenSetting().then(setFullScreenNeeded);
+  }, [replay]);
+
+  // 다시 보기: 1~7번 + 완료 = 8칸 / 처음: 11번을 볼 수도 있으면 12칸, 아니면 11칸
+  const total = replay ? 8 : fullScreenNeeded ? 12 : 11;
 
   useEffect(() => {
     const auto = AUTO_NEXT[step];
     if (!auto) return;
-    const timer = setTimeout(() => setStep(auto.next), auto.ms);
+    // 다시 보기는 소리 버튼 누르는 법까지만: 잘하셨어요 다음 바로 완료 화면
+    const next =
+      replay && step === "wellDone"
+        ? loadRandomCall()
+          ? "completeOn"
+          : "completeOff"
+        : auto.next;
+    const timer = setTimeout(() => setStep(next), auto.ms);
     return () => clearTimeout(timer);
-  }, [step]);
+  }, [step, replay]);
 
   // 소리 버튼 두 개 누르기: 누른 그림을 잠깐 보여준 뒤 다음으로
   useEffect(() => {
@@ -182,6 +194,10 @@ function TutorialPage() {
   const back = () => {
     if (step === "start" && replay) {
       navigate(-1);
+      return;
+    }
+    if (isComplete && replay) {
+      setStep("volume");
       return;
     }
     if (isComplete || step === "fullScreen") {
@@ -267,7 +283,7 @@ function TutorialPage() {
   };
 
   const header = step !== "intro" && (
-    <TutorialHeader progress={PROGRESS[step]} onBack={back} />
+    <TutorialHeader progress={isComplete ? total : PROGRESS[step]} total={total} onBack={back} />
   );
 
   const callerProps = {

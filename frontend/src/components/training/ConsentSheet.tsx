@@ -2,7 +2,8 @@ import Button from '../ui/Button.tsx'
 import styles from './ConsentSheet.module.scss'
 
 type ConsentSheetProps = {
-  onAgree: () => void
+  // 없으면 이미 동의한 사람이 다시 보는 보기 전용: 동의 버튼 대신 닫기만 보여준다.
+  onAgree?: () => void
   onClose: () => void
 }
 
@@ -68,15 +69,25 @@ function ConsentSheet({ onAgree, onClose }: ConsentSheetProps) {
         </div>
 
         <div className={styles.footer}>
-          <p className={styles.question}>위 내용에 동의하십니까?</p>
-          <div className={styles.actions}>
-            <Button size="medium" className={styles.disagree} onClick={onClose}>
-              동의하지 않음
-            </Button>
-            <Button size="medium" className={styles.agree} onClick={onAgree}>
-              동의함
-            </Button>
-          </div>
+          {onAgree ? (
+            <>
+              <p className={styles.question}>위 내용에 동의하십니까?</p>
+              <div className={styles.actions}>
+                <Button size="medium" className={styles.disagree} onClick={onClose}>
+                  동의하지 않음
+                </Button>
+                <Button size="medium" className={styles.agree} onClick={onAgree}>
+                  동의함
+                </Button>
+              </div>
+            </>
+          ) : (
+            <div className={styles.actions}>
+              <Button size="medium" className={styles.agree} onClick={onClose}>
+                닫기
+              </Button>
+            </div>
+          )}
         </div>
       </div>
     </div>

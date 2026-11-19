@@ -43,6 +43,35 @@ function saveText(key: string, value: string) {
 // 개인정보 수집·이용 동의 날짜 (동의받았다는 증빙)
 export const saveProfileConsent = () => saveText(PROFILE_CONSENT_KEY, new Date().toISOString())
 
+// 동의했는지: 동의 날짜가 저장돼 있으면 동의한 것
+export function loadProfileConsent() {
+  try {
+    return localStorage.getItem(PROFILE_CONSENT_KEY) !== null
+  } catch {
+    return false
+  }
+}
+
+type Profile = { name: string; birth: string }
+
 // 이름·생년월일. 이 휴대폰에만 저장한다.
-export const saveProfile = (profile: { name: string; birth: string }) =>
-  saveText(PROFILE_KEY, JSON.stringify(profile))
+export const saveProfile = (profile: Profile) => saveText(PROFILE_KEY, JSON.stringify(profile))
+
+export function loadProfile(): Profile | null {
+  try {
+    const saved = localStorage.getItem(PROFILE_KEY)
+    return saved ? (JSON.parse(saved) as Profile) : null
+  } catch {
+    return null
+  }
+}
+
+// 내 정보 지우기: 이름·생년월일과 동의 날짜를 함께 지운다.
+export function clearProfile() {
+  try {
+    localStorage.removeItem(PROFILE_KEY)
+    localStorage.removeItem(PROFILE_CONSENT_KEY)
+  } catch {
+    // 저장 공간이 막힌 환경에서는 지울 것도 없다.
+  }
+}

@@ -1,0 +1,26 @@
+@use '../styles/variables' as *;
+
+// 위: 뒤로가기·제목·입력칸 (스크롤), 아래: 저장하기 버튼 (튜토리얼 화면과 같은 위치)
+.profilePage {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.footer {
+  flex-shrink: 0;
+  padding: 16px $side-padding 52px;
+}
