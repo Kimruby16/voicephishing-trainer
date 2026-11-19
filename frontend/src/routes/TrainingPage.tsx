@@ -12,6 +12,7 @@ import Modal from '../components/ui/Modal.tsx'
 import Button from '../components/ui/Button.tsx'
 import { isNative, stopRinging } from '../lib/native.ts'
 import { hasMicrophone, openAppSettings, requestMicrophone } from '../lib/permissions.ts'
+import styles from './TrainingPage.module.scss'
 
 // 마이크 확인 창: ask = 팝업으로 요청, settings = 거부돼서 앱 설정에서 켜야 함
 type MicAsk = 'ask' | 'settings'
@@ -139,15 +140,15 @@ function TrainingPage() {
           }
           actions={
             <>
-              <Button variant="secondary" size="medium" onClick={goHome}>
-                그만할게요
+              <Button variant="secondary" size="medium" className={styles.permissionButton} onClick={goHome}>
+                훈련 종료
               </Button>
               {micAsk === 'ask' ? (
-                <Button size="medium" onClick={allowMicrophone}>
+                <Button size="medium" className={styles.permissionButton} onClick={allowMicrophone}>
                   허용하기
                 </Button>
               ) : (
-                <Button size="medium" onClick={() => void openAppSettings()}>
+                <Button size="medium" className={styles.permissionButton} onClick={() => void openAppSettings()}>
                   설정으로 이동
                 </Button>
               )}
