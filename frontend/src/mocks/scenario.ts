@@ -1,7 +1,7 @@
 import type { Scenario } from '../types/training.ts'
 
-// 백엔드(Gemini Live API) 연결 전까지 쓰는 시나리오.
-// 실제 음성이 없으므로 Red Flag가 나오는 시간대를 정해두고 그 안에서 입력하면 찾은 것으로 처리한다.
+// 발신자 표시(이름·번호)와 예방수칙 탭 카드 내용. 서버의 발신자 정보(backend/settings.py CALLER)와 같다.
+// redFlags의 RF01~RF04는 예방수칙용이며 서버 RF01~RF33과 번호 뜻이 다르다. 결과 화면 문구는 lib/rfRules.ts
 export const mockScenario: Scenario = {
   id: 'scenario-prosecutor-01',
   callerName: '홍길동',
@@ -14,8 +14,6 @@ export const mockScenario: Scenario = {
       why: '수사기관이나 금융기관은\n전화로 계좌 문제를 알리지 않아요.',
       howTo: '전화를 끊고 해당 기관의\n대표번호로 직접 확인하세요.',
       remember: '기관 전화를 받으면\n일단 끊고 대표번호로 확인해요.',
-      startSec: 3,
-      endSec: 15,
     },
     {
       id: 'RF02',
@@ -24,8 +22,6 @@ export const mockScenario: Scenario = {
       why: '진짜 기관은 전화를 다른 기관으로\n넘겨 수사하지 않아요.',
       howTo: '넘겨준 번호 말고,\n직접 찾은 대표번호로\n다시 거세요.',
       remember: '넘겨받은 번호는\n믿지 않아요.',
-      startSec: 15,
-      endSec: 27,
     },
     {
       id: 'RF03',
@@ -34,8 +30,6 @@ export const mockScenario: Scenario = {
       why: '비밀로 하라는 건\n주변의 도움을 막으려는 거예요.',
       howTo: '가족이나 112에\n바로 알리세요.',
       remember: '비밀로 하라는 말이 나오면\n보이스피싱이에요.',
-      startSec: 27,
-      endSec: 39,
     },
     {
       id: 'RF04',
@@ -44,8 +38,6 @@ export const mockScenario: Scenario = {
       why: '어떤 기관도\n돈을 옮기라고 하지 않아요.',
       howTo: '돈을 옮기라는 말이 나오면\n바로 전화를 끊으세요.',
       remember: '안전계좌라는 건\n세상에 없어요.',
-      startSec: 39,
-      endSec: 51,
     },
   ],
 }

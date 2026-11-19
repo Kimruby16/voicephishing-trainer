@@ -54,6 +54,27 @@
   }
 }
 
+// 점수가 없을 때(수상한 말 없음·평가 불가) 점수 자리에 보여주는 안내. 크기는 TrainingPaused 제목과 같다.
+.notice {
+  margin-top: 40px;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 40px;
+  text-align: center;
+
+  em {
+    font-style: normal;
+    color: $color-accent;
+  }
+}
+
+.noticeSub {
+  font-size: 17px;
+  line-height: 26px;
+  color: rgba(255, 255, 255, 0.7);
+  text-align: center;
+}
+
 .scoreChecks {
   display: flex;
   justify-content: center;
@@ -115,5 +136,8 @@
 }
 
 .cta {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
   padding: 8px $side-padding 40px;
 }

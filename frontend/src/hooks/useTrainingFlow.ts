@@ -3,11 +3,14 @@ import { useLocation, useNavigate } from 'react-router'
 import { Room, RoomEvent, Track } from 'livekit-client'
 import { mockScenario } from '../mocks/scenario.ts'
 import { saveResult } from '../lib/resultStorage.ts'
+import { canRetryEvaluation, isEvaluating, toResult } from '../lib/trainingResult.ts'
 import { releaseLockScreen, stopRinging } from '../lib/native.ts'
 import {
   finishTraining,
   getConnection,
+  getTraining,
   requestToken,
+  retryTraining,
   serverNow,
   type ButtonPress,
   type ConnectionStatus,
@@ -16,10 +19,13 @@ import {
   type ServerClock,
 } from '../lib/api.ts'
 import type { EndReason } from '../types/record.ts'
-import type { RedFlagId, TrainingPhase, TrainingResult, TrainingSession } from '../types/training.ts'
+import type { TrainingPhase, TrainingResult, TrainingSession } from '../types/training.ts'
 
-const RESULT_DELAY_MS = 2000
+const ENDED_SCREEN_MS = 2000
 const CONNECTION_POLL_MS = 1000
+const RESULT_POLL_MS = 2000
+// 결과 조회가 연속으로 이만큼(약 30초) 실패하면 기다리지 않고 다시 시도할 수 있게 한다.
+const RESULT_POLL_FAILURES = 15
 const FINISH_ATTEMPTS = 3
 const FINISH_RETRY_MS = 1000
 
@@ -43,12 +49,16 @@ export function useTrainingFlow() {
 
   const [session, setSession] = useState<TrainingSession | null>(() =>
     (location.state as TrainingStartState | null)?.startTraining
-      ? { scenarioId: scenario.id, phase: 'incoming', startedAt: new Date().toISOString(), foundRedFlags: [] }
+      ? { scenarioId: scenario.id, phase: 'incoming', startedAt: new Date().toISOString() }
       : null,
   )
   const [connectedAt, setConnectedAt] = useState<number | null>(null)
   const [endedAt, setEndedAt] = useState<number | null>(null)
   const [result, setResult] = useState<TrainingResult | null>(null)
+  // 일시 오류로 평가하지 못한 결과면 true. 결과 화면에 "다시 평가하기"를 보여준다.
+  const [retryable, setRetryable] = useState(false)
+  // 끊을 때 보낸 종료 정보(/finish)가 서버에 저장됐는지. 저장돼야 결과를 기다릴 수 있다.
+  const [finishState, setFinishState] = useState<'sending' | 'sent' | 'failed' | null>(null)
   const [access, setAccess] = useState<RecordingAccess | null>(null)
   const [connection, setConnection] = useState<ConnectionStatus | null>(null)
   const [callError, setCallError] = useState<string | null>(null)
@@ -98,27 +108,67 @@ export function useTrainingFlow() {
     }
   }, [phase, access])
 
-  // 통화 종료: 2초 뒤 결과를 저장하고 결과 화면으로. 화면을 벗어나면 타이머가 취소된다.
+  // 통화 종료 화면을 2초 보여준 뒤 분석 중 화면으로. 화면을 벗어나면 타이머가 취소된다.
   useEffect(() => {
-    if (phase !== 'ended' || !session) return
-    const timer = setTimeout(() => {
-      const found = session.foundRedFlags
-      const finished: TrainingResult = {
-        id: crypto.randomUUID(),
-        scenarioId: session.scenarioId,
-        foundRedFlags: found,
-        missedRedFlags: scenario.redFlags.map((flag) => flag.id).filter((id) => !found.includes(id)),
-        // 임시 점수: 찾은 비율. 백엔드 채점(알아챔 40 + 의심 표현 20 + 거절 40)과 다르며, 연결 후 totalScore로 바꾼다.
-        score: Math.round((found.length / scenario.redFlags.length) * 100),
-        startedAt: session.startedAt,
-        endedAt: new Date().toISOString(),
-      }
-      saveResult(finished)
-      setResult(finished)
-      setPhase('result')
-    }, RESULT_DELAY_MS)
+    if (phase !== 'ended') return
+    const timer = setTimeout(() => setPhase('analyzing'), ENDED_SCREEN_MS)
     return () => clearTimeout(timer)
-  }, [phase, session, scenario.redFlags])
+  }, [phase])
+
+  // 분석 중: 기록 저장과 두 평가(RF 탐지, 대응행동)가 끝날 때까지 결과를 조회한다.
+  useEffect(() => {
+    if (phase !== 'analyzing' || !access || !session || finishState === 'sending') return
+    let stopped = false
+    let failures = 0
+
+    const finish = (next: TrainingResult, canRetry: boolean) => {
+      stopped = true
+      saveResult(next)
+      setResult(next)
+      setRetryable(canRetry)
+      setPhase('result')
+    }
+    // 서버 기록이 없거나 받지 못한 경우의 결과 (점수·카드 없음)
+    const unavailable = (canRetry: boolean) =>
+      finish(
+        {
+          id: access.trainingId,
+          scenarioId: session.scenarioId,
+          status: 'unavailable',
+          redFlags: [],
+          score: null,
+          startedAt: session.startedAt,
+          endedAt: new Date(endedAt ?? Date.now()).toISOString(),
+        },
+        canRetry,
+      )
+
+    // 종료 정보를 끝내 보내지 못했으면 서버에 채점할 기록이 없다.
+    if (finishState === 'failed') {
+      unavailable(false)
+      return
+    }
+
+    const poll = async () => {
+      try {
+        const status = await getTraining(access)
+        if (stopped) return
+        failures = 0
+        if (status.status === 'error') unavailable(true)
+        else if (status.record && !isEvaluating(status.record))
+          finish(toResult(access.trainingId, status.record), canRetryEvaluation(status.record))
+      } catch {
+        // 서버에 닿지 않으면 잠시 더 기다리고, 계속 실패하면 다시 시도할 수 있게 넘긴다.
+        if (!stopped && ++failures >= RESULT_POLL_FAILURES) unavailable(true)
+      }
+    }
+    void poll()
+    const timer = setInterval(poll, RESULT_POLL_MS)
+    return () => {
+      stopped = true
+      clearInterval(timer)
+    }
+  }, [phase, access, session, finishState, endedAt])
 
   // 받기: 토큰 → 방 접속 → 마이크 발행. 상대 음성은 구독되는 대로 재생한다.
   // StrictMode에서 두 번 실행되지 않도록 effect가 아니라 이 클릭 동작 안에서만 접속한다.
@@ -156,6 +206,7 @@ export function useTrainingFlow() {
     if (!call) return
     let sent = false
     if (call.agentReady && access) {
+      setFinishState('sending')
       // 재전송은 처음과 같은 본문이어야 해서 한 번만 만든다.
       const body: FinishBody = {
         endReason,
@@ -171,6 +222,7 @@ export function useTrainingFlow() {
           await new Promise((resolve) => setTimeout(resolve, FINISH_RETRY_MS))
         }
       }
+      setFinishState(sent ? 'sent' : 'failed')
     }
     void call.room.disconnect()
   }
@@ -190,19 +242,21 @@ export function useTrainingFlow() {
   // 수상한 말 표시(A+D). 서버 시계로 보정한 시각을 P1, P2… 순서로 쌓는다. 기록했으면 true.
   const markRedFlag = () => {
     const call = callRef.current
-    if (phase !== 'calling' || connectedAt === null || !call?.agentReady) return false
+    if (phase !== 'calling' || !call?.agentReady) return false
     call.buttons.push({ eventId: `P${call.buttons.length + 1}`, pressedAtUnixMs: serverNow(call.clock) })
-
-    // 임시 결과용 시간대 판정 (5단계에서 서버 평가로 바꾼다)
-    const elapsedSec = (Date.now() - connectedAt) / 1000
-    const current = scenario.redFlags.find((flag) => elapsedSec >= flag.startSec && elapsedSec < flag.endSec)
-    if (current) {
-      const id: RedFlagId = current.id
-      setSession((prev) =>
-        prev && !prev.foundRedFlags.includes(id) ? { ...prev, foundRedFlags: [...prev.foundRedFlags, id] } : prev,
-      )
-    }
     return true
+  }
+
+  // 결과 화면의 "다시 평가하기": 실패한 기록 저장·평가만 서버가 다시 하고, 분석 중 화면에서 다시 기다린다.
+  const retryEvaluation = async () => {
+    if (!access) return
+    setRetryable(false)
+    try {
+      await retryTraining(access)
+    } catch {
+      // 요청이 실패해도 분석 중 화면에서 다시 조회하며 확인한다.
+    }
+    setPhase('analyzing')
   }
 
   const goHome = () => navigate('/', { replace: true })
@@ -213,12 +267,14 @@ export function useTrainingFlow() {
     connectedAt,
     endedAt,
     result,
+    retryable,
     connection,
     callError,
     accept,
     hangUp,
     quit,
     markRedFlag,
+    retryEvaluation,
     goHome,
   }
 }
