@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import PageHeader from '../components/ui/PageHeader.tsx'
 import ListItem from '../components/ui/ListItem.tsx'
 import Modal from '../components/ui/Modal.tsx'
@@ -13,6 +13,7 @@ import {
 } from '../lib/settingsStorage.ts'
 import { requestNotificationPermission } from '../lib/notification.ts'
 import { syncCallSchedule } from '../lib/callSchedule.ts'
+import { countOffPermissions } from '../lib/permissions.ts'
 import page from './TabPage.module.scss'
 import home from './HomePage.module.scss'
 import modal from './TrainingPage.module.scss'
@@ -37,6 +38,11 @@ function SettingsPage() {
   const profile = consented ? loadProfile() : null
   const [consentOpen, setConsentOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [offPermissions, setOffPermissions] = useState<number | null>(null)
+
+  useEffect(() => {
+    void countOffPermissions().then(setOffPermissions)
+  }, [])
 
   const deleteProfile = () => {
     clearProfile()
@@ -107,7 +113,9 @@ function SettingsPage() {
           </ListItem>
           <ListItem to="/settings/permissions" leading={<ItemIcon src="/assets/icons/settings-permission.svg" />}>
             <span className={page.itemTitle}>권한 확인하기</span>
-            <span className={page.itemSub}>마이크 · 알림 · 전체 화면</span>
+            <span className={page.itemSub}>
+              {offPermissions ? `${offPermissions}개가 꺼져 있어요` : '마이크 · 알림 · 전체 화면'}
+            </span>
           </ListItem>
         </div>
       </section>
