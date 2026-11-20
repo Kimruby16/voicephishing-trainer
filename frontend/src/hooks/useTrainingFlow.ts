@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router'
 import { Room, RoomEvent, Track } from 'livekit-client'
 import { mockScenario } from '../mocks/scenario.ts'
 import { saveResult } from '../lib/resultStorage.ts'
+import { loadRingingScenarioId } from '../lib/callSchedule.ts'
 import { canRetryEvaluation, isEvaluating, toResult } from '../lib/trainingResult.ts'
 import { releaseLockScreen, stopRinging } from '../lib/native.ts'
 import {
@@ -177,7 +178,8 @@ export function useTrainingFlow() {
     setConnectedAt(Date.now())
     setPhase('calling')
     try {
-      const { token, clock } = await requestToken()
+      // 울린 전화의 시나리오로 통화한다 (예약할 때 서버에서 받아 둔 값, 없으면 기본 시나리오)
+      const { token, clock } = await requestToken(loadRingingScenarioId())
       const room = new Room()
       callRef.current = { room, clock, agentReady: false, buttons: [] }
       room.on(RoomEvent.TrackSubscribed, (track) => {

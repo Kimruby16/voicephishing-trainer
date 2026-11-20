@@ -77,12 +77,25 @@ async function request<T>(path: string, init: RequestInit = {}, access?: Recordi
 
 const trainingPath = (access: RecordingAccess) => `/api/training/${access.trainingId}`
 
-export async function requestToken() {
+// 다음 "아무때나 전화"의 시나리오 (FCM 대신 앱이 예약할 때 서버에 묻는다)
+// scenarioId는 받기 버튼에서 토큰 요청에 보내고, 이름·번호는 수신 화면에 띄운다.
+export type NextScenario = {
+  scenarioId: string
+  callerName: string
+  callerNumber: string
+}
+
+// 서버가 꺼져 있거나 닿지 않을 때 오래 붙잡혀 있지 않도록 5초에서 끊는다.
+export const getNextScenario = () =>
+  request<NextScenario>('/api/scenarios/next', { signal: AbortSignal.timeout(5000) })
+
+// scenarioId: 이 통화에 쓸 시나리오. agent가 이 ID로 대본을 고른다.
+export async function requestToken(scenarioId: string) {
   const startedAt = Date.now()
   const token = await request<TokenResponse>('/api/livekit/token', {
     method: 'POST',
     body: JSON.stringify({
-      scenarioId: 'scenario-prosecutor-01',
+      scenarioId,
       client: { appVersion: APP_VERSION, buildType: isDevMode() ? 'dev' : 'release', platform: isNative ? 'android' : 'web' },
     }),
   })

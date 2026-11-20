@@ -19,7 +19,7 @@ from models import (ConnectionRequest, ConnectionResponse, FinishRequest, Record
                     LiveConnectionStatus, ReconnectRequest, ReconnectAccepted)
 from live_connection import ConnectionConflict, LiveConnectionStore
 from record_store import RecordStore, unix_ms
-from settings import BACKEND, Settings
+from settings import BACKEND, CALLER, SCENARIO, Settings
 
 
 class RequestGuard:
@@ -117,6 +117,14 @@ def create_app(settings: Settings | None = None, *, analyzer=None, behavior_anal
     @app.get("/api/health")
     async def health():
         return {"ok": True}
+
+    # 앱이 다음 "아무때나 전화"를 예약할 때 어떤 시나리오로 걸지 묻는다 (FCM 대신).
+    # 전화가 울릴 때는 아직 서버에 접속하기 전이라, 수신 화면용 발신자 정보를 미리 함께 준다.
+    # 지금은 시나리오가 하나뿐이라 항상 같은 값이다. 시나리오가 늘어나면 여기서 고른다.
+    @app.get("/api/scenarios/next")
+    async def next_scenario():
+        return {"scenarioId": SCENARIO["scenarioId"],
+                "callerName": CALLER["displayName"], "callerNumber": CALLER["displayNumber"]}
 
     @app.post("/api/livekit/token", response_model=ConnectionResponse)
     async def connection(body: ConnectionRequest):
