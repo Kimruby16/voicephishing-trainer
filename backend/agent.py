@@ -37,7 +37,7 @@ async def training_call(ctx: agents.JobContext):
     # This local model only detects speech boundaries. Gemini performs all STT.
     detector = ctx.proc.userdata["vad"]
     capture = TrainingCapture(directory, ctx.room, participant, detector)
-    options = {"voice": "Puck", "input_audio_transcription": types.AudioTranscriptionConfig(),
+    options = {"voice": "Puck", "api_version": "v1alpha", "input_audio_transcription": types.AudioTranscriptionConfig(),
                "output_audio_transcription": types.AudioTranscriptionConfig()}
     if os.getenv("GEMINI_LIVE_MODEL"):
         options["model"] = os.environ["GEMINI_LIVE_MODEL"]
