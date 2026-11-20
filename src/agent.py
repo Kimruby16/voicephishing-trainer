@@ -274,24 +274,24 @@ class DefaultAgent(Agent):
             "results": dc_results,
         }
 
-        try:
-            session = utils.http_context.http_session()
-            timeout = aiohttp.ClientTimeout(total=10)
-            resp = await asyncio.shield(
-                session.post(
-                    "https://localhost:8080",
-                    timeout=timeout,
-                    json=body,
-                    headers=headers_dict,
-                )
-            )
-            if resp.status >= 400:
-                raise ToolError(f"error: HTTP {resp.status}: {resp.reason}")
-            await resp.release()
-        except ToolError:
-            raise
-        except (TimeoutError, aiohttp.ClientError) as e:
-            raise ToolError(f"error: {e!s}") from e
+        # try:
+        #     session = utils.http_context.http_session()
+        #     timeout = aiohttp.ClientTimeout(total=10)
+        #     resp = await asyncio.shield(
+        #         session.post(
+        #             "https://localhost:8080",
+        #             timeout=timeout,
+        #             json=body,
+        #             headers=headers_dict,
+        #         )
+        #     )
+        #     if resp.status >= 400:
+        #         raise ToolError(f"error: HTTP {resp.status}: {resp.reason}")
+        #     await resp.release()
+        # except ToolError:
+        #     raise
+        # except (TimeoutError, aiohttp.ClientError) as e:
+        #     raise ToolError(f"error: {e!s}") from e
 
 
 server = AgentServer()
