@@ -7,6 +7,7 @@ import android.util.Log
 import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.OnBackPressedCallback
+import androidx.core.view.WindowCompat
 import com.getcapacitor.BridgeActivity
 
 class MainActivity : BridgeActivity() {
@@ -42,6 +43,8 @@ class MainActivity : BridgeActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         registerPlugin(FakeCallPlugin::class.java)
         super.onCreate(savedInstanceState)
+        // Android 15 미만에서도 15 이상처럼 상태바·내비게이션 바 뒤까지 그린다 (기기마다 화면 시작 위치가 달라지지 않게).
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         handleCallIntent(intent)
 
         // 뒤로가기 버튼은 웹 페이지 기록을 따라간다 (통화 중이면 웹의 useBlocker가 중단 확인 창을 띄운다).
