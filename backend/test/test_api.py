@@ -99,6 +99,13 @@ def test_generated_scenario_id_gets_token(tmp_path):
     assert response.status_code == 200
     claims = jwt.decode(response.json()["participantToken"], SECRET, algorithms=["HS256"], options={"verify_aud": False})
     assert json.loads(claims["roomConfig"]["agents"][0]["metadata"])["scenarioId"] == scenario_id
+    # 통화 기록에도 고정값이 아니라 이 시나리오의 수법·발신 번호가 남는다.
+    saved = read_json(tmp_path / "scenarios" / f"{scenario_id}.json")
+    session = read_json(tmp_path / "training" / response.json()["recording"]["trainingId"] / "session.json")
+    assert session["scenario"] == {"scenarioId": scenario_id, "scenarioVersion": 1,
+                                   "caseCategory": "agency", "caseType": saved["caseType"]}
+    assert session["caller"] == {"callerId": "C1", "persona": saved["persona"],
+                                 "displayName": saved["callerNumber"], "displayNumber": saved["callerNumber"]}
 
 
 # agent에 넣는 instruction: 역할 + 캐묻는 방식, 첫마디는 따로
