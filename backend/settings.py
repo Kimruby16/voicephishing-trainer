@@ -1,4 +1,5 @@
 """Shared configuration; import never changes the user's .env file."""
+import json
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -49,7 +50,19 @@ class Settings:
         )
 
 
-SCENARIO = {"scenarioId": "scenario-prosecutor-01", "scenarioVersion": 1,
-            "caseCategory": "agency", "caseType": "prosecutor"}
-CALLER = {"callerId": "C1", "persona": "가상의 수사기관 직원",
-          "displayName": "홍길동", "displayNumber": "010-1234-5678"}
+# 시나리오 파일(instruction + 수법 정보 + 발신 번호)에서 통화 기록에 남길 값을 꺼낸다.
+# 수신 화면에는 모르는 번호처럼 번호만 뜨므로 표시 이름도 번호다.
+def scenario_info(scenario):
+    return {key: scenario[key] for key in ("scenarioId", "scenarioVersion", "caseCategory", "caseType")}
+
+
+def caller_info(scenario):
+    return {"callerId": "C1", "persona": scenario["persona"],
+            "displayName": scenario["callerNumber"], "displayNumber": scenario["callerNumber"]}
+
+
+# Vercel 생성이 실패하거나 꺼져 있을 때 쓰는 기본 시나리오
+DEFAULT_SCENARIO_PATH = BACKEND / "scenarios" / "default.json"
+DEFAULT_SCENARIO = json.loads(DEFAULT_SCENARIO_PATH.read_text(encoding="utf-8"))
+SCENARIO = scenario_info(DEFAULT_SCENARIO)
+CALLER = caller_info(DEFAULT_SCENARIO)
