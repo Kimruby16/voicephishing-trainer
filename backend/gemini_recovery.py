@@ -5,11 +5,14 @@ and resumption handling, overriding only the connection loop and readiness hook.
 SDK upgrades must run the real-WebSocket regression tests for this adapter.
 """
 import asyncio
+import logging
 import time
 
 from google.genai import types
 from livekit.agents import APIConnectOptions
 from livekit.plugins.google.realtime.realtime_api import RealtimeModel, RealtimeSession
+
+logger = logging.getLogger("voicephishing.gemini")
 
 
 class RecoveringRealtimeModel(RealtimeModel):
@@ -36,6 +39,8 @@ class RecoveringRealtimeSession(RealtimeSession):
         self.stopping, self.audio_ready = False, False
         self.connected_at = None
         self.ready = asyncio.Event()
+        self.audio_sent = self.audio_dropped = 0
+        self.audio_logged_at = time.monotonic()
         super().__init__(model)
 
     def _emit_error(self, error, recoverable):
@@ -65,6 +70,16 @@ class RecoveringRealtimeSession(RealtimeSession):
         # Do not accumulate microphone audio while offline or awaiting a choice.
         if self.audio_ready and not self.stopping and not self.connection.stopped.is_set():
             super().push_audio(frame)
+            self.audio_sent += 1
+        else:
+            self.audio_dropped += 1
+        # 디버깅: 내 목소리가 Gemini로 실제로 가는지 5초마다 센다. 보낸 게 0이면 우리 쪽에서 버리는 것.
+        now = time.monotonic()
+        if now - self.audio_logged_at >= 5:
+            logger.info("마이크 → Gemini: 최근 %.0f초 동안 보냄 %d조각 / 버림 %d조각 (audio_ready=%s)",
+                        now - self.audio_logged_at, self.audio_sent, self.audio_dropped, self.audio_ready)
+            self.audio_sent = self.audio_dropped = 0
+            self.audio_logged_at = now
 
     def _discard_queued_audio(self):
         pending = []

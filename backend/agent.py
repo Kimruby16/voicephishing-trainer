@@ -63,6 +63,13 @@ async def training_call(ctx: agents.JobContext):
     connection = LiveConnectionControl(directory, on_end=lambda: ctx.shutdown(reason="training_finished"))
     session = AgentSession(llm=RecoveringRealtimeModel(connection, **options), session_close_transcript_timeout=2)
     capture.attach_session(session)
+    # 디버깅: Gemini가 내 말을 말로 알아듣는지. "말 시작"만 있고 "끝"이 없으면 소음 등으로 말이 끝난 걸 판단 못 한 것.
+    session.on("user_state_changed", lambda event: logger.info(
+        "Gemini 판단 - 사용자: %s → %s", event.old_state, event.new_state))
+    session.on("agent_state_changed", lambda event: logger.info(
+        "Gemini 판단 - AI: %s → %s", event.old_state, event.new_state))
+    session.on("user_input_transcribed", lambda event: logger.info(
+        "Gemini 받아쓰기(%s): \"%s\"", "최종" if event.is_final else "중간", event.transcript))
 
     async def save_capture():
         try:
