@@ -130,17 +130,29 @@ export function useTrainingFlow() {
     if (phase !== 'ended') return
     const next = () => setPhase('analyzing')
     const audio = new Audio(CALL_NOTICE_SRC)
-    const fallback = () => {
+    // 디버깅: 안내 음성이 언제 재생·멈춤·끝나는지. 중간에 끊기면 pause/waiting/stalled가 ended보다 먼저 찍힌다.
+    const at = () => `${audio.currentTime.toFixed(2)}s / ${audio.duration.toFixed(2)}s`
+    const log = (event: Event) => console.info('[notice]', event.type, at())
+    const debugEvents = ['playing', 'pause', 'waiting', 'stalled', 'ended'] as const
+    debugEvents.forEach((type) => audio.addEventListener(type, log))
+    const fallback = (reason: unknown) => {
+      console.warn('[notice] 재생 실패 → 2초 뒤 넘어감', reason, audio.error?.code)
       clearTimeout(timer)
       timer = setTimeout(next, ENDED_SCREEN_MS)
     }
+    console.info('[notice] 통화 종료 화면 → 5초 뒤 안내 음성 재생 예정')
     let timer = setTimeout(() => {
-      timer = setTimeout(next, CALL_NOTICE_MAX_MS)
+      timer = setTimeout(() => {
+        console.warn('[notice] 끝났다는 신호 없이 최대 시간이 지나 넘어감', at())
+        next()
+      }, CALL_NOTICE_MAX_MS)
+      console.info('[notice] 재생 요청')
       audio.play().catch(fallback)
     }, CALL_NOTICE_DELAY_MS)
     audio.addEventListener('ended', next)
     audio.addEventListener('error', fallback)
     return () => {
+      debugEvents.forEach((type) => audio.removeEventListener(type, log))
       clearTimeout(timer)
       audio.removeEventListener('ended', next)
       audio.pause()
@@ -219,6 +231,7 @@ export function useTrainingFlow() {
       })
       room.on(RoomEvent.TrackUnsubscribed, (track) => track.detach().forEach((element) => element.remove()))
       room.on(RoomEvent.DataReceived, (_payload, _participant, _kind, topic) => {
+        console.info('[call-end] 방에서 데이터 받음 topic=', topic)
         if (topic === CALL_END_TOPIC) callerHangUpRef.current()
       })
       setAccess(token.recording)
@@ -273,6 +286,7 @@ export function useTrainingFlow() {
   // AI가 끊음(대화 마무리·최대 통화 시간): 사용자가 끊을 때와 같이 종료 정보를 보내고 결과로 간다.
   useEffect(() => {
     callerHangUpRef.current = () => {
+      console.info('[call-end] AI 종료 신호 처리: phase=', phase, 'agentReady=', callRef.current?.agentReady)
       if (phase !== 'calling') return
       setPhase(callRef.current?.agentReady ? 'ended' : 'paused')
       void endCall('completed')

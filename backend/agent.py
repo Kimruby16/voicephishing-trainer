@@ -69,16 +69,23 @@ class ScenarioAgent(Agent):
     @function_tool()
     async def end_call(self, context: RunContext):
         """전화를 끊습니다. 마무리 말을 먼저 한 뒤에 호출하세요."""
+        logger.info("[통화 종료] Gemini가 end_call 도구를 부름 → 마무리 말 재생이 끝나길 기다림")
         await context.wait_for_playout()
         await self.hang_up("AI 판단")
 
     # 방은 앱이 /finish를 보낸 뒤 나가면서 닫힌다. agent가 먼저 나가면 앱이 종료 정보를 보내지 못한다.
     async def hang_up(self, reason):
         if self.ended:
+            logger.info("[통화 종료] 이미 끝낸 통화라 넘어감 (%s)", reason)
             return
         self.ended = True
         logger.info("AI가 통화를 끝냄 (%s)", reason)
-        await get_job_context().room.local_participant.publish_data(b"end", reliable=True, topic=CALL_END_TOPIC)
+        try:
+            await get_job_context().room.local_participant.publish_data(b"end", reliable=True, topic=CALL_END_TOPIC)
+            logger.info("[통화 종료] 앱에 종료 신호 보냄 (topic=%s) → 앱이 /finish를 보내야 함", CALL_END_TOPIC)
+        except Exception:
+            logger.exception("[통화 종료] 앱에 종료 신호를 보내지 못함")
+            raise
 
 
 # 최대 통화 시간이 지나면 AI가 한마디로 마무리하게 하고 끊는다. 마무리 말이 늦어져도 20초 뒤에는 끊는다.
@@ -146,7 +153,13 @@ async def training_call(ctx: agents.JobContext):
     # AI(assistant)의 말만 본다. 이 이벤트는 AI 말이 다 재생된 뒤에 오고, 사용자에게 끊긴 말은 제외한다.
     def hang_up_after_farewell(event):
         item = event.item
-        if getattr(item, "role", None) != "assistant" or item.interrupted or not is_farewell(item.text_content or ""):
+        if getattr(item, "role", None) != "assistant":
+            return
+        farewell = is_farewell(item.text_content or "")
+        # 디버깅: AI 말마다 작별 인사로 봤는지. "끊김=True"면 작별 인사여도 끊지 않는다.
+        logger.info("[통화 종료] AI 말 판단: 작별=%s 끊김=%s 끝부분=\"%s\"", farewell, item.interrupted,
+                    (item.text_content or "")[-40:])
+        if item.interrupted or not farewell:
             return
         task = asyncio.create_task(agent.hang_up("작별 인사"))
         hang_up_tasks.add(task)
@@ -155,6 +168,7 @@ async def training_call(ctx: agents.JobContext):
     session.on("conversation_item_added", hang_up_after_farewell)
     await session.start(room=ctx.room, agent=agent)
     time_limit = asyncio.create_task(end_at_time_limit(session, agent))
+    logger.info("[통화 종료] 최대 통화 시간 타이머 시작 (%d분 뒤 마무리)", MAX_CALL_SECONDS // 60)
 
     async def stop_time_limit():
         time_limit.cancel()
