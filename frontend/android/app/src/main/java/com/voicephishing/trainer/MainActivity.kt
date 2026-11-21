@@ -4,11 +4,41 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.OnBackPressedCallback
 import com.getcapacitor.BridgeActivity
 
 class MainActivity : BridgeActivity() {
+    // 웹이 위험 신호를 받는 화면(튜토리얼 소리 버튼 단계, 훈련 통화 중)일 때만 true (FakeCallPlugin.setRedFlagListening)
+    var redFlagListening = false
+    private var volumeUpAt: Long? = null
+    private var volumeDownAt: Long? = null
+    private var redFlagLockedUntil = 0L
+
+    // 소리 버튼 두 개를 0.5초 안에 함께 누르면 웹에 위험 신호를 보낸다 (웹 키보드 A+D와 같은 기준).
+    // 받는 동안은 볼륨 키를 여기서 소비해 볼륨이 바뀌지 않게 하고, 다른 화면에서는 평소대로 둔다.
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val key = event.keyCode
+        if (!redFlagListening || (key != KeyEvent.KEYCODE_VOLUME_UP && key != KeyEvent.KEYCODE_VOLUME_DOWN)) {
+            return super.dispatchKeyEvent(event)
+        }
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            val now = event.eventTime
+            if (key == KeyEvent.KEYCODE_VOLUME_UP) volumeUpAt = now else volumeDownAt = now
+            val up = volumeUpAt
+            val down = volumeDownAt
+            if (now >= redFlagLockedUntil && up != null && down != null && Math.abs(up - down) <= SIMULTANEOUS_MS) {
+                redFlagLockedUntil = now + COOLDOWN_MS
+                volumeUpAt = null
+                volumeDownAt = null
+                Log.i(CallNotifier.TAG, "소리 버튼 두 개 동시 누름")
+                (bridge.getPlugin("FakeCall")?.instance as? FakeCallPlugin)?.notifyRedFlag()
+            }
+        }
+        return true
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         registerPlugin(FakeCallPlugin::class.java)
         super.onCreate(savedInstanceState)
@@ -84,6 +114,8 @@ class MainActivity : BridgeActivity() {
     }
 
     private companion object {
+        const val SIMULTANEOUS_MS = 500L
+        const val COOLDOWN_MS = 1000L
         const val BACK_SCRIPT =
             "(function(){var s=window.history.state;if(s&&s.idx>0){window.history.back();return true}return false})()"
     }
