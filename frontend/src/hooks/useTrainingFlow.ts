@@ -23,6 +23,10 @@ import type { EndReason } from '../types/record.ts'
 import type { TrainingPhase, TrainingResult, TrainingSession } from '../types/training.ts'
 
 const ENDED_SCREEN_MS = 2000
+// 통화 종료 화면에서 트는 안내 음성 (만든 방법: etc/additional-development/tutorial-audio/generate_notice.py)
+const CALL_NOTICE_SRC = '/assets/audio/call-notice.mp3'
+// 안내 음성이 끝났다는 신호가 오지 않아도 이 시간이 지나면 넘어간다 (음성 약 3.2초)
+const CALL_NOTICE_MAX_MS = 8000
 const CONNECTION_POLL_MS = 1000
 const RESULT_POLL_MS = 2000
 // 결과 조회가 연속으로 이만큼(약 30초) 실패하면 기다리지 않고 다시 시도할 수 있게 한다.
@@ -118,11 +122,25 @@ export function useTrainingFlow() {
     }
   }, [phase, access])
 
-  // 통화 종료 화면을 2초 보여준 뒤 분석 중 화면으로. 화면을 벗어나면 타이머가 취소된다.
+  // 통화 종료 화면에서 "AI로 생성된 모의 전화" 안내 음성을 틀고, 끝나면 분석 중 화면으로 (그동안 서버가 평가한다).
+  // 재생하지 못하면 2초 뒤에 넘어간다. 화면을 벗어나면 소리와 타이머를 멈춘다.
   useEffect(() => {
     if (phase !== 'ended') return
-    const timer = setTimeout(() => setPhase('analyzing'), ENDED_SCREEN_MS)
-    return () => clearTimeout(timer)
+    const next = () => setPhase('analyzing')
+    const audio = new Audio(CALL_NOTICE_SRC)
+    let timer = setTimeout(next, CALL_NOTICE_MAX_MS)
+    const fallback = () => {
+      clearTimeout(timer)
+      timer = setTimeout(next, ENDED_SCREEN_MS)
+    }
+    audio.addEventListener('ended', next)
+    audio.addEventListener('error', fallback)
+    audio.play().catch(fallback)
+    return () => {
+      clearTimeout(timer)
+      audio.removeEventListener('ended', next)
+      audio.pause()
+    }
   }, [phase])
 
   // 분석 중: 기록 저장과 두 평가(RF 탐지, 대응행동)가 끝날 때까지 결과를 조회한다.
