@@ -1,7 +1,7 @@
 import { loadRandomCall, loadTutorialDone } from './settingsStorage.ts'
 import { cancelCall, isNative, scheduleCall } from './native.ts'
 import { getNextScenario, type NextScenario } from './api.ts'
-import { mockScenario } from '../mocks/scenario.ts'
+import { DEFAULT_CALLER_NUMBER, DEFAULT_SCENARIO_ID } from '../mocks/scenario.ts'
 
 // 앱의 "아무때나 전화오기" 예약. FCM 없이 앱이 시각을 정하고, 시나리오는 예약할 때 서버에 GET으로 묻는다.
 // - 09:00 ~ 21:50 사이 무작위 시각
@@ -13,11 +13,10 @@ const NEXT_SCENARIO_KEY = 'vpt.v1.nextCallScenario'
 // 시각이 지나 새 예약으로 넘어간 전화(= 방금 울린 전화)의 시나리오.
 // 알림을 눌러 앱이 열리면 받기 전에 새 예약이 잡히므로, 울린 전화의 시나리오를 여기로 옮겨 둔다.
 const RANG_SCENARIO_KEY = 'vpt.v1.rangCallScenario'
-// 서버에서 받지 못했을 때 쓰는 기본 시나리오 (서버 settings.py의 SCENARIO·CALLER와 같은 값)
+// 서버에서 받지 못했을 때 쓰는 기본 시나리오 (서버 scenarios/default.json과 같은 값)
 const FALLBACK_SCENARIO: NextScenario = {
-  scenarioId: mockScenario.id,
-  callerName: mockScenario.callerName,
-  callerNumber: mockScenario.callerNumber,
+  scenarioId: DEFAULT_SCENARIO_ID,
+  callerNumber: DEFAULT_CALLER_NUMBER,
 }
 const WINDOW_START_MIN = 9 * 60
 const WINDOW_END_MIN = 21 * 60 + 50
@@ -71,7 +70,7 @@ function saveNextCallAt(time: number | null) {
 function loadScenario(key: string): NextScenario {
   try {
     const saved = JSON.parse(localStorage.getItem(key) ?? 'null')
-    if (saved?.scenarioId && saved.callerName && saved.callerNumber) return saved
+    if (saved?.scenarioId && saved.callerNumber) return saved
   } catch {
     // 저장 공간이 막혔거나 값이 깨졌으면 기본 시나리오를 쓴다.
   }
@@ -87,18 +86,18 @@ function saveScenario(key: string, scenario: NextScenario | null) {
   }
 }
 
-// 받기 버튼에서 쓸 시나리오 ID. 예약 시각이 지났는데 아직 새 예약이 안 잡혔으면 "다음 예약"이 곧 울린 전화이고,
-// 새 예약이 이미 잡혔으면 옮겨 둔 "울린 전화" 쪽이 맞다.
-export function loadRingingScenarioId() {
+// 지금 울린 전화의 시나리오 (수신 화면 번호·받기 버튼의 ID). 예약 시각이 지났는데 아직 새 예약이 안 잡혔으면
+// "다음 예약"이 곧 울린 전화이고, 새 예약이 이미 잡혔으면 옮겨 둔 "울린 전화" 쪽이 맞다.
+export function loadRingingScenario() {
   const key = loadNextCallAt() <= Date.now() ? NEXT_SCENARIO_KEY : RANG_SCENARIO_KEY
-  return loadScenario(key).scenarioId
+  return loadScenario(key)
 }
 
-// 기기 알람 등록. 수신 화면에는 시나리오의 발신자 이름·번호가 뜬다.
+// 기기 알람 등록. 모르는 번호처럼 이름 자리에 번호를 띄우고 아래 번호 줄은 비운다.
 function registerAlarm(next: number, scenario: NextScenario) {
   void scheduleCall(Math.ceil((next - Date.now()) / 1000), {
-    callerName: scenario.callerName,
-    callerNumber: scenario.callerNumber,
+    callerName: scenario.callerNumber,
+    callerNumber: '',
   })
 }
 

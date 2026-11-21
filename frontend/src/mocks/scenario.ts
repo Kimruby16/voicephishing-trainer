@@ -1,11 +1,16 @@
 import type { Scenario } from '../types/training.ts'
 
-// 발신자 표시(이름·번호)와 예방수칙 탭 카드 내용. 서버의 발신자 정보(backend/settings.py CALLER)와 같다.
+// 서버의 기본 시나리오(backend/scenarios/default.json)의 ID·발신 번호. 서버에서 시나리오를 못 받았을 때 쓴다.
+export const DEFAULT_SCENARIO_ID = 'scenario-prosecutor-01'
+export const DEFAULT_CALLER_NUMBER = '02-2154-8731'
+
+// 발신자 표시와 예방수칙 탭 카드 내용.
+// 모르는 번호로 오는 전화처럼 이름 자리(callerName)에 번호를 띄우고, 아래 번호 줄(callerNumber)은 비운다.
 // redFlags의 RF01~RF04는 예방수칙용이며 서버 RF01~RF33과 번호 뜻이 다르다. 결과 화면 문구는 lib/rfRules.ts
 export const mockScenario: Scenario = {
-  id: 'scenario-prosecutor-01',
-  callerName: '홍길동',
-  callerNumber: '010-1234-5678',
+  id: DEFAULT_SCENARIO_ID,
+  callerName: DEFAULT_CALLER_NUMBER,
+  callerNumber: '',
   redFlags: [
     {
       id: 'RF01',

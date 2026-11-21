@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router'
 import { Room, RoomEvent, Track } from 'livekit-client'
 import { mockScenario } from '../mocks/scenario.ts'
 import { saveResult } from '../lib/resultStorage.ts'
-import { loadRingingScenarioId } from '../lib/callSchedule.ts'
+import { loadRingingScenario } from '../lib/callSchedule.ts'
 import { canRetryEvaluation, isEvaluating, toResult } from '../lib/trainingResult.ts'
 import { releaseLockScreen, stopRinging } from '../lib/native.ts'
 import {
@@ -46,7 +46,12 @@ type LiveCall = {
 export function useTrainingFlow() {
   const location = useLocation()
   const navigate = useNavigate()
-  const scenario = mockScenario
+  // 울린 전화의 시나리오 (예약할 때 서버에서 받아 둔 값, 없으면 기본 시나리오).
+  // 수신·통화·종료 화면에는 모르는 번호처럼 이름 자리에 번호를 띄운다.
+  const [scenario] = useState(() => {
+    const ringing = loadRingingScenario()
+    return { ...mockScenario, id: ringing.scenarioId, callerName: ringing.callerNumber, callerNumber: '' }
+  })
 
   const [session, setSession] = useState<TrainingSession | null>(() =>
     (location.state as TrainingStartState | null)?.startTraining
@@ -178,8 +183,8 @@ export function useTrainingFlow() {
     setConnectedAt(Date.now())
     setPhase('calling')
     try {
-      // 울린 전화의 시나리오로 통화한다 (예약할 때 서버에서 받아 둔 값, 없으면 기본 시나리오)
-      const { token, clock } = await requestToken(loadRingingScenarioId())
+      // 화면에 띄운 울린 전화의 시나리오로 통화한다
+      const { token, clock } = await requestToken(scenario.id)
       const room = new Room()
       callRef.current = { room, clock, agentReady: false, buttons: [] }
       room.on(RoomEvent.TrackSubscribed, (track) => {
