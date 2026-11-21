@@ -23,12 +23,20 @@ import type { EndReason } from '../types/record.ts'
 import type { TrainingPhase, TrainingResult, TrainingSession } from '../types/training.ts'
 
 const ENDED_SCREEN_MS = 2000
+// 통화 종료 화면에서 트는 안내 음성 (만든 방법: etc/additional-development/tutorial-audio/generate_notice.py)
+const CALL_NOTICE_SRC = '/assets/audio/call-notice.mp3'
+// 통화가 끊긴 직후에는 폰이 통화용 소리 설정에서 돌아오는 중이라 안내 음성이 잘려서, 잠시 기다렸다가 튼다.
+const CALL_NOTICE_DELAY_MS = 3000
+// 재생을 시작한 뒤 끝났다는 신호가 오지 않아도 이 시간이 지나면 넘어간다 (음성 약 3.2초)
+const CALL_NOTICE_MAX_MS = 8000
 const CONNECTION_POLL_MS = 1000
 const RESULT_POLL_MS = 2000
 // 결과 조회가 연속으로 이만큼(약 30초) 실패하면 기다리지 않고 다시 시도할 수 있게 한다.
 const RESULT_POLL_FAILURES = 15
 const FINISH_ATTEMPTS = 3
 const FINISH_RETRY_MS = 1000
+// AI가 통화를 끝냈다는 신호의 topic (backend/agent.py CALL_END_TOPIC)
+const CALL_END_TOPIC = 'call-end'
 
 export type TrainingStartState = { startTraining: true }
 
@@ -69,6 +77,8 @@ export function useTrainingFlow() {
   const [connection, setConnection] = useState<ConnectionStatus | null>(null)
   const [callError, setCallError] = useState<string | null>(null)
   const callRef = useRef<LiveCall | null>(null)
+  // AI가 끊었을 때 할 일. 방 이벤트는 받기 시점에 등록돼서 최신 access·phase를 쓰도록 매번 새 함수로 바꿔 둔다.
+  const callerHangUpRef = useRef(() => {})
 
   // 시작 신호를 지워서 새로고침하면 세션이 다시 만들어지지 않게 한다.
   useEffect(() => {
@@ -114,11 +124,39 @@ export function useTrainingFlow() {
     }
   }, [phase, access])
 
-  // 통화 종료 화면을 2초 보여준 뒤 분석 중 화면으로. 화면을 벗어나면 타이머가 취소된다.
+  // 통화 종료 화면에서 3초 뒤 "AI로 생성된 모의 전화" 안내 음성을 틀고, 끝나면 분석 중 화면으로 (그동안 서버가 평가한다).
+  // 재생하지 못하면 2초 뒤에 넘어간다. 화면을 벗어나면 소리와 타이머를 멈춘다.
   useEffect(() => {
     if (phase !== 'ended') return
-    const timer = setTimeout(() => setPhase('analyzing'), ENDED_SCREEN_MS)
-    return () => clearTimeout(timer)
+    const next = () => setPhase('analyzing')
+    const audio = new Audio(CALL_NOTICE_SRC)
+    // 디버깅: 안내 음성이 언제 재생·멈춤·끝나는지. 중간에 끊기면 pause/waiting/stalled가 ended보다 먼저 찍힌다.
+    const at = () => `${audio.currentTime.toFixed(2)}s / ${audio.duration.toFixed(2)}s`
+    const log = (event: Event) => console.info('[notice]', event.type, at())
+    const debugEvents = ['playing', 'pause', 'waiting', 'stalled', 'ended'] as const
+    debugEvents.forEach((type) => audio.addEventListener(type, log))
+    const fallback = (reason: unknown) => {
+      console.warn('[notice] 재생 실패 → 2초 뒤 넘어감', reason, audio.error?.code)
+      clearTimeout(timer)
+      timer = setTimeout(next, ENDED_SCREEN_MS)
+    }
+    console.info('[notice] 통화 종료 화면 → 3초 뒤 안내 음성 재생 예정')
+    let timer = setTimeout(() => {
+      timer = setTimeout(() => {
+        console.warn('[notice] 끝났다는 신호 없이 최대 시간이 지나 넘어감', at())
+        next()
+      }, CALL_NOTICE_MAX_MS)
+      console.info('[notice] 재생 요청')
+      audio.play().catch(fallback)
+    }, CALL_NOTICE_DELAY_MS)
+    audio.addEventListener('ended', next)
+    audio.addEventListener('error', fallback)
+    return () => {
+      debugEvents.forEach((type) => audio.removeEventListener(type, log))
+      clearTimeout(timer)
+      audio.removeEventListener('ended', next)
+      audio.pause()
+    }
   }, [phase])
 
   // 분석 중: 기록 저장과 두 평가(RF 탐지, 대응행동)가 끝날 때까지 결과를 조회한다.
@@ -192,6 +230,10 @@ export function useTrainingFlow() {
         if (track.kind === Track.Kind.Audio) document.body.appendChild(track.attach())
       })
       room.on(RoomEvent.TrackUnsubscribed, (track) => track.detach().forEach((element) => element.remove()))
+      room.on(RoomEvent.DataReceived, (_payload, _participant, _kind, topic) => {
+        console.info('[call-end] 방에서 데이터 받음 topic=', topic)
+        if (topic === CALL_END_TOPIC) callerHangUpRef.current()
+      })
       setAccess(token.recording)
       await room.connect(token.serverUrl, token.participantToken)
       // 접속하는 사이에 화면을 떠났으면 바로 나간다.
@@ -240,6 +282,16 @@ export function useTrainingFlow() {
     setPhase(callRef.current?.agentReady ? 'ended' : 'paused')
     void endCall('trainee_hangup')
   }
+
+  // AI가 끊음(대화 마무리·최대 통화 시간): 사용자가 끊을 때와 같이 종료 정보를 보내고 결과로 간다.
+  useEffect(() => {
+    callerHangUpRef.current = () => {
+      console.info('[call-end] AI 종료 신호 처리: phase=', phase, 'agentReady=', callRef.current?.agentReady)
+      if (phase !== 'calling') return
+      setPhase(callRef.current?.agentReady ? 'ended' : 'paused')
+      void endCall('completed')
+    }
+  })
 
   // 훈련 그만두기(뒤로가기 확인 창·재연결 실패 창): 결과 없이 멈춤 화면으로.
   const quit = () => {

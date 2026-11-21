@@ -141,6 +141,17 @@ class FakeCallPlugin : Plugin() {
         call.resolve()
     }
 
+    // 소리 버튼 두 개 동시 누름(위험 신호)을 받을지. 받는 동안은 볼륨이 바뀌지 않는다 (MainActivity.dispatchKeyEvent)
+    @PluginMethod
+    fun setRedFlagListening(call: PluginCall) {
+        val listening = call.getBoolean("listening", false)!!
+        val activity = activity as? MainActivity
+        activity?.runOnUiThread { activity.redFlagListening = listening }
+        call.resolve()
+    }
+
+    fun notifyRedFlag() = notifyListeners("redFlag", JSObject())
+
     // 개발자 앱(dev flavor)인지. 웹은 시작할 때 한 번 물어서 개발자 화면을 열지 정한다 (src/lib/devMode.ts)
     @PluginMethod
     fun getBuildInfo(call: PluginCall) {

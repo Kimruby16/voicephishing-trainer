@@ -9,7 +9,8 @@ type CallEndedProps = {
   seconds: number
 }
 
-// 통화 종료 화면. 버튼은 시안 재현용 장식이며 잠시 뒤 결과 화면으로 넘어간다.
+// 통화 종료 화면. 버튼은 시안 재현용 장식이며 안내 음성(call-notice.mp3)이 끝나면 결과 화면으로 넘어간다.
+// 소리를 끈 사용자도 알 수 있게 안내 음성과 같은 문구를 글자로도 띄운다.
 function CallEnded({ callerName, callerNumber, seconds }: CallEndedProps) {
   return (
     <div className={screen.screen} data-home-bar="dim">
@@ -24,6 +25,12 @@ function CallEnded({ callerName, callerNumber, seconds }: CallEndedProps) {
           name={callerName}
           number={callerNumber}
         />
+
+        <p className={styles.notice}>
+          해당 전화는 AI로 생성된
+          <br />
+          모의 전화였습니다
+        </p>
 
         <div className={styles.bottom}>
           <div className={styles.contact}>

@@ -1,13 +1,15 @@
 """LiveKit participant backed by Gemini Live input and output transcription."""
+import asyncio
 import json
 import logging
 import os
+import re
 from uuid import UUID
 
 from dotenv import load_dotenv
 from google.genai import types
 from livekit import agents
-from livekit.agents import Agent, AgentServer, AgentSession
+from livekit.agents import Agent, AgentServer, AgentSession, RunContext, function_tool, get_job_context
 from livekit.plugins import silero
 
 from gemini_recovery import RecoveringRealtimeModel
@@ -21,15 +23,82 @@ load_dotenv(BACKEND / ".env")
 logger = logging.getLogger("voicephishing.agent")
 
 
+MAX_CALL_SECONDS = 7 * 60
+# 앱(frontend/src/hooks/useTrainingFlow.ts)이 이 topic의 데이터를 받으면 사용자가 끊을 때와 같은 종료 처리(/finish)를 한다.
+CALL_END_TOPIC = "call-end"
+
+# 시나리오 instruction 뒤에 덧붙이는 통화 종료 규칙 (Vercel에서 만든 instruction은 건드리지 않는다)
+END_CALL_RULE = """
+[통화 종료]
+다음 경우에는 짧게 마무리 말을 한 뒤 end_call 도구를 호출해 전화를 끊으세요.
+- 상대가 요구를 분명히 거절하거나, 전화를 끊겠다거나 신고하겠다고 말한 경우
+- 서로 작별 인사를 나눈 경우
+- 필요한 정보를 다 받아 목적을 달성한 경우
+상대가 조금 의심하거나 망설이는 정도로는 끊지 말고 계속 설득하세요."""
+
+# Gemini가 작별 인사만 하고 end_call을 빠뜨릴 때가 있어서, AI 말의 마지막 문장이 작별 인사면 agent가 직접 끊는다.
+FAREWELLS = ("통화 감사합니다", "연락드리겠습니다", "연락 드리겠습니다", "수고하십시오", "수고하세요", "들어가세요",
+             "안녕히", "끊겠습니다", "좋은 하루")
+
+
+# 마지막 문장이 작별 표현이거나, 감사 인사로 끝나고 질문이 없으면 작별 인사로 본다.
+# ("확인 감사합니다. 그럼 계좌번호를 알려주시겠어요?"처럼 질문이 이어지면 계속 통화한다)
+def is_farewell(text):
+    sentences = [sentence.strip() for sentence in re.split(r"[.!?]", text) if sentence.strip()]
+    if not sentences:
+        return False
+    last = sentences[-1]
+    thanks = last.endswith(("감사합니다", "고맙습니다")) and "?" not in text
+    return thanks or any(word in last for word in FAREWELLS)
+
+
+TIME_LIMIT_INSTRUCTIONS ="통화를 마칠 시간입니다. 질문하지 말고 한두 문장으로 자연스럽게 통화를 마무리하세요."
+
+
 # 시나리오 instruction대로 역할을 하고, 연결되면 먼저 첫마디를 한다.
 class ScenarioAgent(Agent):
     def __init__(self, scenario):
-        super().__init__(instructions=agent_instructions(scenario))
+        super().__init__(instructions=agent_instructions(scenario) + "\n" + END_CALL_RULE)
         self.greeting = greeting_instructions(scenario)
+        self.ended = False
 
     async def on_enter(self):
         logger.info("첫마디 요청: %s", self.greeting.splitlines()[0])
         self.session.generate_reply(instructions=self.greeting)
+
+    @function_tool()
+    async def end_call(self, context: RunContext):
+        """전화를 끊습니다. 마무리 말을 먼저 한 뒤에 호출하세요."""
+        logger.info("[통화 종료] Gemini가 end_call 도구를 부름 → 마무리 말 재생이 끝나길 기다림")
+        await context.wait_for_playout()
+        await self.hang_up("AI 판단")
+
+    # 방은 앱이 /finish를 보낸 뒤 나가면서 닫힌다. agent가 먼저 나가면 앱이 종료 정보를 보내지 못한다.
+    async def hang_up(self, reason):
+        if self.ended:
+            logger.info("[통화 종료] 이미 끝낸 통화라 넘어감 (%s)", reason)
+            return
+        self.ended = True
+        logger.info("AI가 통화를 끝냄 (%s)", reason)
+        try:
+            await get_job_context().room.local_participant.publish_data(b"end", reliable=True, topic=CALL_END_TOPIC)
+            logger.info("[통화 종료] 앱에 종료 신호 보냄 (topic=%s) → 앱이 /finish를 보내야 함", CALL_END_TOPIC)
+        except Exception:
+            logger.exception("[통화 종료] 앱에 종료 신호를 보내지 못함")
+            raise
+
+
+# 최대 통화 시간이 지나면 AI가 한마디로 마무리하게 하고 끊는다. 마무리 말이 늦어져도 20초 뒤에는 끊는다.
+async def end_at_time_limit(session, agent):
+    await asyncio.sleep(MAX_CALL_SECONDS)
+    logger.info("최대 통화 시간 %d분이 지나 통화를 마무리합니다", MAX_CALL_SECONDS // 60)
+    try:
+        session.interrupt()
+        await asyncio.wait_for(session.generate_reply(instructions=TIME_LIMIT_INSTRUCTIONS).wait_for_playout(), 20)
+    except Exception:
+        logger.exception("최대 통화 시간 마무리 말을 끝까지 재생하지 못했습니다")
+    finally:
+        await agent.hang_up("최대 통화 시간")
 
 
 def prewarm(proc: agents.JobProcess):
@@ -78,7 +147,33 @@ async def training_call(ctx: agents.JobContext):
             await capture.finish(session)
 
     ctx.add_shutdown_callback(save_capture)
-    await session.start(room=ctx.room, agent=ScenarioAgent(scenario))
+    agent = ScenarioAgent(scenario)
+    hang_up_tasks = set()
+
+    # AI(assistant)의 말만 본다. 이 이벤트는 AI 말이 다 재생된 뒤에 오고, 사용자에게 끊긴 말은 제외한다.
+    def hang_up_after_farewell(event):
+        item = event.item
+        if getattr(item, "role", None) != "assistant":
+            return
+        farewell = is_farewell(item.text_content or "")
+        # 디버깅: AI 말마다 작별 인사로 봤는지. "끊김=True"면 작별 인사여도 끊지 않는다.
+        logger.info("[통화 종료] AI 말 판단: 작별=%s 끊김=%s 끝부분=\"%s\"", farewell, item.interrupted,
+                    (item.text_content or "")[-40:])
+        if item.interrupted or not farewell:
+            return
+        task = asyncio.create_task(agent.hang_up("작별 인사"))
+        hang_up_tasks.add(task)
+        task.add_done_callback(hang_up_tasks.discard)
+
+    session.on("conversation_item_added", hang_up_after_farewell)
+    await session.start(room=ctx.room, agent=agent)
+    time_limit = asyncio.create_task(end_at_time_limit(session, agent))
+    logger.info("[통화 종료] 최대 통화 시간 타이머 시작 (%d분 뒤 마무리)", MAX_CALL_SECONDS // 60)
+
+    async def stop_time_limit():
+        time_limit.cancel()
+
+    ctx.add_shutdown_callback(stop_time_limit)
 
 
 if __name__ == "__main__":
