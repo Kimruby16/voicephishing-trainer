@@ -41,9 +41,15 @@ FAREWELLS = ("통화 감사합니다", "연락드리겠습니다", "연락 드�
              "안녕히", "끊겠습니다", "좋은 하루")
 
 
+# 마지막 문장이 작별 표현이거나, 감사 인사로 끝나고 질문이 없으면 작별 인사로 본다.
+# ("확인 감사합니다. 그럼 계좌번호를 알려주시겠어요?"처럼 질문이 이어지면 계속 통화한다)
 def is_farewell(text):
     sentences = [sentence.strip() for sentence in re.split(r"[.!?]", text) if sentence.strip()]
-    return bool(sentences) and any(word in sentences[-1] for word in FAREWELLS)
+    if not sentences:
+        return False
+    last = sentences[-1]
+    thanks = last.endswith(("감사합니다", "고맙습니다")) and "?" not in text
+    return thanks or any(word in last for word in FAREWELLS)
 
 
 TIME_LIMIT_INSTRUCTIONS ="통화를 마칠 시간입니다. 질문하지 말고 한두 문장으로 자연스럽게 통화를 마무리하세요."
