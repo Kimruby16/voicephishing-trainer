@@ -33,6 +33,15 @@ def connect(client):
     return data, headers, f"/api/training/{access['trainingId']}"
 
 
+# 다음 전화 시나리오: 앱이 받기 버튼에서 보낼 ID와 수신 화면용 발신자 정보를 준다.
+def test_next_scenario_gives_id_and_caller(service):
+    client, _root = service
+    response = client.get("/api/scenarios/next")
+    assert response.status_code == 200
+    assert response.json() == {"scenarioId": SCENARIO["scenarioId"],
+                               "callerName": CALLER["displayName"], "callerNumber": CALLER["displayNumber"]}
+
+
 def finish_payload(origin):
     return {"endReason": "trainee_hangup", "endedAtUnixMs": origin + 2000,
             "clockUncertaintyMs": 5, "buttonPressEvents": [{"eventId": "P1", "pressedAtUnixMs": origin + 500}]}

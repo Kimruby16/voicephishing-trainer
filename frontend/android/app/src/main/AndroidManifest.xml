@@ -58,4 +58,6 @@
 
     <!-- 훈련 통화에서 직접 대답 -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- WebView 마이크(getUserMedia) 허용에 Capacitor가 함께 확인 -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 </manifest>
