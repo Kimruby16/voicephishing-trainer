@@ -1,3 +1,45 @@
+import asyncio
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+from livekit.agents.voice.speech_handle import SpeechHandle
+from livekit.plugins.google.realtime import RealtimeModel
+
+from agent import DefaultAgent
+
+
+async def test_survey_ends_after_goodbye_without_waiting_for_tool_reply(monkeypatch):
+    config = Path(__file__).resolve().parents[1] / "config.json"
+    agent = DefaultAgent(config.read_text(encoding="utf-8"))
+    goodbye = SpeechHandle.create()
+    session = Mock()
+    session.generate_reply.return_value = goodbye
+    session.current_agent._get_activity_or_raise.return_value = SimpleNamespace(
+        llm=Mock(spec=RealtimeModel),
+        realtime_llm_session=SimpleNamespace(
+            capabilities=SimpleNamespace(auto_tool_reply_generation=True),
+        ),
+    )
+    job = Mock(proc=SimpleNamespace(userdata={}))
+    job.make_session_report.side_effect = RuntimeError("RecorderIO is still recording")
+    monkeypatch.setattr(DefaultAgent, "session", session)
+    monkeypatch.setattr("agent.get_job_context", lambda: job)
+
+    finish = asyncio.create_task(agent._finish_data_collection({"user_data": []}))
+    await asyncio.sleep(0)
+    session.generate_reply.assert_called_once()
+    session.shutdown.assert_not_called()
+
+    goodbye._mark_done()
+    await finish
+    await asyncio.sleep(0)
+
+    session.shutdown.assert_called_once_with()
+    job.make_session_report.assert_not_called()
+    assert [call.args[0] for call in session.once.call_args_list] == ["close"]
+
+
 # Agent behavior is covered by the simulations in scenarios.yaml, which run full
 # conversations against the agent on LiveKit Cloud (see README.md). The eval
 # below is kept as an example of the in-process testing framework

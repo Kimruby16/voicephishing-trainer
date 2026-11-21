@@ -4,9 +4,7 @@ import logging
 from dataclasses import asdict, is_dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from google.genai import types
 
-import aiohttp
 from dotenv import load_dotenv
 from livekit.agents import (
     Agent,
@@ -22,7 +20,6 @@ from livekit.agents import (
     cli,
     function_tool,
     get_job_context,
-    inference,
     llm,
     room_io,
     utils,
@@ -160,10 +157,7 @@ class DefaultAgent(Agent):
         _task_tools = [t for t in self.tools if not isinstance(t, EndCallTool)]
         # TaskGroup can only summarize with session.llm (a RealtimeModel here, which
         # can't), so it's off and _summarize_chat_ctx does it with a text LLM below.
-        task_group = TaskGroup(
-            chat_ctx=self.chat_ctx, 
-            summarize_chat_ctx=False
-        )
+        task_group = TaskGroup(chat_ctx=self.chat_ctx, summarize_chat_ctx=False)
         task_group.add(
             lambda _ai=self._agent_instructions, _tools=_task_tools: UserDataTask(
                 agent_instructions=_ai, cfg=self._cfg, extra_tools=_tools
@@ -188,9 +182,6 @@ class DefaultAgent(Agent):
         fdc = self._p["finish_data_collection"]
         end_instructions = fdc["end_instructions"]
 
-        summary_task: asyncio.Task | None = None
-        summary_task = asyncio.create_task(self._send_dc_summary())
-
         # Remove EndCallTool from active tools so the LLM cannot call it
         # spontaneously during the goodbye speech (it is invoked programmatically below).
         await self.update_tools(
@@ -206,23 +197,13 @@ class DefaultAgent(Agent):
 
         try:
             await speech_handle
-            if summary_task:
-                await summary_task
         except ConnectionError:
             logger.debug("user disconnected during goodbye speech")
 
         try:
-            end_call_tool = next(
-                (t for t in self.tools if isinstance(t, EndCallTool)), None
-            )
-            if not end_call_tool:
-                end_call_tool = EndCallTool(
-                    end_instructions=end_instructions,
-                    delete_room=True,
-                )
-
-            tools_with_end_call = [*self.tools, end_call_tool]
-            tool_ctx = llm.ToolContext(tools_with_end_call)
+            # Goodbye has already played, so there is no model reply to wait for.
+            end_call_tool = EndCallTool(end_instructions=None, delete_room=True)
+            tool_ctx = llm.ToolContext([end_call_tool])
             end_call_id = utils.shortuuid("fnc_")
             tool_call = llm.FunctionToolCall(
                 call_id=end_call_id,
@@ -239,66 +220,73 @@ class DefaultAgent(Agent):
                 speech_handle=speech_handle,
                 function_call=fnc_call,
             )
-            await execute_function_call(
+            result = await execute_function_call(
                 tool_call,
                 tool_ctx,
                 call_ctx=call_ctx,
             )
+            if result.raw_exception is not None:
+                logger.error("end_call tool failed", exc_info=result.raw_exception)
         except (ConnectionError, RuntimeError):
             logger.debug("room already disconnected during end-call teardown")
 
-    async def _send_dc_summary(self):
-        """POST collected results (and a summary when enabled) to the webhook.
 
-        Mirrors the session_end payload shape so downstream webhook consumers
-        can handle both events uniformly.
-        """
-        ended_at = datetime.now(UTC)
-        report = get_job_context().make_session_report()
-        summary = None
+async def _send_dc_summary(ctx: JobContext) -> None:
+    """Prepare the completed survey's webhook payload after recording stops."""
+    dc_results = ctx.proc.userdata.get("dc_results")
+    if dc_results is None:
+        return
 
-        dc_results = get_job_context().proc.userdata.get("dc_results")
-        headers_dict = {}
+    ended_at = datetime.now(UTC)
+    report = ctx.make_session_report()
+    body = {  # noqa: F841 - webhook POST is currently disabled
+        "job_id": report.job_id,
+        "room_id": report.room_id,
+        "room": report.room,
+        "started_at": datetime.fromtimestamp(report.started_at, UTC)
+        .isoformat()
+        .replace("+00:00", "Z")
+        if report.started_at
+        else None,
+        "ended_at": ended_at.isoformat().replace("+00:00", "Z"),
+        "summary": None,
+        "results": dc_results,
+    }
 
-        body = {
-            "job_id": report.job_id,
-            "room_id": report.room_id,
-            "room": report.room,
-            "started_at": datetime.fromtimestamp(report.started_at, UTC)
-            .isoformat()
-            .replace("+00:00", "Z")
-            if report.started_at
-            else None,
-            "ended_at": ended_at.isoformat().replace("+00:00", "Z"),
-            "summary": summary,
-            "results": dc_results,
-        }
-
-        # try:
-        #     session = utils.http_context.http_session()
-        #     timeout = aiohttp.ClientTimeout(total=10)
-        #     resp = await asyncio.shield(
-        #         session.post(
-        #             "https://localhost:8080",
-        #             timeout=timeout,
-        #             json=body,
-        #             headers=headers_dict,
-        #         )
-        #     )
-        #     if resp.status >= 400:
-        #         raise ToolError(f"error: HTTP {resp.status}: {resp.reason}")
-        #     await resp.release()
-        # except ToolError:
-        #     raise
-        # except (TimeoutError, aiohttp.ClientError) as e:
-        #     raise ToolError(f"error: {e!s}") from e
+    # import aiohttp
+    # try:
+    #     session = utils.http_context.http_session()
+    #     timeout = aiohttp.ClientTimeout(total=10)
+    #     resp = await asyncio.shield(
+    #         session.post(
+    #             "https://localhost:8080",
+    #             timeout=timeout,
+    #             json=body,
+    #         )
+    #     )
+    #     if resp.status >= 400:
+    #         raise ToolError(f"error: HTTP {resp.status}: {resp.reason}")
+    #     await resp.release()
+    # except ToolError:
+    #     raise
+    # except (TimeoutError, aiohttp.ClientError) as e:
+    #     raise ToolError(f"error: {e!s}") from e
 
 
 server = AgentServer()
 
 
-@server.rtc_session(agent_name="assistant-capstone-2026")
+@server.rtc_session(
+    agent_name="assistant-capstone-2026", on_session_end=_send_dc_summary
+)
 async def entrypoint(ctx: JobContext):
+    metadata = ctx.job.metadata
+    if not metadata and (ctx.is_fake_job() or ctx.simulation_context() is not None):
+        # The debugger and scenario runner dispatch without survey metadata.
+        metadata = (Path(__file__).resolve().parents[1] / "config.json").read_text(
+            encoding="utf-8"
+        )
+
     session = AgentSession(
         # llm=inference.RealtimeModel(
         #     model="google/gemini-3.8-live",
@@ -326,7 +314,7 @@ async def entrypoint(ctx: JobContext):
     ctx.proc.userdata["dc_results"] = None
 
     await session.start(
-        agent=DefaultAgent(ctx.job.metadata),
+        agent=DefaultAgent(metadata),
         room=ctx.room,
         room_options=room_io.RoomOptions(
             audio_input=room_io.AudioInputOptions(
