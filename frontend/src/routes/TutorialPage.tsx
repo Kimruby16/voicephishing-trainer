@@ -348,7 +348,7 @@ function TutorialPage() {
 
       {step === "start" && (
         <TutorialScreen
-          titleTop={330}
+          titleTop={270}
           title={
             <>
               보이스피싱 훈련 전,
@@ -432,7 +432,7 @@ function TutorialPage() {
 
       {step === "volume" && (
         <TutorialScreen
-          titleTop={230}
+          titleTop={200}
           title={
             <>
               보이스피싱범 같을 땐
@@ -467,7 +467,7 @@ function TutorialPage() {
 
       {step === "wellDone" && (
         <TutorialScreen
-          titleTop={280}
+          titleTop={240}
           title={<em className={styles.wellDoneTitle}>잘하셨어요!</em>}
           sub={"훈련에서도 수상한 문장이 들리면\n똑같이 눌러 주세요"}
           subClassName={styles.wellDoneSub}
@@ -488,7 +488,7 @@ function TutorialPage() {
 
       {step === "safety" && (
         <TutorialScreen
-          titleTop={170}
+          titleTop={140}
           title={
             <>
               훈련용 전화는
@@ -573,7 +573,7 @@ function TutorialPage() {
 
       {step === "profile" && (
         <TutorialScreen
-          titleTop={187}
+          titleTop={157}
           title={
             <>
               더 실감 나는 훈련을 위해
@@ -669,7 +669,7 @@ function TutorialPage() {
 
       {step === "choice" && (
         <TutorialScreen
-          titleTop={280}
+          titleTop={250}
           title={
             <>
               실제와 같은 훈련을 위해
@@ -697,7 +697,7 @@ function TutorialPage() {
 
       {step === "fullScreen" && (
         <TutorialScreen
-          titleTop={205}
+          titleTop={175}
           title={
             <>
               잠금화면에도
@@ -743,7 +743,7 @@ function TutorialPage() {
 
       {isComplete && (
         <TutorialScreen
-          titleTop={240}
+          titleTop={200}
           title={
             <>
               훈련 방법을
