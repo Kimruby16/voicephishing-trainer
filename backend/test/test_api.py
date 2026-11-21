@@ -1,4 +1,5 @@
 import json
+import re
 import time
 from pathlib import Path
 from uuid import uuid4
@@ -8,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from record_store import read_json, write_json
+from scenario_store import PROMPTS_PATH, ScenarioStore, caller_number
 from server import create_app
 from settings import CALLER, SCENARIO, Settings
 
@@ -33,13 +35,62 @@ def connect(client):
     return data, headers, f"/api/training/{access['trainingId']}"
 
 
-# 다음 전화 시나리오: 앱이 받기 버튼에서 보낼 ID와 수신 화면용 발신자 정보를 준다.
-def test_next_scenario_gives_id_and_caller(service):
+# 다음 전화 시나리오: Vercel 주소가 없으면 기본 시나리오의 ID와 발신 번호를 준다.
+def test_next_scenario_without_generator_gives_default(service):
     client, _root = service
     response = client.get("/api/scenarios/next")
     assert response.status_code == 200
-    assert response.json() == {"scenarioId": SCENARIO["scenarioId"],
-                               "callerName": CALLER["displayName"], "callerNumber": CALLER["displayNumber"]}
+    assert response.json() == {"scenarioId": SCENARIO["scenarioId"], "callerNumber": CALLER["displayNumber"]}
+
+
+INSTRUCTION = {"prompts": {"default_agent": {"agent_instructions": "역할", "greeting_instructions": "첫마디"},
+                           "user_data_task": {"task_instructions": "캐묻기"}},
+               "structured_output": {"fields": []}}
+
+
+def scenario_client(tmp_path, fetch):
+    settings = Settings(data_dir=tmp_path / "training", scenario_dir=tmp_path / "scenarios",
+                        scenario_api_url="https://generator.test/api/session")
+    return TestClient(create_app(settings, scenarios=ScenarioStore(settings, fetch=fetch)))
+
+
+# 생성에 성공하면 instruction을 scenarioId 파일로 저장하고, 수법에 맞는 모양의 번호를 준다.
+def test_next_scenario_generates_and_saves_instruction(tmp_path):
+    sent = []
+
+    def fetch(url, prompt, timeout):
+        sent.append((url, prompt, timeout))
+        return INSTRUCTION
+
+    with scenario_client(tmp_path, fetch) as client:
+        data = client.get("/api/scenarios/next").json()
+    saved = read_json(tmp_path / "scenarios" / f"{data['scenarioId']}.json")
+    prompts = {prompt["id"]: prompt for prompt in read_json(PROMPTS_PATH)["prompts"]}
+    prompt = prompts[saved["promptId"]]
+    assert sent == [("https://generator.test/api/session", prompt["prompt"], 20)]
+    assert data == {"scenarioId": saved["scenarioId"], "callerNumber": saved["callerNumber"]}
+    assert saved["prompts"] == INSTRUCTION["prompts"] and saved["persona"] == prompt["label"]
+    assert saved["caseType"] == prompt["id"].rsplit("-", 1)[0]
+    pattern = r"^15\d\d-\d{4}$" if saved["caseType"] in ("bank", "card") else r"^02-\d{4}-\d{4}$"
+    assert re.match(pattern, saved["callerNumber"])
+
+
+# 생성이 실패하면(500·시간 초과·형식 오류) 저장하지 않고 기본 시나리오로 대신한다.
+@pytest.mark.parametrize("error", [OSError("HTTP 500"), TimeoutError(), KeyError("jobMetadataJsonString")])
+def test_next_scenario_falls_back_when_generation_fails(tmp_path, error):
+    def fetch(_url, _prompt, _timeout):
+        raise error
+
+    with scenario_client(tmp_path, fetch) as client:
+        data = client.get("/api/scenarios/next").json()
+    assert data == {"scenarioId": SCENARIO["scenarioId"], "callerNumber": CALLER["displayNumber"]}
+    assert not (tmp_path / "scenarios").exists()
+
+
+def test_caller_number_shape_by_case_type():
+    for _ in range(50):
+        assert re.match(r"^02-[2-9]\d{3}-\d{4}$", caller_number("nts"))
+        assert re.match(r"^15(88|99|77|66)-\d{4}$", caller_number("bank"))
 
 
 def finish_payload(origin):

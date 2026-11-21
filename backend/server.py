@@ -19,7 +19,8 @@ from models import (ConnectionRequest, ConnectionResponse, FinishRequest, Record
                     LiveConnectionStatus, ReconnectRequest, ReconnectAccepted)
 from live_connection import ConnectionConflict, LiveConnectionStore
 from record_store import RecordStore, unix_ms
-from settings import BACKEND, CALLER, SCENARIO, Settings
+from scenario_store import ScenarioStore
+from settings import BACKEND, Settings
 
 
 class RequestGuard:
@@ -76,9 +77,10 @@ class RequestGuard:
         await self.app(scope, receive, no_cache)
 
 
-def create_app(settings: Settings | None = None, *, analyzer=None, behavior_analyzer=None):
+def create_app(settings: Settings | None = None, *, analyzer=None, behavior_analyzer=None, scenarios=None):
     settings = settings or Settings.from_env()
     store = RecordStore(settings, analyzer=analyzer, behavior_analyzer=behavior_analyzer)
+    scenarios = scenarios or ScenarioStore(settings)
     connections = LiveConnectionStore(store)
 
     @asynccontextmanager
@@ -119,12 +121,12 @@ def create_app(settings: Settings | None = None, *, analyzer=None, behavior_anal
         return {"ok": True}
 
     # 앱이 다음 "아무때나 전화"를 예약할 때 어떤 시나리오로 걸지 묻는다 (FCM 대신).
-    # 전화가 울릴 때는 아직 서버에 접속하기 전이라, 수신 화면용 발신자 정보를 미리 함께 준다.
-    # 지금은 시나리오가 하나뿐이라 항상 같은 값이다. 시나리오가 늘어나면 여기서 고른다.
+    # 수법을 랜덤으로 골라 Vercel로 instruction을 미리 생성·저장하고, 수신 화면에 띄울 발신 번호를 준다.
+    # (모르는 번호처럼 이름 없이 번호만. Vercel이 꺼져 있거나 실패하면 기본 시나리오)
     @app.get("/api/scenarios/next")
     async def next_scenario():
-        return {"scenarioId": SCENARIO["scenarioId"],
-                "callerName": CALLER["displayName"], "callerNumber": CALLER["displayNumber"]}
+        scenario = await scenarios.next()
+        return {"scenarioId": scenario["scenarioId"], "callerNumber": scenario["callerNumber"]}
 
     @app.post("/api/livekit/token", response_model=ConnectionResponse)
     async def connection(body: ConnectionRequest):
