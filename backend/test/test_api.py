@@ -1,4 +1,5 @@
 import json
+import re
 import time
 from pathlib import Path
 from uuid import uuid4
@@ -8,8 +9,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from record_store import read_json, write_json
+from scenario_store import PROMPTS_PATH, ScenarioStore, agent_instructions, caller_number, greeting_instructions
 from server import create_app
-from settings import CALLER, SCENARIO, Settings
+from settings import CALLER, DEFAULT_SCENARIO, SCENARIO, Settings
 
 SECRET = "test-secret-with-at-least-thirty-two-characters"
 CLIENT = {"appVersion": "test", "buildType": "dev", "platform": "web"}
@@ -33,13 +35,93 @@ def connect(client):
     return data, headers, f"/api/training/{access['trainingId']}"
 
 
-# 다음 전화 시나리오: 앱이 받기 버튼에서 보낼 ID와 수신 화면용 발신자 정보를 준다.
-def test_next_scenario_gives_id_and_caller(service):
+# 다음 전화 시나리오: Vercel 주소가 없으면 기본 시나리오의 ID와 발신 번호를 준다.
+def test_next_scenario_without_generator_gives_default(service):
     client, _root = service
     response = client.get("/api/scenarios/next")
     assert response.status_code == 200
-    assert response.json() == {"scenarioId": SCENARIO["scenarioId"],
-                               "callerName": CALLER["displayName"], "callerNumber": CALLER["displayNumber"]}
+    assert response.json() == {"scenarioId": SCENARIO["scenarioId"], "callerNumber": CALLER["displayNumber"]}
+
+
+INSTRUCTION = {"prompts": {"default_agent": {"agent_instructions": "역할", "greeting_instructions": "첫마디"},
+                           "user_data_task": {"task_instructions": "캐묻기"}},
+               "structured_output": {"fields": []}}
+
+
+def scenario_client(tmp_path, fetch):
+    settings = Settings(data_dir=tmp_path / "training", scenario_dir=tmp_path / "scenarios",
+                        scenario_api_url="https://generator.test/api/session")
+    return TestClient(create_app(settings, scenarios=ScenarioStore(settings, fetch=fetch)))
+
+
+# 생성에 성공하면 instruction을 scenarioId 파일로 저장하고, 수법에 맞는 모양의 번호를 준다.
+def test_next_scenario_generates_and_saves_instruction(tmp_path):
+    sent = []
+
+    def fetch(url, prompt, timeout):
+        sent.append((url, prompt, timeout))
+        return INSTRUCTION
+
+    with scenario_client(tmp_path, fetch) as client:
+        data = client.get("/api/scenarios/next").json()
+    saved = read_json(tmp_path / "scenarios" / f"{data['scenarioId']}.json")
+    prompts = {prompt["id"]: prompt for prompt in read_json(PROMPTS_PATH)["prompts"]}
+    prompt = prompts[saved["promptId"]]
+    assert sent == [("https://generator.test/api/session", prompt["prompt"], 20)]
+    assert data == {"scenarioId": saved["scenarioId"], "callerNumber": saved["callerNumber"]}
+    assert saved["prompts"] == INSTRUCTION["prompts"] and saved["persona"] == prompt["label"]
+    assert saved["caseType"] == prompt["id"].rsplit("-", 1)[0]
+    pattern = r"^15\d\d-\d{4}$" if saved["caseType"] in ("bank", "card") else r"^02-\d{4}-\d{4}$"
+    assert re.match(pattern, saved["callerNumber"])
+
+
+# 생성이 실패하면(500·시간 초과·형식 오류) 저장하지 않고 기본 시나리오로 대신한다.
+@pytest.mark.parametrize("error", [OSError("HTTP 500"), TimeoutError(), KeyError("jobMetadataJsonString")])
+def test_next_scenario_falls_back_when_generation_fails(tmp_path, error):
+    def fetch(_url, _prompt, _timeout):
+        raise error
+
+    with scenario_client(tmp_path, fetch) as client:
+        data = client.get("/api/scenarios/next").json()
+    assert data == {"scenarioId": SCENARIO["scenarioId"], "callerNumber": CALLER["displayNumber"]}
+    assert not (tmp_path / "scenarios").exists()
+
+
+# 예약 때 생성한 시나리오 ID로 받기를 누르면 입장권이 나오고, agent 메모에 그 ID가 실린다.
+def test_generated_scenario_id_gets_token(tmp_path):
+    settings = Settings(data_dir=tmp_path / "training", scenario_dir=tmp_path / "scenarios",
+                        scenario_api_url="https://generator.test/api/session", livekit_url="wss://test.livekit.cloud",
+                        livekit_api_key="test-key", livekit_api_secret=SECRET)
+    store = ScenarioStore(settings, fetch=lambda _url, _prompt, _timeout: INSTRUCTION)
+    with TestClient(create_app(settings, scenarios=store)) as client:
+        scenario_id = client.get("/api/scenarios/next").json()["scenarioId"]
+        response = client.post("/api/livekit/token", json={"scenarioId": scenario_id})
+    assert response.status_code == 200
+    claims = jwt.decode(response.json()["participantToken"], SECRET, algorithms=["HS256"], options={"verify_aud": False})
+    assert json.loads(claims["roomConfig"]["agents"][0]["metadata"])["scenarioId"] == scenario_id
+    # 통화 기록에도 고정값이 아니라 이 시나리오의 수법·발신 번호가 남는다.
+    saved = read_json(tmp_path / "scenarios" / f"{scenario_id}.json")
+    session = read_json(tmp_path / "training" / response.json()["recording"]["trainingId"] / "session.json")
+    assert session["scenario"] == {"scenarioId": scenario_id, "scenarioVersion": 1,
+                                   "caseCategory": "agency", "caseType": saved["caseType"]}
+    assert session["caller"] == {"callerId": "C1", "persona": saved["persona"],
+                                 "displayName": saved["callerNumber"], "displayNumber": saved["callerNumber"]}
+
+
+# agent에 넣는 instruction: 역할 + 캐묻는 방식, 첫마디는 따로
+def test_agent_instructions_and_greeting_from_scenario():
+    assert agent_instructions(INSTRUCTION) == "역할\n캐묻기"
+    assert greeting_instructions(INSTRUCTION) == "통화를 시작하며 먼저 이렇게 인사하세요: 첫마디"
+    default = agent_instructions(DEFAULT_SCENARIO)
+    assert DEFAULT_SCENARIO["prompts"]["default_agent"]["agent_instructions"] in default
+    assert DEFAULT_SCENARIO["prompts"]["user_data_task"]["task_instructions"] in default
+    assert DEFAULT_SCENARIO["prompts"]["default_agent"]["no_question_guardrail"] in greeting_instructions(DEFAULT_SCENARIO)
+
+
+def test_caller_number_shape_by_case_type():
+    for _ in range(50):
+        assert re.match(r"^02-[2-9]\d{3}-\d{4}$", caller_number("nts"))
+        assert re.match(r"^15(88|99|77|66)-\d{4}$", caller_number("bank"))
 
 
 def finish_payload(origin):
@@ -92,7 +174,10 @@ def test_token_permissions_metadata_and_no_secrets_on_disk(service):
 
 def test_input_limits_origins_and_methods(service):
     client, _ = service
-    assert client.post("/api/livekit/token", json={"scenarioId": "unknown"}).status_code == 422
+    assert client.post("/api/livekit/token", json={"scenarioId": "Bad ID!"}).status_code == 422
+    assert client.post("/api/livekit/token", json={"scenarioId": "../secrets"}).status_code == 422
+    missing = client.post("/api/livekit/token", json={"scenarioId": "prosecutor-01-missing"})
+    assert missing.status_code == 404 and "error" in missing.json()
     assert client.post("/api/livekit/token", content="bad", headers={"Content-Type": "application/json"}).status_code == 422
     assert client.post("/api/livekit/token", content="{}", headers={"Content-Type": "text/plain"}).status_code == 415
     assert client.post("/api/livekit/token", content=" " * 1025, headers={"Content-Type": "application/json"}).status_code == 413

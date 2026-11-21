@@ -19,7 +19,8 @@ class ClientInfo(InputModel):
 
 
 class ConnectionRequest(InputModel):
-    scenarioId: Literal["scenario-prosecutor-01"]
+    # 예약할 때 받은 시나리오 ID. 저장된 instruction이 있는지는 서버가 확인한다.
+    scenarioId: str = Field(pattern=r"^[a-z0-9-]{1,64}$")
     userId: UUID | None = None
     client: ClientInfo | None = None
 

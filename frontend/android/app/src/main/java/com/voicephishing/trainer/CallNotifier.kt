@@ -64,15 +64,17 @@ object CallNotifier {
             Intent(context, CallDeclineReceiver::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        // 모르는 번호는 이름 자리에 번호가 오고 번호 줄은 비어 있다.
+        val numberLine = if (callerNumber.isBlank()) "" else "Mobile $callerNumber"
         // 내려올 때는 발신자 정보만 (알림 높이 제한), 아래로 펼치면 받기(초록)·거절(빨강) 줄까지 보인다.
         val collapsed = RemoteViews(context.packageName, R.layout.notification_incoming_call).apply {
             setTextViewText(R.id.caller_name, callerName)
-            setTextViewText(R.id.caller_number, "Mobile $callerNumber")
+            setTextViewText(R.id.caller_number, numberLine)
             setViewVisibility(R.id.actions, View.GONE)
         }
         val expanded = RemoteViews(context.packageName, R.layout.notification_incoming_call).apply {
             setTextViewText(R.id.caller_name, callerName)
-            setTextViewText(R.id.caller_number, "Mobile $callerNumber")
+            setTextViewText(R.id.caller_number, numberLine)
             setOnClickPendingIntent(R.id.accept, pending)
             setOnClickPendingIntent(R.id.decline, decline)
         }
@@ -84,7 +86,7 @@ object CallNotifier {
             .setCustomHeadsUpContentView(collapsed)
             .setCustomBigContentView(expanded)
             .setContentTitle(callerName)
-            .setContentText("$callerNumber · 전화가 왔어요")
+            .setContentText(if (callerNumber.isBlank()) "전화가 왔어요" else "$callerNumber · 전화가 왔어요")
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)

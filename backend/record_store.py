@@ -15,7 +15,7 @@ from evaluation import EvaluationFailure, GeminiAnalyzer, prepare_turns, validat
 from response_behavior import (GeminiBehaviorAnalyzer, combine_behavior, component_error,
                                evaluate_behavior_components, prepare_behavior_input, total_score)
 from scoring import ScoreCalculationError
-from settings import CALLER, SCENARIO, Settings
+from settings import Settings, caller_info, scenario_info
 
 
 def unix_ms():
@@ -90,11 +90,12 @@ class RecordStore:
             raise ValueError("Invalid record path")
         return directory
 
-    async def create(self, request):
+    # scenario: 이 통화의 시나리오 파일. 기록에는 실제 수법·발신 번호가 남는다.
+    async def create(self, request, scenario):
         training_id, token = str(uuid4()), secrets.token_hex(32)
         session = {"trainingId": training_id, "userId": str(request.userId or uuid4()),
                    "client": request.client.model_dump() if request.client else None,
-                   "scenario": SCENARIO, "caller": CALLER, "tokenHash": digest(token),
+                   "scenario": scenario_info(scenario), "caller": caller_info(scenario), "tokenHash": digest(token),
                    "createdAtUnixMs": unix_ms()}
         await asyncio.to_thread(write_json, self.directory(training_id) / "session.json", session)
         return training_id, token

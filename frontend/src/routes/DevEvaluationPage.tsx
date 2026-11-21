@@ -18,7 +18,18 @@ const tabs: { id: Tab; label: string }[] = [
   { id: 'diagnosis', label: '진단' },
 ]
 
-const caseTypeLabels: Record<string, string> = { prosecutor: '검찰 사칭형' }
+// 서버 scenarios/prompts.json의 수법 ID 앞부분(caseType)별 이름
+const caseTypeLabels: Record<string, string> = {
+  prosecutor: '검찰 사칭형',
+  police: '경찰 사칭형',
+  fss: '금융감독원 사칭형',
+  customs: '관세청 사칭형',
+  nts: '국세청 사칭형',
+  nhis: '국민건강보험공단 사칭형',
+  nps: '국민연금공단 사칭형',
+  bank: '은행 사칭형',
+  card: '카드사 사칭형',
+}
 
 const endReasonLabels: Record<EndReason, string> = {
   completed: '끝까지 통화',
