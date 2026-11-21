@@ -168,17 +168,24 @@ class TrainingCapture:
         assignments = [None] * len(items)
         valid = lambda span: (type(span["startMs"]) is int and span["startMs"] >= 0 and
                               (span["endMs"] is None or span["endMs"] >= span["startMs"]))
-        if len(items) == len(spans) and all(valid(span) for span in spans):
-            # Chronological one-to-one association only. A span occurring after
-            # its transcript is evidence against that association.
-            if all(span["startMs"] <= item["lastSeenMs"] for item, span in zip(items, spans)):
-                assignments = spans
-            else:
-                self.issues.add("trainee_alignment_ambiguous")
-        elif len(items) == 1 and len(spans) > 1 and all(valid(span) for span in spans):
-            if all(span["startMs"] <= items[0]["lastSeenMs"] for span in spans):
-                assignments = [{"startMs": spans[0]["startMs"], "endMs": spans[-1]["endMs"]}]
+        if any(previous["lastSeenMs"] >= current["lastSeenMs"] for previous, current in zip(items, items[1:])):
             self.issues.add("trainee_alignment_ambiguous")
+        elif items and all(valid(span) for span in spans):
+            # Receipt times delimit candidate groups, never the speech itself.
+            # Leave spans starting after the final receipt in the raw journal.
+            cursor = 0
+            for index, item in enumerate(items):
+                cutoff = item["lastSeenMs"]
+                first = cursor
+                while cursor < len(spans) and spans[cursor]["startMs"] <= cutoff:
+                    cursor += 1
+                group = spans[first:cursor]
+                if group:
+                    ends = [span["endMs"] for span in group]
+                    assignments[index] = {"startMs": group[0]["startMs"],
+                                          "endMs": max(ends) if None not in ends else None}
+                else:
+                    self.issues.add("trainee_timing_missing")
         elif items:
             self.issues.add("trainee_timing_missing")
         turns = []

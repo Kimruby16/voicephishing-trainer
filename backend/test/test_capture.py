@@ -72,12 +72,41 @@ class CaptureTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(result["turns"][0]["endMs"])
         self.assertIn("trainee_timing_missing", result["issues"])
 
-    async def test_ambiguous_multiple_intervals_remain_explicit(self):
+    async def test_pause_within_transcript_uses_outer_vad_boundaries(self):
         self.capture.accept_input("U1", "입력 전사", True)
+        self.output()
         self.capture.speech = [{"startMs": 1000, "endMs": 2000}, {"startMs": 3000, "endMs": 4000}]
         result = self.capture.captured_record()
-        self.assertIn("trainee_alignment_ambiguous", result["issues"])
+        self.assertEqual(result["issues"], [])
         self.assertEqual((result["turns"][0]["startMs"], result["turns"][0]["endMs"]), (1000, 4000))
+
+    async def test_nine_transcripts_and_untranscribed_speech_at_hangup(self):
+        expected = []
+        for index in range(9):
+            start = 2000 + index * 20000
+            self.capture.now_ms.return_value = start + 1500
+            self.capture.accept_input(f"U{index}", f"응답 {index}", True)
+            self.capture.speech.append({"startMs": start, "endMs": start + 1000})
+            expected.append((start, start + 1000))
+        self.capture.speech.append({"startMs": 201800, "endMs": 203200})
+        self.output()
+        await self.capture.finish(self.session)
+        result = read_json(self.path / "capture.json")
+        turns = [turn for turn in result["turns"] if turn["speaker"] == "trainee"]
+        self.assertEqual([(turn["startMs"], turn["endMs"]) for turn in turns], expected)
+        self.assertEqual(result["issues"], [])
+        journal = read_json(self.path / "transcript-events.json")
+        self.assertEqual(journal["speechIntervals"], self.capture.speech)
+
+    async def test_empty_window_keeps_other_turns_measured(self):
+        self.capture.now_ms.side_effect = [2000, 4000, 6000]
+        for index in range(3):
+            self.capture.accept_input(f"U{index}", f"응답 {index}", True)
+        self.capture.speech = [{"startMs": 1000, "endMs": 1500}, {"startMs": 4500, "endMs": 6100}]
+        turns = self.capture._input_turns()
+        self.assertEqual([(turn["startMs"], turn["endMs"]) for turn in turns],
+                         [(1000, 1500), (None, None), (4500, 6100)])
+        self.assertIn("trainee_timing_missing", self.capture.issues)
 
     async def test_missing_input_transcript_retains_observed_speech(self):
         self.capture.speech = [{"startMs": 1000, "endMs": 2000}]
