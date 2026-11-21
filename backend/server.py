@@ -133,6 +133,8 @@ def create_app(settings: Settings | None = None, *, analyzer=None, behavior_anal
         values = [settings.livekit_url, settings.livekit_api_key, settings.livekit_api_secret]
         if not settings.livekit_url.startswith(("ws://", "wss://")) or any(not value or "your-" in value for value in values):
             raise HTTPException(503, "서버의 LiveKit URL과 API 키 설정을 확인해 주세요.")
+        if scenarios.get(body.scenarioId) is None:
+            raise HTTPException(404, "시나리오를 찾을 수 없습니다.")
         training_id, record_token = await store.create(body)
         room, participant = f"training-{uuid4()}", f"trainee-{uuid4()}"
         token = (api.AccessToken(settings.livekit_api_key, settings.livekit_api_secret)

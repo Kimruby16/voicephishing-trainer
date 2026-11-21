@@ -36,6 +36,20 @@ def request_instruction(url, prompt, timeout):
     return {"prompts": config["prompts"], "structured_output": config.get("structured_output")}
 
 
+# agent의 instructions: 역할·말투(agent_instructions) + 캐묻는 방식(task_instructions)
+def agent_instructions(scenario):
+    prompts = scenario["prompts"]
+    parts = (prompts["default_agent"]["agent_instructions"], prompts.get("user_data_task", {}).get("task_instructions"))
+    return "\n".join(part for part in parts if part)
+
+
+# 통화가 연결되면 AI가 먼저 하는 첫마디 (질문 없이 진술문으로 끝내라는 규칙 포함)
+def greeting_instructions(scenario):
+    agent = scenario["prompts"]["default_agent"]
+    parts = (f"통화를 시작하며 먼저 이렇게 인사하세요: {agent['greeting_instructions']}", agent.get("no_question_guardrail"))
+    return "\n".join(part for part in parts if part)
+
+
 class ScenarioStore:
     def __init__(self, settings, fetch=request_instruction):
         self.root, self.fetch = settings.scenario_dir, fetch

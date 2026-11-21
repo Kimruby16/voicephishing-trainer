@@ -9,9 +9,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from record_store import read_json, write_json
-from scenario_store import PROMPTS_PATH, ScenarioStore, caller_number
+from scenario_store import PROMPTS_PATH, ScenarioStore, agent_instructions, caller_number, greeting_instructions
 from server import create_app
-from settings import CALLER, SCENARIO, Settings
+from settings import CALLER, DEFAULT_SCENARIO, SCENARIO, Settings
 
 SECRET = "test-secret-with-at-least-thirty-two-characters"
 CLIENT = {"appVersion": "test", "buildType": "dev", "platform": "web"}
@@ -87,6 +87,30 @@ def test_next_scenario_falls_back_when_generation_fails(tmp_path, error):
     assert not (tmp_path / "scenarios").exists()
 
 
+# 예약 때 생성한 시나리오 ID로 받기를 누르면 입장권이 나오고, agent 메모에 그 ID가 실린다.
+def test_generated_scenario_id_gets_token(tmp_path):
+    settings = Settings(data_dir=tmp_path / "training", scenario_dir=tmp_path / "scenarios",
+                        scenario_api_url="https://generator.test/api/session", livekit_url="wss://test.livekit.cloud",
+                        livekit_api_key="test-key", livekit_api_secret=SECRET)
+    store = ScenarioStore(settings, fetch=lambda _url, _prompt, _timeout: INSTRUCTION)
+    with TestClient(create_app(settings, scenarios=store)) as client:
+        scenario_id = client.get("/api/scenarios/next").json()["scenarioId"]
+        response = client.post("/api/livekit/token", json={"scenarioId": scenario_id})
+    assert response.status_code == 200
+    claims = jwt.decode(response.json()["participantToken"], SECRET, algorithms=["HS256"], options={"verify_aud": False})
+    assert json.loads(claims["roomConfig"]["agents"][0]["metadata"])["scenarioId"] == scenario_id
+
+
+# agent에 넣는 instruction: 역할 + 캐묻는 방식, 첫마디는 따로
+def test_agent_instructions_and_greeting_from_scenario():
+    assert agent_instructions(INSTRUCTION) == "역할\n캐묻기"
+    assert greeting_instructions(INSTRUCTION) == "통화를 시작하며 먼저 이렇게 인사하세요: 첫마디"
+    default = agent_instructions(DEFAULT_SCENARIO)
+    assert DEFAULT_SCENARIO["prompts"]["default_agent"]["agent_instructions"] in default
+    assert DEFAULT_SCENARIO["prompts"]["user_data_task"]["task_instructions"] in default
+    assert DEFAULT_SCENARIO["prompts"]["default_agent"]["no_question_guardrail"] in greeting_instructions(DEFAULT_SCENARIO)
+
+
 def test_caller_number_shape_by_case_type():
     for _ in range(50):
         assert re.match(r"^02-[2-9]\d{3}-\d{4}$", caller_number("nts"))
@@ -143,7 +167,10 @@ def test_token_permissions_metadata_and_no_secrets_on_disk(service):
 
 def test_input_limits_origins_and_methods(service):
     client, _ = service
-    assert client.post("/api/livekit/token", json={"scenarioId": "unknown"}).status_code == 422
+    assert client.post("/api/livekit/token", json={"scenarioId": "Bad ID!"}).status_code == 422
+    assert client.post("/api/livekit/token", json={"scenarioId": "../secrets"}).status_code == 422
+    missing = client.post("/api/livekit/token", json={"scenarioId": "prosecutor-01-missing"})
+    assert missing.status_code == 404 and "error" in missing.json()
     assert client.post("/api/livekit/token", content="bad", headers={"Content-Type": "application/json"}).status_code == 422
     assert client.post("/api/livekit/token", content="{}", headers={"Content-Type": "text/plain"}).status_code == 415
     assert client.post("/api/livekit/token", content=" " * 1025, headers={"Content-Type": "application/json"}).status_code == 413

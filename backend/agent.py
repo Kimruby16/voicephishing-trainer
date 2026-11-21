@@ -12,10 +12,22 @@ from livekit.plugins import silero
 from gemini_recovery import RecoveringRealtimeModel
 from live_connection import LiveConnectionControl
 from record_store import RecordStore
+from scenario_store import ScenarioStore, agent_instructions, greeting_instructions
 from settings import BACKEND, Settings
 from training_capture import TrainingCapture
 
 load_dotenv(BACKEND / ".env")
+
+
+# 시나리오 instruction대로 역할을 하고, 연결되면 먼저 첫마디를 한다.
+class ScenarioAgent(Agent):
+    def __init__(self, scenario):
+        super().__init__(instructions=agent_instructions(scenario))
+        self.greeting = greeting_instructions(scenario)
+
+    async def on_enter(self):
+        self.session.generate_reply(instructions=self.greeting)
+
 
 def prewarm(proc: agents.JobProcess):
     proc.userdata["vad"] = silero.VAD.load(force_cpu=True)
@@ -27,10 +39,11 @@ server = AgentServer(setup_fnc=prewarm, shutdown_process_timeout=20)
 @server.rtc_session(agent_name=os.getenv("LIVEKIT_AGENT_NAME", "voicephishing-trainer"))
 async def training_call(ctx: agents.JobContext):
     metadata = json.loads(ctx.job.metadata or "{}")
-    if metadata.get("scenarioId") != "scenario-prosecutor-01":
+    settings = Settings.from_env()
+    scenario = ScenarioStore(settings).get(str(metadata.get("scenarioId", "")))
+    if scenario is None:
         raise ValueError("Unsupported scenario")
     training_id = str(UUID(metadata["trainingId"]))
-    settings = Settings.from_env()
     directory = RecordStore(settings).directory(training_id)
     await ctx.connect(auto_subscribe=agents.AutoSubscribe.AUDIO_ONLY)
     participant = await ctx.wait_for_participant()
@@ -52,7 +65,7 @@ async def training_call(ctx: agents.JobContext):
             await capture.finish(session)
 
     ctx.add_shutdown_callback(save_capture)
-    await session.start(room=ctx.room, agent=Agent(instructions=""))
+    await session.start(room=ctx.room, agent=ScenarioAgent(scenario))
 
 
 if __name__ == "__main__":
