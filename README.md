@@ -32,11 +32,12 @@ AI와의 실시간 모의 통화를 통해 보이스피싱 위험 신호를
 ### 다음 전화 시나리오
 `GET /api/scenarios/next`
 ```json
-{ "scenarioId": "scenario-prosecutor-01", "callerName": "홍길동", "callerNumber": "010-1234-5678" }
+{ "scenarioId": "nts-01-7363c0fe", "callerNumber": "02-2968-4122" }
 ```
-- 앱이 새 예약 시각을 고를 때 부릅니다. 이름·번호는 수신 화면에, `scenarioId`는 받기 버튼의 토큰 요청에 씁니다.
-- 받지 못하면(서버 꺼짐 등) 앱의 기본 시나리오(`frontend/src/mocks/scenario.ts`)로 예약합니다.
-- 지금은 시나리오가 하나라 항상 같은 값입니다.
+- 앱이 새 예약 시각을 고를 때 부릅니다. 번호는 수신 화면의 이름 자리에(모르는 번호처럼 이름 없이), `scenarioId`는 받기 버튼의 토큰 요청에 씁니다.
+- 서버는 `backend/scenarios/prompts.json`의 기관 사칭 수법 11개 중 하나를 랜덤으로 골라, 시나리오 생성 서버(Vercel, `.env`의 `SCENARIO_API_URL`)에서 instruction을 받아 `backend/data/scenarios/<scenarioId>.json`에 저장합니다. 통화할 때 agent가 이 instruction으로 역할과 첫마디를 정합니다.
+- 번호는 기관 사칭이면 `02-XXXX-XXXX`, 은행·카드사면 `1588-XXXX` 같은 대표번호 모양입니다.
+- 생성이 실패하거나(20초 초과·오류) `SCENARIO_API_URL`이 비어 있으면 기본 시나리오(`backend/scenarios/default.json`, `scenario-prosecutor-01`)를 줍니다. 앱이 서버에 닿지 못하면 같은 기본값(`frontend/src/mocks/scenario.ts`)으로 예약합니다.
 
 ### 연동 시 교체할 임시 코드
-- `frontend/src/mocks/scenario.ts`: 고정 시나리오 (다음 전화 시나리오를 받지 못했을 때의 기본값으로도 씀)
+- `frontend/src/mocks/scenario.ts`: 기본 시나리오 ID·번호와 예방수칙 카드 (다음 전화 시나리오를 받지 못했을 때의 기본값으로 씀)
