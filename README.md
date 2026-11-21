@@ -41,5 +41,4 @@ AI와의 실시간 모의 통화를 통해 보이스피싱 위험 신호를
 
 ### 연동 시 교체할 임시 코드
 - `frontend/src/lib/callSchedule.ts`: 앱이 직접 정하는 전화 예약
-- `frontend/src/hooks/useRandomCall.ts`: 테스트용 고정 시간 전화
 - `frontend/src/mocks/scenario.ts`: 고정 시나리오

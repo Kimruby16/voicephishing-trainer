@@ -18,8 +18,8 @@ function WrongNotesPage() {
       <PageHeader title="오답 노트" sub={`지금까지 ${results.length}번 훈련했어요`} />
       <div className={page.list}>
         {results.map((result, index) => {
-          const found = result.foundRedFlags.length
-          const total = found + result.missedRedFlags.length
+          const found = result.redFlags.filter((flag) => flag.found).length
+          const total = result.redFlags.length
           return (
             <ListItem
               key={result.id}
@@ -36,7 +36,15 @@ function WrongNotesPage() {
                 {results.length - index}회차 · {formatDate(result.endedAt)}
               </span>
               <span className={page.itemTitle}>
-                {total}개 중 <em>{found}개</em> 찾았어요
+                {result.status === 'scored' ? (
+                  <>
+                    {total}개 중 <em>{found}개</em> 찾았어요
+                  </>
+                ) : result.status === 'no_targets' ? (
+                  '수상한 말이 없었어요'
+                ) : (
+                  '평가하지 못했어요'
+                )}
               </span>
             </ListItem>
           )

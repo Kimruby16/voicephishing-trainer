@@ -1,0 +1,51 @@
+@use "../../styles/variables" as *;
+
+// 크기와 위치는 TrainingPaused(멈춤 화면)와 같다.
+.analyzing {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  padding: 260px $side-padding 60px;
+}
+
+.title {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 40px;
+  text-align: center;
+
+  em {
+    font-style: normal;
+    color: $color-accent;
+  }
+}
+
+.sub {
+  margin-top: 11px;
+  font-size: 17px;
+  line-height: 26px;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.spinner {
+  width: 64px;
+  height: 64px;
+  margin-top: 58px;
+  border: 6px solid rgba(250, 185, 91, 0.16);
+  border-top-color: $color-accent;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 3s;
+  }
+}
