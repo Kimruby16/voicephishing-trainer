@@ -3,6 +3,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 from uuid import UUID
 
 from dotenv import load_dotenv
@@ -35,7 +36,17 @@ END_CALL_RULE = """
 - 필요한 정보를 다 받아 목적을 달성한 경우
 상대가 조금 의심하거나 망설이는 정도로는 끊지 말고 계속 설득하세요."""
 
-TIME_LIMIT_INSTRUCTIONS = "통화를 마칠 시간입니다. 질문하지 말고 한두 문장으로 자연스럽게 통화를 마무리하세요."
+# Gemini가 작별 인사만 하고 end_call을 빠뜨릴 때가 있어서, AI 말의 마지막 문장이 작별 인사면 agent가 직접 끊는다.
+FAREWELLS = ("통화 감사합니다", "연락드리겠습니다", "연락 드리겠습니다", "수고하십시오", "수고하세요", "들어가세요",
+             "안녕히", "끊겠습니다", "좋은 하루")
+
+
+def is_farewell(text):
+    sentences = [sentence.strip() for sentence in re.split(r"[.!?]", text) if sentence.strip()]
+    return bool(sentences) and any(word in sentences[-1] for word in FAREWELLS)
+
+
+TIME_LIMIT_INSTRUCTIONS ="통화를 마칠 시간입니다. 질문하지 말고 한두 문장으로 자연스럽게 통화를 마무리하세요."
 
 
 # 시나리오 instruction대로 역할을 하고, 연결되면 먼저 첫마디를 한다.
@@ -124,6 +135,18 @@ async def training_call(ctx: agents.JobContext):
 
     ctx.add_shutdown_callback(save_capture)
     agent = ScenarioAgent(scenario)
+    hang_up_tasks = set()
+
+    # AI(assistant)의 말만 본다. 이 이벤트는 AI 말이 다 재생된 뒤에 오고, 사용자에게 끊긴 말은 제외한다.
+    def hang_up_after_farewell(event):
+        item = event.item
+        if getattr(item, "role", None) != "assistant" or item.interrupted or not is_farewell(item.text_content or ""):
+            return
+        task = asyncio.create_task(agent.hang_up("작별 인사"))
+        hang_up_tasks.add(task)
+        task.add_done_callback(hang_up_tasks.discard)
+
+    session.on("conversation_item_added", hang_up_after_farewell)
     await session.start(room=ctx.room, agent=agent)
     time_limit = asyncio.create_task(end_at_time_limit(session, agent))
 
