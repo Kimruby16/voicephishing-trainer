@@ -29,6 +29,8 @@ const RESULT_POLL_MS = 2000
 const RESULT_POLL_FAILURES = 15
 const FINISH_ATTEMPTS = 3
 const FINISH_RETRY_MS = 1000
+// AI가 통화를 끝냈다는 신호의 topic (backend/agent.py CALL_END_TOPIC)
+const CALL_END_TOPIC = 'call-end'
 
 export type TrainingStartState = { startTraining: true }
 
@@ -69,6 +71,8 @@ export function useTrainingFlow() {
   const [connection, setConnection] = useState<ConnectionStatus | null>(null)
   const [callError, setCallError] = useState<string | null>(null)
   const callRef = useRef<LiveCall | null>(null)
+  // AI가 끊었을 때 할 일. 방 이벤트는 받기 시점에 등록돼서 최신 access·phase를 쓰도록 매번 새 함수로 바꿔 둔다.
+  const callerHangUpRef = useRef(() => {})
 
   // 시작 신호를 지워서 새로고침하면 세션이 다시 만들어지지 않게 한다.
   useEffect(() => {
@@ -192,6 +196,9 @@ export function useTrainingFlow() {
         if (track.kind === Track.Kind.Audio) document.body.appendChild(track.attach())
       })
       room.on(RoomEvent.TrackUnsubscribed, (track) => track.detach().forEach((element) => element.remove()))
+      room.on(RoomEvent.DataReceived, (_payload, _participant, _kind, topic) => {
+        if (topic === CALL_END_TOPIC) callerHangUpRef.current()
+      })
       setAccess(token.recording)
       await room.connect(token.serverUrl, token.participantToken)
       // 접속하는 사이에 화면을 떠났으면 바로 나간다.
@@ -240,6 +247,15 @@ export function useTrainingFlow() {
     setPhase(callRef.current?.agentReady ? 'ended' : 'paused')
     void endCall('trainee_hangup')
   }
+
+  // AI가 끊음(대화 마무리·최대 통화 시간): 사용자가 끊을 때와 같이 종료 정보를 보내고 결과로 간다.
+  useEffect(() => {
+    callerHangUpRef.current = () => {
+      if (phase !== 'calling') return
+      setPhase(callRef.current?.agentReady ? 'ended' : 'paused')
+      void endCall('completed')
+    }
+  })
 
   // 훈련 그만두기(뒤로가기 확인 창·재연결 실패 창): 결과 없이 멈춤 화면으로.
   const quit = () => {
