@@ -1,5 +1,6 @@
 """LiveKit participant backed by Gemini Live input and output transcription."""
 import json
+import logging
 import os
 from uuid import UUID
 
@@ -17,6 +18,7 @@ from settings import BACKEND, Settings
 from training_capture import TrainingCapture
 
 load_dotenv(BACKEND / ".env")
+logger = logging.getLogger("voicephishing.agent")
 
 
 # 시나리오 instruction대로 역할을 하고, 연결되면 먼저 첫마디를 한다.
@@ -26,6 +28,7 @@ class ScenarioAgent(Agent):
         self.greeting = greeting_instructions(scenario)
 
     async def on_enter(self):
+        logger.info("첫마디 요청: %s", self.greeting.splitlines()[0])
         self.session.generate_reply(instructions=self.greeting)
 
 
@@ -42,8 +45,11 @@ async def training_call(ctx: agents.JobContext):
     settings = Settings.from_env()
     scenario = ScenarioStore(settings).get(str(metadata.get("scenarioId", "")))
     if scenario is None:
+        logger.error("시나리오 파일을 찾지 못해 통화를 시작하지 않습니다: %s", metadata.get("scenarioId"))
         raise ValueError("Unsupported scenario")
     training_id = str(UUID(metadata["trainingId"]))
+    logger.info("통화 시작: 시나리오 %s (%s, %s, %s), 통화 기록 %s", scenario["scenarioId"], scenario["caseType"],
+                scenario["persona"], scenario["callerNumber"], training_id)
     directory = RecordStore(settings).directory(training_id)
     await ctx.connect(auto_subscribe=agents.AutoSubscribe.AUDIO_ONLY)
     participant = await ctx.wait_for_participant()

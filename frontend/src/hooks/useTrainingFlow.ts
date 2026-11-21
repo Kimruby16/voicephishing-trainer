@@ -184,6 +184,7 @@ export function useTrainingFlow() {
     setPhase('calling')
     try {
       // 화면에 띄운 울린 전화의 시나리오로 통화한다
+      console.info('[scenario] 이번 통화 시나리오', scenario.id, '발신 번호', scenario.callerName)
       const { token, clock } = await requestToken(scenario.id)
       const room = new Room()
       callRef.current = { room, clock, agentReady: false, buttons: [] }

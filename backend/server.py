@@ -1,5 +1,6 @@
 """Python HTTP API. Run from backend: python server.py"""
 import json
+import logging
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from typing import Annotated
@@ -21,6 +22,9 @@ from live_connection import ConnectionConflict, LiveConnectionStore
 from record_store import RecordStore, unix_ms
 from scenario_store import ScenarioStore
 from settings import BACKEND, Settings
+
+
+logger = logging.getLogger("voicephishing.server")
 
 
 class RequestGuard:
@@ -135,8 +139,11 @@ def create_app(settings: Settings | None = None, *, analyzer=None, behavior_anal
             raise HTTPException(503, "서버의 LiveKit URL과 API 키 설정을 확인해 주세요.")
         scenario = scenarios.get(body.scenarioId)
         if scenario is None:
+            logger.warning("입장권 요청 거절: 저장된 시나리오가 없음 (%s)", body.scenarioId)
             raise HTTPException(404, "시나리오를 찾을 수 없습니다.")
         training_id, record_token = await store.create(body, scenario)
+        logger.info("입장권 발급: 시나리오 %s (%s, %s), 통화 기록 %s", scenario["scenarioId"],
+                    scenario["caseType"], scenario["callerNumber"], training_id)
         room, participant = f"training-{uuid4()}", f"trainee-{uuid4()}"
         token = (api.AccessToken(settings.livekit_api_key, settings.livekit_api_secret)
                  .with_identity(participant).with_ttl(timedelta(minutes=5))
@@ -184,5 +191,7 @@ if __name__ == "__main__":
     import uvicorn
     from dotenv import load_dotenv
     load_dotenv(BACKEND / ".env")
+    # 시나리오 생성·입장권 발급 같은 디버깅 로그를 터미널에 보여준다.
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     config = Settings.from_env()
     uvicorn.run(create_app(config), host=config.host, port=config.port)

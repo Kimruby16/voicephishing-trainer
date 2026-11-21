@@ -4,14 +4,18 @@
 """
 import asyncio
 import json
+import logging
 import random
 import re
 import secrets
+import time
+import urllib.error
 import urllib.request
 
 from record_store import read_json, unix_ms, write_json
 from settings import BACKEND, DEFAULT_SCENARIO
 
+logger = logging.getLogger("voicephishing.scenario")
 PROMPTS_PATH = BACKEND / "scenarios" / "prompts.json"
 ID_PATTERN = re.compile(r"^[a-z0-9-]{1,64}$")
 # 은행·카드사는 대표번호 모양, 나머지 기관은 서울 지역번호
@@ -28,8 +32,12 @@ def request_instruction(url, prompt, timeout):
     """Vercel /api/session에 prompt를 보내 instruction을 받는다. 같이 오는 LiveKit 입장권은 쓰지 않는다."""
     request = urllib.request.Request(url, data=json.dumps({"prompt": prompt}).encode("utf-8"),
                                      headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        config = json.loads(json.load(response)["jobMetadataJsonString"])
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            config = json.loads(json.load(response)["jobMetadataJsonString"])
+    except urllib.error.HTTPError as error:
+        # 로그에 Vercel이 돌려준 오류 내용까지 남긴다 (예: {"error":"Could not create session."})
+        raise OSError(f"HTTP {error.code}: {error.read().decode('utf-8', 'replace')[:200]}") from error
     agent = config["prompts"]["default_agent"]
     if not agent["agent_instructions"] or not agent["greeting_instructions"]:
         raise ValueError("Empty instruction")
@@ -65,9 +73,12 @@ class ScenarioStore:
     async def next(self):
         """수법 하나를 랜덤으로 골라 instruction을 생성·저장한다. 주소가 없거나 실패하면 기본 시나리오."""
         if not self.url:
+            logger.info("SCENARIO_API_URL이 비어 있어 기본 시나리오(%s)를 씁니다.", DEFAULT_SCENARIO["scenarioId"])
             return DEFAULT_SCENARIO
         prompt = random.choice(read_json(PROMPTS_PATH)["prompts"])
         case_type = prompt["id"].rsplit("-", 1)[0]
+        logger.info("수법 선택: %s (%s) → instruction 생성 요청 (최대 %s초)", prompt["id"], prompt["label"], self.timeout)
+        started = time.monotonic()
         try:
             config = await asyncio.to_thread(self.fetch, self.url, prompt["prompt"], self.timeout)
             scenario = {"scenarioId": f"{prompt['id']}-{secrets.token_hex(4)}", "scenarioVersion": 1,
@@ -75,6 +86,11 @@ class ScenarioStore:
                         "persona": prompt["label"], "callerNumber": caller_number(case_type),
                         "createdAtUnixMs": unix_ms(), **config}
             await asyncio.to_thread(write_json, self.root / f"{scenario['scenarioId']}.json", scenario)
-        except (OSError, ValueError, KeyError, TypeError):
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            logger.warning("instruction 생성 실패 (%.1f초, %s: %s) → 기본 시나리오(%s)로 대신합니다.",
+                           time.monotonic() - started, type(error).__name__, error, DEFAULT_SCENARIO["scenarioId"])
             return DEFAULT_SCENARIO
+        logger.info("instruction 생성 성공 (%.1f초): %s, 발신 번호 %s, 첫마디 \"%s\"", time.monotonic() - started,
+                    scenario["scenarioId"], scenario["callerNumber"],
+                    scenario["prompts"]["default_agent"]["greeting_instructions"])
         return scenario

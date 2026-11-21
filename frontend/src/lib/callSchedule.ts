@@ -138,8 +138,9 @@ export function syncCallSchedule() {
     .then((scenario) => {
       // 기다리는 사이 토글을 끄거나 예약이 바뀌었으면 반영하지 않는다.
       if (loadNextCallAt() !== next) return
+      console.info('[scenario] 다음 전화 시나리오 받음', scenario, '예약 시각', new Date(next).toLocaleString())
       saveScenario(NEXT_SCENARIO_KEY, scenario)
       registerAlarm(next, scenario)
     })
-    .catch(() => {})
+    .catch((error) => console.warn('[scenario] 다음 전화 시나리오를 받지 못해 기본 시나리오로 예약', error))
 }
