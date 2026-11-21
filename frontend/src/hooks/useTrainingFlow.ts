@@ -26,7 +26,7 @@ const ENDED_SCREEN_MS = 2000
 // 통화 종료 화면에서 트는 안내 음성 (만든 방법: etc/additional-development/tutorial-audio/generate_notice.py)
 const CALL_NOTICE_SRC = '/assets/audio/call-notice.mp3'
 // 통화가 끊긴 직후에는 폰이 통화용 소리 설정에서 돌아오는 중이라 안내 음성이 잘려서, 잠시 기다렸다가 튼다.
-const CALL_NOTICE_DELAY_MS = 5000
+const CALL_NOTICE_DELAY_MS = 3000
 // 재생을 시작한 뒤 끝났다는 신호가 오지 않아도 이 시간이 지나면 넘어간다 (음성 약 3.2초)
 const CALL_NOTICE_MAX_MS = 8000
 const CONNECTION_POLL_MS = 1000
@@ -124,7 +124,7 @@ export function useTrainingFlow() {
     }
   }, [phase, access])
 
-  // 통화 종료 화면에서 5초 뒤 "AI로 생성된 모의 전화" 안내 음성을 틀고, 끝나면 분석 중 화면으로 (그동안 서버가 평가한다).
+  // 통화 종료 화면에서 3초 뒤 "AI로 생성된 모의 전화" 안내 음성을 틀고, 끝나면 분석 중 화면으로 (그동안 서버가 평가한다).
   // 재생하지 못하면 2초 뒤에 넘어간다. 화면을 벗어나면 소리와 타이머를 멈춘다.
   useEffect(() => {
     if (phase !== 'ended') return
@@ -140,7 +140,7 @@ export function useTrainingFlow() {
       clearTimeout(timer)
       timer = setTimeout(next, ENDED_SCREEN_MS)
     }
-    console.info('[notice] 통화 종료 화면 → 5초 뒤 안내 음성 재생 예정')
+    console.info('[notice] 통화 종료 화면 → 3초 뒤 안내 음성 재생 예정')
     let timer = setTimeout(() => {
       timer = setTimeout(() => {
         console.warn('[notice] 끝났다는 신호 없이 최대 시간이 지나 넘어감', at())
