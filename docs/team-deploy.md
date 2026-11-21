@@ -71,7 +71,7 @@ cd android
 - **내 PC가 꺼지거나 서버·에이전트가 꺼지면 팀원 앱에서 통화가 안 된다.**
 - **주소를 아는 사람은 누구나 내 서버로 통화를 걸 수 있고, 비용은 내 Gemini·LiveKit 키로 나간다.** 주소는 팀 안에서만 공유하고, 테스트하지 않을 때는 끈다.
   ```powershell
-  & "C:\Program Files\Tailscale\tailscale.exe" funnel --bg 3001 off
+  & "C:\Program Files\Tailscale\tailscale.exe" funnel --https=443 off
   ```
 - 주소에 PC 이름이 들어간다. 바꾸려면 Tailscale 관리 화면(Machines)에서 이름을 바꾼다. 바꾸면 `.env.production`을 고치고 APK를 다시 만든다.
 - 서버의 출처 허용 목록(`ALLOWED_ORIGINS`)은 바꿀 필요 없다. 앱의 출처(`https://localhost`)가 이미 들어 있다.
