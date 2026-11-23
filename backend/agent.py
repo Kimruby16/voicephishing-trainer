@@ -9,7 +9,8 @@ from uuid import UUID
 from dotenv import load_dotenv
 from google.genai import types
 from livekit import agents
-from livekit.agents import Agent, AgentServer, AgentSession, RunContext, function_tool, get_job_context
+from livekit.agents import Agent, AgentServer, AgentSession, get_job_context
+from livekit.agents.beta.tools import EndCallTool
 from livekit.plugins import silero
 
 from gemini_recovery import RecoveringRealtimeModel
@@ -26,15 +27,6 @@ logger = logging.getLogger("voicephishing.agent")
 MAX_CALL_SECONDS = 7 * 60
 # 앱(frontend/src/hooks/useTrainingFlow.ts)이 이 topic의 데이터를 받으면 사용자가 끊을 때와 같은 종료 처리(/finish)를 한다.
 CALL_END_TOPIC = "call-end"
-
-# 시나리오 instruction 뒤에 덧붙이는 통화 종료 규칙 (Vercel에서 만든 instruction은 건드리지 않는다)
-END_CALL_RULE = """
-[통화 종료]
-다음 경우에는 짧게 마무리 말을 한 뒤 end_call 도구를 호출해 전화를 끊으세요.
-- 상대가 요구를 분명히 거절하거나, 전화를 끊겠다거나 신고하겠다고 말한 경우
-- 서로 작별 인사를 나눈 경우
-- 필요한 정보를 다 받아 목적을 달성한 경우
-상대가 조금 의심하거나 망설이는 정도로는 끊지 말고 계속 설득하세요."""
 
 # Gemini가 작별 인사만 하고 end_call을 빠뜨릴 때가 있어서, AI 말의 마지막 문장이 작별 인사면 agent가 직접 끊는다.
 FAREWELLS = ("통화 감사합니다", "연락드리겠습니다", "연락 드리겠습니다", "수고하십시오", "수고하세요", "들어가세요",
@@ -55,10 +47,19 @@ def is_farewell(text):
 TIME_LIMIT_INSTRUCTIONS ="통화를 마칠 시간입니다. 질문하지 말고 한두 문장으로 자연스럽게 통화를 마무리하세요."
 
 
+# Vercel 시나리오의 end_call_tool 설정으로 LiveKit EndCallTool을 만든다. 설정이 없으면 LiveKit 기본값을 쓴다.
+# 방을 지우면 앱이 종료 신호를 못 받고 바로 끊기므로 delete_room=False. 첫인사 중에는 끊지 못하게 한다.
+def end_call_tool(scenario):
+    config = scenario["prompts"]["default_agent"].get("end_call_tool", {})
+    return EndCallTool(extra_description=config.get("extra_description", ""),
+                       end_instructions=config.get("end_instructions", "say goodbye to the user"),
+                       delete_room=False, ignore_on_enter=True)
+
+
 # 시나리오 instruction대로 역할을 하고, 연결되면 먼저 첫마디를 한다.
 class ScenarioAgent(Agent):
     def __init__(self, scenario):
-        super().__init__(instructions=agent_instructions(scenario) + "\n" + END_CALL_RULE)
+        super().__init__(instructions=agent_instructions(scenario), tools=[end_call_tool(scenario)])
         self.greeting = greeting_instructions(scenario)
         self.ended = False
 
@@ -66,14 +67,7 @@ class ScenarioAgent(Agent):
         logger.info("첫마디 요청: %s", self.greeting.splitlines()[0])
         self.session.generate_reply(instructions=self.greeting)
 
-    @function_tool()
-    async def end_call(self, context: RunContext):
-        """전화를 끊습니다. 마무리 말을 먼저 한 뒤에 호출하세요."""
-        logger.info("[통화 종료] Gemini가 end_call 도구를 부름 → 마무리 말 재생이 끝나길 기다림")
-        await context.wait_for_playout()
-        await self.hang_up("AI 판단")
-
-    # 방은 앱이 /finish를 보낸 뒤 나가면서 닫힌다. agent가 먼저 나가면 앱이 종료 정보를 보내지 못한다.
+    # 앱에 종료 신호를 보내면 앱이 /finish로 종료 정보를 저장하고 방에서 나간다.
     async def hang_up(self, reason):
         if self.ended:
             logger.info("[통화 종료] 이미 끝낸 통화라 넘어감 (%s)", reason)
@@ -166,6 +160,18 @@ async def training_call(ctx: agents.JobContext):
         task.add_done_callback(hang_up_tasks.discard)
 
     session.on("conversation_item_added", hang_up_after_farewell)
+
+    # Gemini가 end_call(EndCallTool)을 불러 마무리 말을 마치면 세션이 닫힌다. 앱이 끊어서 닫힌 경우(finish.json 있음)는 넘어간다.
+    async def hang_up_on_close():
+        if not await connection.ended():
+            await agent.hang_up("AI 판단")
+
+    def on_session_close(_event):
+        task = asyncio.create_task(hang_up_on_close())
+        hang_up_tasks.add(task)
+        task.add_done_callback(hang_up_tasks.discard)
+
+    session.on("close", on_session_close)
     await session.start(room=ctx.room, agent=agent)
     time_limit = asyncio.create_task(end_at_time_limit(session, agent))
     logger.info("[통화 종료] 최대 통화 시간 타이머 시작 (%d분 뒤 마무리)", MAX_CALL_SECONDS // 60)

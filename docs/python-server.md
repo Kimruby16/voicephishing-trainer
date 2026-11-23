@@ -61,11 +61,11 @@ LiveKit 에이전트는 위와 같이 별도 프로세스로 실행한다. 통�
 
 ## AI 통화 종료
 
-통화는 앱(사용자)이나 AI 중 한쪽이 끊는다. AI가 끊을 때도 종료 처리(`/finish`)는 앱이 한다. 에이전트가 먼저 방을 나가면 앱이 종료 정보를 보내지 못해 기록이 완성되지 않기 때문이다.
+통화는 앱(사용자)이나 AI 중 한쪽이 끊는다. AI가 끊을 때도 종료 처리(`/finish`)는 앱이 한다. 그래서 AI가 끊을 때는 방을 지우지 않고 앱에 종료 신호만 보낸다.
 
 | AI가 끊는 경우 | 방법 (`backend/agent.py`) |
 | --- | --- |
-| Gemini가 끊기로 판단 | `end_call` 도구. 시나리오 instruction 뒤에 언제 부를지(`END_CALL_RULE`)를 덧붙인다. Vercel에서 만든 instruction은 건드리지 않는다 |
+| Gemini가 끊기로 판단 | LiveKit `EndCallTool`(도구 이름 `end_call`). Vercel 시나리오의 `prompts.default_agent.end_call_tool`(`extra_description`, `end_instructions`)로 만들고, 없으면 LiveKit 기본값을 쓴다. 도구를 부르면 Gemini가 마무리 말을 하고 세션이 닫힌다. 이때 종료 신호를 보낸다. `delete_room=False`, 첫인사 중에는 부를 수 없음(`ignore_on_enter=True`) |
 | AI 말이 작별 인사로 끝남 | Gemini가 인사만 하고 `end_call`을 빠뜨릴 때가 많아서 둔 대비책. AI(`assistant`) 말이 다 재생된 뒤 마지막 문장을 본다 (`is_farewell`) |
 | 7분이 지남 | AI에게 한두 문장으로 마무리하게 하고 끊는다. 마무리 말이 20초 안에 끝나지 않아도 끊는다 |
 
