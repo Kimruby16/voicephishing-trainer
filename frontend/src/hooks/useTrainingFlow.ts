@@ -16,6 +16,7 @@ import {
   type ButtonPress,
   type ConnectionStatus,
   type FinishBody,
+  type NextScenario,
   type RecordingAccess,
   type ServerClock,
 } from '../lib/api.ts'
@@ -38,7 +39,8 @@ const FINISH_RETRY_MS = 1000
 // AI가 통화를 끝냈다는 신호의 topic (backend/agent.py CALL_END_TOPIC)
 const CALL_END_TOPIC = 'call-end'
 
-export type TrainingStartState = { startTraining: true }
+// scenario: 홈에서 시작할 때 서버에서 받아 온 시나리오. 없으면(알림으로 연 예약 전화) 예약할 때 받아 둔 시나리오.
+export type TrainingStartState = { startTraining: true; scenario?: NextScenario }
 
 // 실제 통화(LiveKit 방)와 기록에 필요한 값. 화면에 그리지 않으므로 ref에 둔다.
 type LiveCall = {
@@ -56,10 +58,10 @@ type LiveCall = {
 export function useTrainingFlow() {
   const location = useLocation()
   const navigate = useNavigate()
-  // 울린 전화의 시나리오 (예약할 때 서버에서 받아 둔 값, 없으면 기본 시나리오).
+  // 이 통화의 시나리오. 홈에서 받아 온 값이 있으면 그것, 없으면 울린 예약 전화의 시나리오(없으면 기본 시나리오).
   // 수신·통화·종료 화면에는 모르는 번호처럼 이름 자리에 번호를 띄운다.
   const [scenario] = useState(() => {
-    const ringing = loadRingingScenario()
+    const ringing = (location.state as TrainingStartState | null)?.scenario ?? loadRingingScenario()
     return { ...mockScenario, id: ringing.scenarioId, callerName: ringing.callerNumber, callerNumber: '' }
   })
 
