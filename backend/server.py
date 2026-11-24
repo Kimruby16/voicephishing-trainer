@@ -7,7 +7,7 @@ from datetime import timedelta
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -87,14 +87,23 @@ def create_app(settings: Settings | None = None, *, analyzer=None, behavior_anal
     store = RecordStore(settings, analyzer=analyzer, behavior_analyzer=behavior_analyzer)
     scenarios = scenarios or ScenarioStore(settings)
     connections = LiveConnectionStore(store)
+    filling = None
+
+    def refill_scenarios():
+        nonlocal filling
+        if filling is None or filling.done():
+            filling = asyncio.create_task(scenarios.fill())
 
     @asynccontextmanager
     async def lifespan(_app):
-        # 서버가 켜질 때 안 쓴 instruction을 채운다 (기다리지 않고 백그라운드로)
-        filling = asyncio.create_task(scenarios.fill())
-        yield
-        filling.cancel()
-        await store.close()
+        refill_scenarios()
+        try:
+            yield
+        finally:
+            if filling is not None:
+                filling.cancel()
+                await asyncio.gather(filling, return_exceptions=True)
+            await store.close()
 
     app = FastAPI(title="Training call API", version="2.0.0", lifespan=lifespan,
                   docs_url=None, redoc_url=None)
@@ -131,11 +140,11 @@ def create_app(settings: Settings | None = None, *, analyzer=None, behavior_anal
     # 앱이 "아무때나 전화"를 예약할 때·홈에서 훈련하기를 누를 때 어떤 시나리오로 걸지 묻는다 (FCM 대신).
     # 미리 만들어 둔 안 쓴 instruction 하나를 바로 주고, 수신 화면에 띄울 발신 번호를 준다.
     # (모르는 번호처럼 이름 없이 번호만. 안 쓴 게 없으면 기본 시나리오)
-    # 응답을 준 뒤 모자란 instruction을 채운다. 생성이 최대 20초 걸려서, 바로 전화를 받으면 통화 초반과 겹칠 수 있다.
+    # 부족한 instruction은 백그라운드에서 채운다.
     @app.get("/api/scenarios/next")
-    async def next_scenario(background: BackgroundTasks):
+    async def next_scenario():
         scenario = await scenarios.next()
-        background.add_task(scenarios.fill)
+        refill_scenarios()
         return {"scenarioId": scenario["scenarioId"], "callerNumber": scenario["callerNumber"]}
 
     @app.post("/api/livekit/token", response_model=ConnectionResponse)

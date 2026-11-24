@@ -109,7 +109,7 @@ def test_finish_to_both_real_sdk_calls_and_persisted_scores(tmp_path, monkeypatc
             origin = time.time_ns() // 1_000_000 - 30000
             write_json(directory / "capture.json", {"startedAtUnixMs": origin, "callers": [{**CALLER, "joinedAtMs": 0}],
                 "issues": [], "turns": original["turns"]})
-            finish = {"endedAtUnixMs": origin+30000, "endReason": "trainee_hangup", "clockUncertaintyMs": 0,
+            finish = {"endedAtUnixMs": origin+30000, "endReason": "completed", "clockUncertaintyMs": 0,
                 "buttonPressEvents": []}
             assert client.post(url + "/finish", headers=headers, json=finish).status_code == 202
             deadline = time.monotonic() + 20

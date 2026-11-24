@@ -9,7 +9,7 @@ from uuid import UUID
 from dotenv import load_dotenv
 from google.genai import types
 from livekit import agents
-from livekit.agents import Agent, AgentServer, AgentSession, get_job_context
+from livekit.agents import Agent, AgentServer, AgentSession, CloseReason
 from livekit.agents.beta.tools import EndCallTool
 from livekit.plugins import silero
 
@@ -25,12 +25,12 @@ logger = logging.getLogger("voicephishing.agent")
 
 
 MAX_CALL_SECONDS = 7 * 60
-# 앱(frontend/src/hooks/useTrainingFlow.ts)이 이 topic의 데이터를 받으면 사용자가 끊을 때와 같은 종료 처리(/finish)를 한다.
+GOODBYE_TIMEOUT_SECONDS = 20
 CALL_END_TOPIC = "call-end"
 
 # Gemini가 작별 인사만 하고 end_call을 빠뜨릴 때가 있어서, AI 말의 마지막 문장이 작별 인사면 agent가 직접 끊는다.
 FAREWELLS = ("통화 감사합니다", "연락드리겠습니다", "연락 드리겠습니다", "수고하십시오", "수고하세요", "들어가세요",
-             "안녕히", "끊겠습니다", "좋은 하루")
+             "안녕히", "끊겠습니다", "좋은 하루", "통화를 마치겠습니다", "이만 마치겠습니다")
 
 
 # 마지막 문장이 작별 표현이거나, 감사 인사로 끝나고 질문이 없으면 작별 인사로 본다.
@@ -44,55 +44,43 @@ def is_farewell(text):
     return thanks or any(word in last for word in FAREWELLS)
 
 
-TIME_LIMIT_INSTRUCTIONS ="통화를 마칠 시간입니다. 질문하지 말고 한두 문장으로 자연스럽게 통화를 마무리하세요."
+TIME_LIMIT_INSTRUCTIONS = "통화를 마칠 시간입니다. 질문하지 말고 한두 문장으로 자연스럽게 통화를 마무리하세요."
+END_CALL_DESCRIPTION = "훈련 대화가 마무리됐거나 상대가 통화를 끝내겠다고 분명히 말하면 이 도구를 호출하세요."
 
 
 # Vercel 시나리오의 end_call_tool 설정으로 LiveKit EndCallTool을 만든다. 설정이 없으면 LiveKit 기본값을 쓴다.
 # 방을 지우면 앱이 종료 신호를 못 받고 바로 끊기므로 delete_room=False. 첫인사 중에는 끊지 못하게 한다.
-def end_call_tool(scenario):
+def end_call_tool(scenario, on_tool_called):
     config = scenario["prompts"]["default_agent"].get("end_call_tool", {})
-    return EndCallTool(extra_description=config.get("extra_description", ""),
-                       end_instructions=config.get("end_instructions", "say goodbye to the user"),
-                       delete_room=False, ignore_on_enter=True)
+    description = config.get("extra_description") or ""
+    return EndCallTool(
+        extra_description=f"{END_CALL_DESCRIPTION}\n{description}".strip(),
+        end_instructions=config.get("end_instructions", "say goodbye to the user"),
+        delete_room=False, ignore_on_enter=True, on_tool_called=on_tool_called,
+    )
 
 
 # 시나리오 instruction대로 역할을 하고, 연결되면 먼저 첫마디를 한다.
 class ScenarioAgent(Agent):
-    def __init__(self, scenario):
-        super().__init__(instructions=agent_instructions(scenario), tools=[end_call_tool(scenario)])
+    def __init__(self, scenario, on_end_tool_called):
+        super().__init__(instructions=agent_instructions(scenario), tools=[end_call_tool(scenario, on_end_tool_called)])
         self.greeting = greeting_instructions(scenario)
-        self.ended = False
 
     async def on_enter(self):
         logger.info("첫마디 요청: %s", self.greeting.splitlines()[0])
         self.session.generate_reply(instructions=self.greeting)
 
-    # 앱에 종료 신호를 보내면 앱이 /finish로 종료 정보를 저장하고 방에서 나간다.
-    async def hang_up(self, reason):
-        if self.ended:
-            logger.info("[통화 종료] 이미 끝낸 통화라 넘어감 (%s)", reason)
-            return
-        self.ended = True
-        logger.info("AI가 통화를 끝냄 (%s)", reason)
-        try:
-            await get_job_context().room.local_participant.publish_data(b"end", reliable=True, topic=CALL_END_TOPIC)
-            logger.info("[통화 종료] 앱에 종료 신호 보냄 (topic=%s) → 앱이 /finish를 보내야 함", CALL_END_TOPIC)
-        except Exception:
-            logger.exception("[통화 종료] 앱에 종료 신호를 보내지 못함")
-            raise
-
-
 # 최대 통화 시간이 지나면 AI가 한마디로 마무리하게 하고 끊는다. 마무리 말이 늦어져도 20초 뒤에는 끊는다.
-async def end_at_time_limit(session, agent):
+async def end_at_time_limit(session, request_end):
     await asyncio.sleep(MAX_CALL_SECONDS)
     logger.info("최대 통화 시간 %d분이 지나 통화를 마무리합니다", MAX_CALL_SECONDS // 60)
     try:
         session.interrupt()
-        await asyncio.wait_for(session.generate_reply(instructions=TIME_LIMIT_INSTRUCTIONS).wait_for_playout(), 20)
+        reply = session.generate_reply(instructions=TIME_LIMIT_INSTRUCTIONS)
+        await asyncio.wait_for(reply.wait_for_playout(), GOODBYE_TIMEOUT_SECONDS)
     except Exception:
         logger.exception("최대 통화 시간 마무리 말을 끝까지 재생하지 못했습니다")
-    finally:
-        await agent.hang_up("최대 통화 시간")
+    request_end("최대 통화 시간")
 
 
 def prewarm(proc: agents.JobProcess):
@@ -134,15 +122,55 @@ async def training_call(ctx: agents.JobContext):
     session.on("user_input_transcribed", lambda event: logger.info(
         "Gemini 받아쓰기(%s): \"%s\"", "최종" if event.is_final else "중간", event.transcript))
 
-    async def save_capture():
+    end_task = None
+    tool_deadline = None
+    time_limit = None
+
+    async def complete_call(reason):
+        # 상태를 먼저 저장해 두면 LiveKit 데이터 메시지를 놓친 앱도 /connection에서 확인할 수 있다.
         try:
-            await connection.close()
+            if not await connection.complete():
+                return
+        except OSError:
+            logger.exception("[통화 종료] AI 종료 상태를 저장하지 못했습니다")
+        logger.info("[통화 종료] AI가 통화를 마무리함 (%s)", reason)
+        try:
+            await asyncio.wait_for(ctx.room.local_participant.publish_data(
+                b"end", reliable=True, topic=CALL_END_TOPIC), timeout=2)
+        except Exception:
+            logger.exception("[통화 종료] 앱에 종료 신호를 보내지 못했습니다")
         finally:
-            await capture.finish(session)
+            ctx.shutdown(reason="training_completed")
+
+    def request_end(reason):
+        nonlocal end_task
+        if end_task is None:
+            end_task = asyncio.create_task(complete_call(reason))
+
+    async def end_if_tool_stalls():
+        await asyncio.sleep(GOODBYE_TIMEOUT_SECONDS)
+        request_end("AI 종료 도구 시간 초과")
+
+    async def on_end_tool_called(_event):
+        nonlocal tool_deadline
+        if tool_deadline is None:
+            tool_deadline = asyncio.create_task(end_if_tool_stalls())
+
+    async def save_capture():
+        for task in (time_limit, tool_deadline):
+            if task is not None:
+                task.cancel()
+        try:
+            if end_task is not None:
+                await end_task
+        finally:
+            try:
+                await connection.close()
+            finally:
+                await capture.finish(session)
 
     ctx.add_shutdown_callback(save_capture)
-    agent = ScenarioAgent(scenario)
-    hang_up_tasks = set()
+    agent = ScenarioAgent(scenario, on_end_tool_called)
 
     # AI(assistant)의 말만 본다. 이 이벤트는 AI 말이 다 재생된 뒤에 오고, 사용자에게 끊긴 말은 제외한다.
     def hang_up_after_farewell(event):
@@ -153,33 +181,23 @@ async def training_call(ctx: agents.JobContext):
         # 디버깅: AI 말마다 작별 인사로 봤는지. "끊김=True"면 작별 인사여도 끊지 않는다.
         logger.info("[통화 종료] AI 말 판단: 작별=%s 끊김=%s 끝부분=\"%s\"", farewell, item.interrupted,
                     (item.text_content or "")[-40:])
-        if item.interrupted or not farewell:
-            return
-        task = asyncio.create_task(agent.hang_up("작별 인사"))
-        hang_up_tasks.add(task)
-        task.add_done_callback(hang_up_tasks.discard)
+        if farewell and not item.interrupted:
+            request_end("작별 인사")
 
     session.on("conversation_item_added", hang_up_after_farewell)
 
-    # Gemini가 end_call(EndCallTool)을 불러 마무리 말을 마치면 세션이 닫힌다. 앱이 끊어서 닫힌 경우(finish.json 있음)는 넘어간다.
-    async def hang_up_on_close():
-        if not await connection.ended():
-            await agent.hang_up("AI 판단")
-
-    def on_session_close(_event):
-        task = asyncio.create_task(hang_up_on_close())
-        hang_up_tasks.add(task)
-        task.add_done_callback(hang_up_tasks.discard)
+    def on_session_close(event):
+        if connection.stopped.is_set():
+            return
+        if tool_deadline is not None and event.reason == CloseReason.USER_INITIATED:
+            request_end("AI 판단")
+        elif end_task is None:
+            ctx.shutdown(reason=event.reason.value)
 
     session.on("close", on_session_close)
     await session.start(room=ctx.room, agent=agent)
-    time_limit = asyncio.create_task(end_at_time_limit(session, agent))
+    time_limit = asyncio.create_task(end_at_time_limit(session, request_end))
     logger.info("[통화 종료] 최대 통화 시간 타이머 시작 (%d분 뒤 마무리)", MAX_CALL_SECONDS // 60)
-
-    async def stop_time_limit():
-        time_limit.cancel()
-
-    ctx.add_shutdown_callback(stop_time_limit)
 
 
 if __name__ == "__main__":

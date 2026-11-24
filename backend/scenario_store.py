@@ -10,8 +10,8 @@ import random
 import re
 import secrets
 import time
-import urllib.error
-import urllib.request
+
+import httpx
 
 from record_store import read_json, unix_ms, write_json
 from settings import BACKEND, DEFAULT_SCENARIO
@@ -31,16 +31,13 @@ def caller_number(case_type):
     return f"02-{random.randint(2000, 9999)}-{random.randint(0, 9999):04d}"
 
 
-def request_instruction(url, prompt, timeout):
+async def request_instruction(url, prompt):
     """Vercel /api/session에 prompt를 보내 instruction을 받는다. 같이 오는 LiveKit 입장권은 쓰지 않는다."""
-    request = urllib.request.Request(url, data=json.dumps({"prompt": prompt}).encode("utf-8"),
-                                     headers={"Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            config = json.loads(json.load(response)["jobMetadataJsonString"])
-    except urllib.error.HTTPError as error:
-        # 로그에 Vercel이 돌려준 오류 내용까지 남긴다 (예: {"error":"Could not create session."})
-        raise OSError(f"HTTP {error.code}: {error.read().decode('utf-8', 'replace')[:200]}") from error
+    async with httpx.AsyncClient(timeout=None, follow_redirects=True) as client:
+        response = await client.post(url, json={"prompt": prompt})
+    if not response.is_success:
+        raise OSError(f"HTTP {response.status_code}: {response.text[:200]}")
+    config = json.loads(response.json()["jobMetadataJsonString"])
     agent = config["prompts"]["default_agent"]
     if not agent["agent_instructions"] or not agent["greeting_instructions"]:
         raise ValueError("Empty instruction")
@@ -64,7 +61,7 @@ def greeting_instructions(scenario):
 class ScenarioStore:
     def __init__(self, settings, fetch=request_instruction):
         self.root, self.fetch = settings.scenario_dir, fetch
-        self.url, self.timeout = settings.scenario_api_url, settings.scenario_api_timeout_seconds
+        self.url = settings.scenario_api_url
         # 고르기와 "나감" 표시를 한 번에 해서 같은 파일이 두 번 나가지 않게 한다.
         self.lock = asyncio.Lock()
         # 채우기가 돌고 있으면 또 시작하지 않는다.
@@ -108,7 +105,7 @@ class ScenarioStore:
             missing = POOL_SIZE - len(await asyncio.to_thread(self.unused))
             if missing <= 0:
                 return
-            logger.info("안 쓴 instruction %d개 → %d개 생성 요청 (최대 %s초)", POOL_SIZE - missing, missing, self.timeout)
+            logger.info("안 쓴 instruction %d개 → %d개 생성 요청", POOL_SIZE - missing, missing)
             await asyncio.gather(*(self.create() for _ in range(missing)))
         finally:
             self.filling = False
@@ -119,13 +116,13 @@ class ScenarioStore:
         case_type = prompt["id"].rsplit("-", 1)[0]
         started = time.monotonic()
         try:
-            config = await asyncio.to_thread(self.fetch, self.url, prompt["prompt"], self.timeout)
+            config = await self.fetch(self.url, prompt["prompt"])
             scenario = {"scenarioId": f"{prompt['id']}-{secrets.token_hex(4)}", "scenarioVersion": 1,
                         "caseCategory": "agency", "caseType": case_type, "promptId": prompt["id"],
                         "persona": prompt["label"], "callerNumber": caller_number(case_type),
                         "createdAtUnixMs": unix_ms(), **config}
             await asyncio.to_thread(write_json, self.root / f"{scenario['scenarioId']}.json", scenario)
-        except (OSError, ValueError, KeyError, TypeError) as error:
+        except (OSError, ValueError, KeyError, TypeError, httpx.HTTPError, httpx.InvalidURL) as error:
             logger.warning("instruction 생성 실패 (%s, %.1f초, %s: %s)", prompt["id"],
                            time.monotonic() - started, type(error).__name__, error)
             return

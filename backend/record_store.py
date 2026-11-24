@@ -155,16 +155,18 @@ class RecordStore:
             session = await asyncio.to_thread(read_json, directory / "session.json")
             finished = await asyncio.to_thread(read_json, directory / "finish.json")
             result = build_record(session, source, finished)
-            if self.settings.behavior_evaluation_enabled:
-                result["evaluation"]["responseBehavior"] = ResponseBehaviorEvaluation().model_dump(mode="json")
-            if not self.analyzer.configured:
+            if finished["endReason"] == "trainee_hangup":
+                result["evaluation"] = None
+            elif not self.analyzer.configured:
                 result["evaluation"] = Evaluation(status="not_configured", scoreStatus="unavailable",
                     code="evaluation_not_configured", error="서버의 Gemini 평가 설정을 확인해 주세요.").model_dump(mode="json")
                 if self.settings.behavior_evaluation_enabled:
                     result["evaluation"]["responseBehavior"] = self.behavior_error_state(
                         "not_configured", "behavior_rf_not_ready", "기존 RF 평가 설정을 확인해 주세요.")
+            elif self.settings.behavior_evaluation_enabled:
+                result["evaluation"]["responseBehavior"] = ResponseBehaviorEvaluation().model_dump(mode="json")
             await asyncio.to_thread(write_json, directory / "record.json", result)
-            if self.analyzer.configured:
+            if result["evaluation"] is not None and result["evaluation"]["status"] == "not_started":
                 self.schedule_evaluation(training_id)
         except asyncio.CancelledError:
             raise

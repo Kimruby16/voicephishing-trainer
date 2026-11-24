@@ -354,6 +354,7 @@ class RecordStatus(BaseModel):
 
 class LiveConnectionStatus(BaseModel):
     status: Literal["connecting", "connected", "reconnecting", "retry_exhausted", "unavailable", "ended"]
+    endReason: EndReason | None = None
     attempt: Annotated[StrictInt, Field(ge=0, le=3)] = 0
     retryMode: Literal["automatic", "manual"] = "automatic"
     maxAttempts: Literal[1, 3] = 3

@@ -98,4 +98,4 @@ npm run lint
 
 자동 검사는 합성 전사와 로컬 HTTP/WebSocket 대역 서버를 사용한다. 시험 데이터는 `backend/test/fixtures/`에 둔다. RF 표본 기준과 실행 규칙은 구분하며 실행 기준은 `backend/rf_rules.md`다. 실제 Gemini 의미 판정 품질과 실기기 통화 품질은 별도 검증이 필요하다.
 
-앱의 통화 화면은 실제 LiveKit 통화에 연결돼 있다 ("받기" → 토큰 → 방 접속, 빨간 끊기 = `trainee_hangup`, 뒤로가기 중단 = `interrupted`). 끊은 뒤에는 분석 중 화면에서 `GET /api/training/{id}`를 조회하고, 두 평가가 최종 상태가 되면 `totalScore`와 RF별 카드(서버 인용 + `frontend/src/lib/rfRules.ts` 문구)를 보여준다. 일시 오류(`error`)일 때만 "다시 평가하기"(`/retry`)를 보여준다. 개발자 평가 화면은 아직 목데이터다. 외부 배포에는 사용자 인증과 요청 제한을 추가해야 한다.
+앱에서 빨간 종료 버튼을 누르면 `trainee_hangup`으로 기록한다. 종료 안내 후 훈련 중단 화면을 표시하며, 서버는 전사와 버튼 입력을 저장하고 `evaluation: null`을 반환한다. AI가 끝낸 통화(`completed`)는 종료 안내 후 분석 화면에서 `GET /api/training/{id}`를 조회한다. 두 평가가 끝나면 `totalScore`와 RF별 카드(서버 인용 + `frontend/src/lib/rfRules.ts` 문구)를 보여준다. 일시 오류(`error`)일 때만 "다시 평가하기"(`/retry`)를 보여준다. 개발자 평가 화면은 아직 목데이터다. 외부 배포에는 사용자 인증과 요청 제한을 추가해야 한다.

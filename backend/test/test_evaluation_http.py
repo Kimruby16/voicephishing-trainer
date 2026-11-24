@@ -108,7 +108,7 @@ def test_finish_http_pipeline_and_provider_failures_preserve_record(
             origin = time.time_ns() // 1_000_000 - 30000
             write_json(directory / "capture.json", {"startedAtUnixMs": origin,
                 "callers": [{**CALLER, "joinedAtMs": 0}], "issues": [], "turns": original["turns"]})
-            payload = {"endedAtUnixMs": origin + 30000, "endReason": "trainee_hangup",
+            payload = {"endedAtUnixMs": origin + 30000, "endReason": "completed",
                 "clockUncertaintyMs": 0, "buttonPressEvents": [{"eventId": "P1", "pressedAtUnixMs": origin + 1000}]}
             assert client.post(url + "/finish", headers=headers, json=payload).status_code == 202
             deadline = time.monotonic() + 15

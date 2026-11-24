@@ -55,6 +55,7 @@ export type RecordStatus = {
 
 export type ConnectionStatus = {
   status: 'connecting' | 'connected' | 'reconnecting' | 'retry_exhausted' | 'unavailable' | 'ended'
+  endReason?: EndReason | null
   attempt: number
   retryMode: 'automatic' | 'manual'
   maxAttempts: 1 | 3
@@ -123,7 +124,7 @@ export const retryTraining = (access: RecordingAccess) =>
   request<RecordStatus>(`${trainingPath(access)}/retry`, { method: 'POST' }, access)
 
 export const getConnection = (access: RecordingAccess) =>
-  request<ConnectionStatus>(`${trainingPath(access)}/connection`, {}, access)
+  request<ConnectionStatus>(`${trainingPath(access)}/connection`, { signal: AbortSignal.timeout(3000) }, access)
 
 // 자동 재연결 실패 후 사용자가 고른 재연결. 202는 접수일 뿐 성공이 아니다.
 export const retryConnection = (access: RecordingAccess, outageId: string, requestId: string) =>

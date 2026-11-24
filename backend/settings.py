@@ -32,7 +32,6 @@ class Settings:
     scenario_dir: Path = field(default_factory=lambda: BACKEND / "data" / "scenarios")
     # 비어 있으면 Vercel을 부르지 않고 기본 시나리오만 쓴다.
     scenario_api_url: str = ""
-    scenario_api_timeout_seconds: float = 20
 
     @classmethod
     def from_env(cls):
@@ -53,7 +52,6 @@ class Settings:
             behavior_evaluation_timeout_seconds=float(os.getenv("BEHAVIOR_EVALUATION_TIMEOUT_SECONDS", "60")),
             scenario_dir=Path(os.getenv("SCENARIO_DATA_DIR", str(BACKEND / "data" / "scenarios"))).resolve(),
             scenario_api_url=os.getenv("SCENARIO_API_URL", ""),
-            scenario_api_timeout_seconds=float(os.getenv("SCENARIO_API_TIMEOUT_SECONDS", "20")),
         )
 
 

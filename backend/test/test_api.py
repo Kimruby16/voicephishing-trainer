@@ -3,14 +3,18 @@ import json
 import re
 import time
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
+import httpx
 import jwt
 import pytest
 from fastapi.testclient import TestClient
 
 from record_store import read_json, write_json
-from scenario_store import PROMPTS_PATH, ScenarioStore, agent_instructions, caller_number, greeting_instructions
+from scenario_store import (PROMPTS_PATH, ScenarioStore, agent_instructions, caller_number,
+                            greeting_instructions, request_instruction)
 from server import create_app
 from settings import CALLER, DEFAULT_SCENARIO, SCENARIO, Settings
 
@@ -49,6 +53,10 @@ INSTRUCTION = {"prompts": {"default_agent": {"agent_instructions": "역할", "gr
                "structured_output": {"fields": []}}
 
 
+async def successful_fetch(_url, _prompt):
+    return INSTRUCTION
+
+
 def scenario_settings(tmp_path, **values):
     return Settings(data_dir=tmp_path / "training", scenario_dir=tmp_path / "scenarios",
                     scenario_api_url="https://generator.test/api/session", **values)
@@ -62,8 +70,8 @@ def unused_count(store):
 def test_fill_makes_only_missing_instructions(tmp_path):
     sent = []
 
-    def fetch(url, prompt, timeout):
-        sent.append((url, prompt, timeout))
+    async def fetch(url, prompt):
+        sent.append((url, prompt))
         return INSTRUCTION
 
     store = ScenarioStore(scenario_settings(tmp_path), fetch=fetch)
@@ -80,8 +88,8 @@ def test_fill_makes_only_missing_instructions(tmp_path):
     # 새로 만든 파일: 보낸 수법 문장, 수법에 맞는 모양의 발신 번호
     prompts = {prompt["id"]: prompt for prompt in read_json(PROMPTS_PATH)["prompts"]}
     created = [scenario for scenario in store.unused() if not scenario["scenarioId"].startswith("old-")]
-    assert sorted(prompt for _url, prompt, _timeout in sent) == sorted(prompts[s["promptId"]]["prompt"] for s in created)
-    assert {(url, timeout) for url, _prompt, timeout in sent} == {("https://generator.test/api/session", 20)}
+    assert sorted(prompt for _url, prompt in sent) == sorted(prompts[s["promptId"]]["prompt"] for s in created)
+    assert {url for url, _prompt in sent} == {"https://generator.test/api/session"}
     for saved in created:
         prompt = prompts[saved["promptId"]]
         assert saved["prompts"] == INSTRUCTION["prompts"] and saved["persona"] == prompt["label"]
@@ -92,7 +100,7 @@ def test_fill_makes_only_missing_instructions(tmp_path):
 
 # 한 번 나간 instruction은 다시 나가지 않고, 안 쓴 게 없으면 기본 시나리오를 준다.
 def test_next_never_gives_same_instruction_twice(tmp_path):
-    store = ScenarioStore(scenario_settings(tmp_path), fetch=lambda _url, _prompt, _timeout: INSTRUCTION)
+    store = ScenarioStore(scenario_settings(tmp_path), fetch=successful_fetch)
 
     async def run():
         await store.fill()
@@ -106,10 +114,10 @@ def test_next_never_gives_same_instruction_twice(tmp_path):
     assert given[5] is DEFAULT_SCENARIO and unused_count(store) == 0
 
 
-# 생성이 실패하면(500·시간 초과·형식 오류) 파일을 남기지 않고, /next는 기본 시나리오를 준다.
-@pytest.mark.parametrize("error", [OSError("HTTP 500"), TimeoutError(), KeyError("jobMetadataJsonString")])
+# 생성이 실패하면 파일을 남기지 않고, /next는 기본 시나리오를 준다.
+@pytest.mark.parametrize("error", [OSError("HTTP 500"), httpx.ReadError("connection closed"), KeyError("jobMetadataJsonString")])
 def test_failed_generation_leaves_no_file(tmp_path, error):
-    def fetch(_url, _prompt, _timeout):
+    async def fetch(_url, _prompt):
         raise error
 
     with TestClient(create_app(scenario_settings(tmp_path), scenarios=ScenarioStore(scenario_settings(tmp_path), fetch=fetch))) as client:
@@ -118,11 +126,68 @@ def test_failed_generation_leaves_no_file(tmp_path, error):
     assert not list((tmp_path / "scenarios").glob("*.json"))
 
 
+def test_scenario_request_has_no_client_timeout(monkeypatch):
+    url = "https://generator.test/api/session"
+    prompt = "서비스 만족도 설문을 만들어 줘"
+
+    def respond(request):
+        assert request.method == "POST" and str(request.url) == url
+        assert json.loads(request.content) == {"prompt": prompt}
+        assert request.extensions["timeout"] == dict.fromkeys(("connect", "read", "write", "pool"))
+        return httpx.Response(200, json={"jobMetadataJsonString": json.dumps(INSTRUCTION)})
+
+    client_class = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **options: client_class(
+        transport=httpx.MockTransport(respond), **options))
+    assert asyncio.run(request_instruction(url, prompt)) == INSTRUCTION
+
+
+def test_refill_waits_in_background_until_server_shutdown(tmp_path, monkeypatch):
+    settings = scenario_settings(tmp_path)
+
+    async def check():
+        startup_filled = asyncio.Event()
+        requested = asyncio.Event()
+        cancelled = asyncio.Event()
+
+        async def pending_fetch(_url, _prompt):
+            requested.set()
+            try:
+                await asyncio.Future()
+            finally:
+                cancelled.set()
+
+        store = ScenarioStore(settings, fetch=successful_fetch)
+        await store.fill()
+        store.fetch = pending_fetch
+        fill = store.fill
+
+        async def observed_fill():
+            await fill()
+            startup_filled.set()
+
+        monkeypatch.setattr(store, "fill", observed_fill)
+        app = create_app(settings, scenarios=store)
+        async with app.router.lifespan_context(app):
+            await asyncio.wait_for(startup_filled.wait(), timeout=2)
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://local") as client:
+                for _ in range(5):
+                    response = await asyncio.wait_for(client.get("/api/scenarios/next"), timeout=2)
+                    assert response.json()["scenarioId"] != DEFAULT_SCENARIO["scenarioId"]
+                await asyncio.wait_for(requested.wait(), timeout=2)
+                response = await asyncio.wait_for(client.get("/api/scenarios/next"), timeout=2)
+                assert response.json()["scenarioId"] == DEFAULT_SCENARIO["scenarioId"]
+                assert not cancelled.is_set()
+        assert cancelled.is_set()
+
+    asyncio.run(check())
+
+
 # 풀에서 받은 시나리오 ID로 받기를 누르면 입장권이 나오고, agent 메모에 그 ID가 실린다.
 def test_pool_scenario_id_gets_token(tmp_path):
     settings = scenario_settings(tmp_path, livekit_url="wss://test.livekit.cloud",
                                  livekit_api_key="test-key", livekit_api_secret=SECRET)
-    store = ScenarioStore(settings, fetch=lambda _url, _prompt, _timeout: INSTRUCTION)
+    store = ScenarioStore(settings, fetch=successful_fetch)
     asyncio.run(store.fill())
     with TestClient(create_app(settings, scenarios=store)) as client:
         scenario_id = client.get("/api/scenarios/next").json()["scenarioId"]
@@ -156,8 +221,8 @@ def test_caller_number_shape_by_case_type():
         assert re.match(r"^15(88|99|77|66)-\d{4}$", caller_number("bank"))
 
 
-def finish_payload(origin):
-    return {"endReason": "trainee_hangup", "endedAtUnixMs": origin + 2000,
+def finish_payload(origin, reason="completed"):
+    return {"endReason": reason, "endedAtUnixMs": origin + 2000,
             "clockUncertaintyMs": 5, "buttonPressEvents": [{"eventId": "P1", "pressedAtUnixMs": origin + 500}]}
 
 
@@ -245,9 +310,31 @@ def test_finish_durable_file_overlap_and_identical_retry(service):
     assert disk["evaluation"]["status"] == "not_configured"
     assert all(disk["evaluation"][key] is None for key in ("totalSegments", "foundSegments", "falsePositiveCount"))
     assert client.post(url + "/finish", json=payload, headers=headers).status_code == 202
-    assert client.post(url + "/finish", json={**payload, "endReason": "completed"}, headers=headers).status_code == 400
+    assert client.post(url + "/finish", json={**payload, "endReason": "trainee_hangup"}, headers=headers).status_code == 400
     assert read_json(directory / "record.json") == disk
     assert not list(directory.glob("*.tmp"))
+
+
+def test_manual_hangup_saves_without_evaluation(service, monkeypatch):
+    client, root = service
+    data, headers, url = connect(client)
+    directory = root / data["recording"]["trainingId"]
+    store = client.app.state.store
+    evaluate, evaluate_behavior = AsyncMock(), AsyncMock()
+    monkeypatch.setattr(store, "analyzer", SimpleNamespace(configured=True, analyze=evaluate))
+    monkeypatch.setattr(store, "behavior_analyzer", SimpleNamespace(configured=True, analyze=evaluate_behavior))
+    origin = time.time_ns() // 1_000_000 - 2500
+    write_json(directory / "capture.json", captured(origin))
+
+    payload = finish_payload(origin, "trainee_hangup")
+    assert client.post(url + "/finish", json=payload, headers=headers).status_code == 202
+    saved = wait_status(client, url, headers, {"saved"})
+    assert saved["record"]["call"]["endReason"] == "trainee_hangup"
+    assert saved["record"]["evaluation"] is None
+    assert saved["record"]["buttonPressEvents"] == [{"eventId": "P1", "pressedAtMs": 500}]
+    assert client.post(url + "/retry", headers=headers).json() == saved
+    evaluate.assert_not_awaited()
+    evaluate_behavior.assert_not_awaited()
 
 
 def test_null_timing_remains_null_in_http_response(service):

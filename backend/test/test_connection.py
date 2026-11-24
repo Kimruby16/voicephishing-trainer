@@ -59,9 +59,12 @@ def test_connection_contract_authentication_stale_agent_and_closed_training(tmp_
         assert stale["failureSource"] == "agent" and stale["retryTarget"] is None
         payload = {"requestId": str(uuid4()), "outageId": state["outageId"]}
         assert client.post(url + "/retry", headers=headers, json=payload).status_code == 409
+        write_json(directory / "connection.json", live_state("ended", endReason="completed"))
+        assert client.get(url, headers=headers).json()["endReason"] == "completed"
         write_json(directory / "finish.json", {"endReason": "interrupted"})
         ended = client.get(url, headers=headers).json()
         assert ended["status"] == "ended" and ended["failureSource"] is None and ended["retryTarget"] is None
+        assert ended["endReason"] == "interrupted"
         assert client.post(url + "/retry", headers=headers, json=payload).status_code == 409
 
 

@@ -26,8 +26,9 @@ class LiveConnectionStore:
 
     async def status(self, training_id, session):
         directory = self.records.directory(training_id)
-        if await asyncio.to_thread(read_json, directory / "finish.json"):
-            return live_state("ended")
+        finished = await asyncio.to_thread(read_json, directory / "finish.json")
+        if finished:
+            return live_state("ended", endReason=finished.get("endReason"))
         state = await asyncio.to_thread(read_json, directory / "connection.json")
         if state is None:
             waiting = unix_ms() - session["createdAtUnixMs"] <= AGENT_START_TIMEOUT_MS
@@ -92,6 +93,14 @@ class LiveConnectionControl:
     async def ended(self):
         return self.stopped.is_set() or await asyncio.to_thread(
             lambda: (self.directory / "finish.json").exists())
+
+    async def complete(self):
+        if await self.ended():
+            return False
+        self.stopped.set()
+        self.retry_requested.set()
+        await self.update("ended", endReason="completed")
+        return True
 
     async def delay(self, seconds):
         try:
