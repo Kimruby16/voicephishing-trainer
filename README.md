@@ -36,7 +36,7 @@ AI와의 실시간 모의 통화를 통해 보이스피싱 위험 신호를
 ```
 - 앱이 새 예약 시각을 고를 때와 홈에서 "보이스피싱 훈련하기"를 누를 때 부릅니다. 번호는 수신 화면의 이름 자리에(모르는 번호처럼 이름 없이), `scenarioId`는 받기 버튼의 토큰 요청에 씁니다.
 - 서버는 안 쓴 instruction을 5개 미리 만들어 `backend/data/scenarios/<scenarioId>.json`에 두고, 부를 때마다 하나를 꺼내 `issuedAtUnixMs`("나감")를 적고 바로 돌려줍니다. 한 번 나간 파일은 다시 나가지 않습니다. 통화할 때 agent가 이 instruction으로 역할과 첫마디를 정합니다.
-- 서버가 켜질 때와 이 요청에 응답한 뒤, 안 쓴 게 5개보다 모자라면 모자란 만큼 백그라운드에서 동시에 만듭니다. `backend/scenarios/prompts.json`의 기관 사칭 수법 11개 중 하나를 랜덤으로 골라 시나리오 생성 서버(Vercel, `.env`의 `SCENARIO_API_URL`)에 보냅니다. 통화 중에는 만들지 않습니다.
+- 서버가 켜질 때와 이 요청에 응답한 뒤, 안 쓴 게 5개보다 모자라면 모자란 만큼 백그라운드에서 동시에 만듭니다. `backend/scenarios/prompts.json`의 기관 사칭 수법 11개 중 하나를 랜덤으로 골라 시나리오 생성 서버(Vercel, `.env`의 `SCENARIO_API_URL`)에 보냅니다. 생성은 하나에 최대 20초 걸려서, 바로 전화를 받으면 통화 초반과 겹칠 수 있습니다.
 - 번호는 기관 사칭이면 `02-XXXX-XXXX`, 은행·카드사면 `1588-XXXX` 같은 대표번호 모양입니다.
 - 안 쓴 게 없거나(생성 실패 등) `SCENARIO_API_URL`이 비어 있으면 기본 시나리오(`backend/scenarios/default.json`, `scenario-prosecutor-01`)를 줍니다. 앱이 서버에 닿지 못하면 같은 기본값(`frontend/src/mocks/scenario.ts`)을 씁니다.
 

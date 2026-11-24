@@ -131,7 +131,7 @@ def create_app(settings: Settings | None = None, *, analyzer=None, behavior_anal
     # 앱이 "아무때나 전화"를 예약할 때·홈에서 훈련하기를 누를 때 어떤 시나리오로 걸지 묻는다 (FCM 대신).
     # 미리 만들어 둔 안 쓴 instruction 하나를 바로 주고, 수신 화면에 띄울 발신 번호를 준다.
     # (모르는 번호처럼 이름 없이 번호만. 안 쓴 게 없으면 기본 시나리오)
-    # 응답을 준 뒤 모자란 instruction을 채운다. 통화 전이라 통화 중에는 Vercel 호출이 생기지 않는다.
+    # 응답을 준 뒤 모자란 instruction을 채운다. 생성이 최대 20초 걸려서, 바로 전화를 받으면 통화 초반과 겹칠 수 있다.
     @app.get("/api/scenarios/next")
     async def next_scenario(background: BackgroundTasks):
         scenario = await scenarios.next()
