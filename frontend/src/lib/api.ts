@@ -112,7 +112,9 @@ export const serverNow = (clock: ServerClock) => Math.round(Date.now() + clock.o
 
 // 다시 보낼 때는 처음과 같은 본문이어야 한다 (다르면 400).
 export const finishTraining = (access: RecordingAccess, body: FinishBody) =>
-  request<RecordStatus>(`${trainingPath(access)}/finish`, { method: 'POST', body: JSON.stringify(body) }, access)
+  request<RecordStatus>(`${trainingPath(access)}/finish`, {
+    method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(10000),
+  }, access)
 
 export const getTraining = (access: RecordingAccess) => request<RecordStatus>(trainingPath(access), {}, access)
 
