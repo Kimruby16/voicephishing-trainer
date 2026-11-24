@@ -28,8 +28,9 @@ type FakeCallPlugin = {
   openAppSettings(): Promise<void>
   getBuildInfo(): Promise<{ dev: boolean }>
   setRedFlagListening(options: { listening: boolean }): Promise<void>
+  setRealCallListening(options: { listening: boolean }): Promise<void>
   addListener(event: 'incomingCall', listener: (call: CallEvent) => void): Promise<{ remove: () => Promise<void> }>
-  addListener(event: 'redFlag', listener: () => void): Promise<{ remove: () => Promise<void> }>
+  addListener(event: 'redFlag' | 'realCall', listener: () => void): Promise<{ remove: () => Promise<void> }>
 }
 
 const FakeCall = registerPlugin<FakeCallPlugin>('FakeCall')
@@ -63,6 +64,16 @@ export function onRedFlagButtons(handler: () => void) {
   const listener = FakeCall.addListener('redFlag', handler)
   return () => {
     void FakeCall.setRedFlagListening({ listening: false })
+    void listener.then((l) => l.remove())
+  }
+}
+
+// 훈련 통화 중에 실제 전화가 오면 한 번 알린다.
+export function onRealCall(handler: () => void) {
+  const listener = FakeCall.addListener('realCall', handler)
+  void FakeCall.setRealCallListening({ listening: true })
+  return () => {
+    void FakeCall.setRealCallListening({ listening: false })
     void listener.then((l) => l.remove())
   }
 }
