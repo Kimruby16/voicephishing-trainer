@@ -1,3 +1,4 @@
+import asyncio
 import json
 import re
 import time
@@ -48,54 +49,85 @@ INSTRUCTION = {"prompts": {"default_agent": {"agent_instructions": "역할", "gr
                "structured_output": {"fields": []}}
 
 
-def scenario_client(tmp_path, fetch):
-    settings = Settings(data_dir=tmp_path / "training", scenario_dir=tmp_path / "scenarios",
-                        scenario_api_url="https://generator.test/api/session")
-    return TestClient(create_app(settings, scenarios=ScenarioStore(settings, fetch=fetch)))
+def scenario_settings(tmp_path, **values):
+    return Settings(data_dir=tmp_path / "training", scenario_dir=tmp_path / "scenarios",
+                    scenario_api_url="https://generator.test/api/session", **values)
 
 
-# 생성에 성공하면 instruction을 scenarioId 파일로 저장하고, 수법에 맞는 모양의 번호를 준다.
-def test_next_scenario_generates_and_saves_instruction(tmp_path):
+def unused_count(store):
+    return len(store.unused())
+
+
+# 안 쓴 instruction이 2개면 3개만 만들어 5개를 채우고, 5개면 더 만들지 않는다.
+def test_fill_makes_only_missing_instructions(tmp_path):
     sent = []
 
     def fetch(url, prompt, timeout):
         sent.append((url, prompt, timeout))
         return INSTRUCTION
 
-    with scenario_client(tmp_path, fetch) as client:
-        data = client.get("/api/scenarios/next").json()
-    saved = read_json(tmp_path / "scenarios" / f"{data['scenarioId']}.json")
+    store = ScenarioStore(scenario_settings(tmp_path), fetch=fetch)
+    for index in range(2):
+        write_json(tmp_path / "scenarios" / f"old-{index}.json",
+                   {"scenarioId": f"old-{index}", "createdAtUnixMs": index, **INSTRUCTION})
+
+    async def run():
+        await store.fill()
+        await store.fill()
+    asyncio.run(run())
+
+    assert len(sent) == 3 and unused_count(store) == 5
+    # 새로 만든 파일: 보낸 수법 문장, 수법에 맞는 모양의 발신 번호
     prompts = {prompt["id"]: prompt for prompt in read_json(PROMPTS_PATH)["prompts"]}
-    prompt = prompts[saved["promptId"]]
-    assert sent == [("https://generator.test/api/session", prompt["prompt"], 20)]
-    assert data == {"scenarioId": saved["scenarioId"], "callerNumber": saved["callerNumber"]}
-    assert saved["prompts"] == INSTRUCTION["prompts"] and saved["persona"] == prompt["label"]
-    assert saved["caseType"] == prompt["id"].rsplit("-", 1)[0]
-    pattern = r"^15\d\d-\d{4}$" if saved["caseType"] in ("bank", "card") else r"^02-\d{4}-\d{4}$"
-    assert re.match(pattern, saved["callerNumber"])
+    created = [scenario for scenario in store.unused() if not scenario["scenarioId"].startswith("old-")]
+    assert sorted(prompt for _url, prompt, _timeout in sent) == sorted(prompts[s["promptId"]]["prompt"] for s in created)
+    assert {(url, timeout) for url, _prompt, timeout in sent} == {("https://generator.test/api/session", 20)}
+    for saved in created:
+        prompt = prompts[saved["promptId"]]
+        assert saved["prompts"] == INSTRUCTION["prompts"] and saved["persona"] == prompt["label"]
+        assert saved["caseType"] == prompt["id"].rsplit("-", 1)[0]
+        pattern = r"^15\d\d-\d{4}$" if saved["caseType"] in ("bank", "card") else r"^02-\d{4}-\d{4}$"
+        assert re.match(pattern, saved["callerNumber"])
 
 
-# 생성이 실패하면(500·시간 초과·형식 오류) 저장하지 않고 기본 시나리오로 대신한다.
+# 한 번 나간 instruction은 다시 나가지 않고, 안 쓴 게 없으면 기본 시나리오를 준다.
+def test_next_never_gives_same_instruction_twice(tmp_path):
+    store = ScenarioStore(scenario_settings(tmp_path), fetch=lambda _url, _prompt, _timeout: INSTRUCTION)
+
+    async def run():
+        await store.fill()
+        return [await store.next() for _ in range(6)]
+    given = asyncio.run(run())
+
+    ids = [scenario["scenarioId"] for scenario in given[:5]]
+    assert len(set(ids)) == 5 and DEFAULT_SCENARIO["scenarioId"] not in ids
+    for scenario_id in ids:
+        assert "issuedAtUnixMs" in read_json(tmp_path / "scenarios" / f"{scenario_id}.json")
+    assert given[5] is DEFAULT_SCENARIO and unused_count(store) == 0
+
+
+# 생성이 실패하면(500·시간 초과·형식 오류) 파일을 남기지 않고, /next는 기본 시나리오를 준다.
 @pytest.mark.parametrize("error", [OSError("HTTP 500"), TimeoutError(), KeyError("jobMetadataJsonString")])
-def test_next_scenario_falls_back_when_generation_fails(tmp_path, error):
+def test_failed_generation_leaves_no_file(tmp_path, error):
     def fetch(_url, _prompt, _timeout):
         raise error
 
-    with scenario_client(tmp_path, fetch) as client:
+    with TestClient(create_app(scenario_settings(tmp_path), scenarios=ScenarioStore(scenario_settings(tmp_path), fetch=fetch))) as client:
         data = client.get("/api/scenarios/next").json()
     assert data == {"scenarioId": SCENARIO["scenarioId"], "callerNumber": CALLER["displayNumber"]}
-    assert not (tmp_path / "scenarios").exists()
+    assert not list((tmp_path / "scenarios").glob("*.json"))
 
 
-# 예약 때 생성한 시나리오 ID로 받기를 누르면 입장권이 나오고, agent 메모에 그 ID가 실린다.
-def test_generated_scenario_id_gets_token(tmp_path):
-    settings = Settings(data_dir=tmp_path / "training", scenario_dir=tmp_path / "scenarios",
-                        scenario_api_url="https://generator.test/api/session", livekit_url="wss://test.livekit.cloud",
-                        livekit_api_key="test-key", livekit_api_secret=SECRET)
+# 풀에서 받은 시나리오 ID로 받기를 누르면 입장권이 나오고, agent 메모에 그 ID가 실린다.
+def test_pool_scenario_id_gets_token(tmp_path):
+    settings = scenario_settings(tmp_path, livekit_url="wss://test.livekit.cloud",
+                                 livekit_api_key="test-key", livekit_api_secret=SECRET)
     store = ScenarioStore(settings, fetch=lambda _url, _prompt, _timeout: INSTRUCTION)
+    asyncio.run(store.fill())
     with TestClient(create_app(settings, scenarios=store)) as client:
         scenario_id = client.get("/api/scenarios/next").json()["scenarioId"]
         response = client.post("/api/livekit/token", json={"scenarioId": scenario_id})
+    assert scenario_id != DEFAULT_SCENARIO["scenarioId"]
     assert response.status_code == 200
     claims = jwt.decode(response.json()["participantToken"], SECRET, algorithms=["HS256"], options={"verify_aud": False})
     assert json.loads(claims["roomConfig"]["agents"][0]["metadata"])["scenarioId"] == scenario_id
