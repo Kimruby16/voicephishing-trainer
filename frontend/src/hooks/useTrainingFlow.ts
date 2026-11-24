@@ -5,7 +5,7 @@ import { mockScenario } from '../mocks/scenario.ts'
 import { saveResult } from '../lib/resultStorage.ts'
 import { loadRingingScenario } from '../lib/callSchedule.ts'
 import { canRetryEvaluation, isEvaluating, toResult } from '../lib/trainingResult.ts'
-import { releaseLockScreen, stopRinging } from '../lib/native.ts'
+import { isNative, onRealCall, releaseLockScreen, stopRinging } from '../lib/native.ts'
 import {
   finishTraining,
   getConnection,
@@ -313,11 +313,20 @@ export function useTrainingFlow() {
     }
   })
 
-  // 훈련 그만두기(뒤로가기 확인 창·재연결 실패 창): 결과 없이 멈춤 화면으로.
+  // 훈련 그만두기(뒤로가기 확인 창·재연결 실패 창·실제 전화 수신): 결과 없이 멈춤 화면으로.
   const quit = () => {
     void endCall('interrupted')
     setPhase('paused')
   }
+
+  // 앱: 훈련 통화 중에 실제 전화가 오면 훈련을 그만둔다.
+  useEffect(() => {
+    if (!isNative || phase !== 'calling') return
+    return onRealCall(() => {
+      console.info('[real-call] 실제 전화가 와서 훈련을 그만둠')
+      quit()
+    })
+  }, [phase])
 
   // 수상한 말 표시(A+D). 서버 시계로 보정한 시각을 P1, P2… 순서로 쌓는다. 기록했으면 true.
   const markRedFlag = () => {

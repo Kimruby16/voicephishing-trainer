@@ -4,9 +4,13 @@ import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationManager
 import android.content.Intent
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
+import android.util.Log
 import androidx.core.app.NotificationManagerCompat
 import com.getcapacitor.JSObject
 import com.getcapacitor.PermissionState
@@ -152,6 +156,35 @@ class FakeCallPlugin : Plugin() {
 
     fun notifyRedFlag() = notifyListeners("redFlag", JSObject())
 
+    // 훈련 통화 중에 실제 전화가 왔는지 0.5초마다 오디오 모드로 확인한다 (전화 권한이 필요 없다).
+    // 훈련 통화는 IN_COMMUNICATION이고, 실제 전화는 울릴 때 RINGTONE, 받으면 IN_CALL이 된다.
+    private val realCallHandler = Handler(Looper.getMainLooper())
+    private val checkRealCall = object : Runnable {
+        override fun run() {
+            val mode = context.getSystemService(AudioManager::class.java).mode
+            if (mode == AudioManager.MODE_RINGTONE || mode == AudioManager.MODE_IN_CALL) {
+                Log.i(CallNotifier.TAG, "[실제 전화] 감지 mode=$mode")
+                notifyListeners("realCall", JSObject())
+                return
+            }
+            realCallHandler.postDelayed(this, REAL_CALL_CHECK_MS)
+        }
+    }
+
+    @PluginMethod
+    fun setRealCallListening(call: PluginCall) {
+        val listening = call.getBoolean("listening", false)!!
+        realCallHandler.post {
+            realCallHandler.removeCallbacks(checkRealCall)
+            if (listening) checkRealCall.run()
+        }
+        call.resolve()
+    }
+
+    override fun handleOnDestroy() {
+        realCallHandler.removeCallbacks(checkRealCall)
+    }
+
     // 개발자 앱(dev flavor)인지. 웹은 시작할 때 한 번 물어서 개발자 화면을 열지 정한다 (src/lib/devMode.ts)
     @PluginMethod
     fun getBuildInfo(call: PluginCall) {
@@ -162,4 +195,8 @@ class FakeCallPlugin : Plugin() {
         .put("id", id)
         .put("callerName", callerName)
         .put("callerNumber", callerNumber)
+
+    private companion object {
+        const val REAL_CALL_CHECK_MS = 500L
+    }
 }
