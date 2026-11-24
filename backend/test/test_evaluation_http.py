@@ -51,7 +51,7 @@ def provider(monkeypatch, *, status=200, delay=0, output=None, finish_reason="ST
     def client_for_local_provider(**kwargs):
         kwargs["http_options"].base_url = f"http://127.0.0.1:{server.server_port}"
         # Keep request serialization and HTTP error handling in the actual SDK.
-        kwargs["http_options"].api_version = "v1beta"
+        assert kwargs["http_options"].api_version == "v1beta"
         return real_client(**kwargs)
 
     monkeypatch.setattr("evaluation.genai.Client", client_for_local_provider)
@@ -85,7 +85,7 @@ def test_actual_sdk_serializes_single_request_and_reads_structured_output(monkey
 @pytest.mark.parametrize("status,delay,output,finish_reason,expected_code", [
     (200, 0, None, "STOP", None),
     (503, 0, None, "STOP", "evaluation_provider_error"),
-    (200, 3, None, "STOP", "evaluation_timeout"),
+    (200, 9, None, "STOP", "evaluation_timeout"),
     (200, 0, '{"redFlagEvents": [], "recognitionExpressions": []}', "MAX_TOKENS", "evaluation_invalid_output"),
     (200, 0, '{"redFlagEvents": [{"rfCode":"RF25","countAtSeq":1,"occurrenceSeqs":[1],"evidence":[{"seq":1,"quote":"fabricated"}]}],"recognitionExpressions":[]}', "STOP", "evaluation_invalid_evidence"),
 ])
@@ -95,7 +95,7 @@ def test_finish_http_pipeline_and_provider_failures_preserve_record(
         settings = Settings(data_dir=tmp_path, google_api_key="local-test-key",
             livekit_url="wss://test.livekit.cloud", livekit_api_key="test-key",
             livekit_api_secret="test-secret-with-at-least-thirty-two-characters",
-            evaluation_timeout_seconds=2 if delay else 5,
+            evaluation_timeout_seconds=6 if delay else 5,
             behavior_evaluation_enabled=False)  # This fixture isolates the unchanged RF request contract.
         with TestClient(create_app(settings)) as client:
             response = client.post("/api/livekit/token", json={"scenarioId": SCENARIO["scenarioId"]})
@@ -111,7 +111,7 @@ def test_finish_http_pipeline_and_provider_failures_preserve_record(
             payload = {"endedAtUnixMs": origin + 30000, "endReason": "trainee_hangup",
                 "clockUncertaintyMs": 0, "buttonPressEvents": [{"eventId": "P1", "pressedAtUnixMs": origin + 1000}]}
             assert client.post(url + "/finish", headers=headers, json=payload).status_code == 202
-            deadline = time.monotonic() + 8
+            deadline = time.monotonic() + 15
             while True:
                 result = client.get(url, headers=headers).json()
                 if result.get("record") and result["record"]["evaluation"]["status"] not in ("not_started", "processing"):

@@ -97,7 +97,7 @@ npx cap sync android   # 빌드 결과를 안드로이드 프로젝트로 복사
 
 ### 통화 종료
 
-- AI가 대화를 마무리하거나(작별 인사), 통화가 7분을 넘으면 AI 쪽에서 끊는다. 자세한 동작은 [python-server.md](python-server.md#ai-통화-종료).
+- AI가 대화를 마무리하거나(작별 인사), 통화가 7분을 넘으면 AI 쪽에서 끊는다. 종료 조건은 [agent.py](../backend/agent.py)에서 확인한다.
 - 끊기면 통화 종료 화면에 "해당 전화는 AI로 생성된 모의 전화였습니다" 문구가 보이고, 3초 뒤 같은 안내 음성(`public/assets/audio/call-notice.mp3`, 약 3.2초)이 나온 다음 분석 중 화면으로 넘어간다. 끊긴 직후에 바로 틀면 폰이 통화용 소리 설정에서 돌아오는 중이라 음성이 잘려서 기다린다.
 - 안내 음성은 튜토리얼 통화 음성과 같은 ElevenLabs 목소리(Jaewon)로 만들었다. 만든 스크립트: `etc/additional-development/tutorial-audio/generate_notice.py` (`etc`는 git에 없음).
 

@@ -60,7 +60,7 @@ def behavior_provider(monkeypatch, *, behavior_status=200, delay=0, behavior_out
 
     def local_client(**kwargs):
         kwargs["http_options"].base_url = f"http://127.0.0.1:{server.server_port}"
-        kwargs["http_options"].api_version = "v1beta"
+        assert kwargs["http_options"].api_version == "v1beta"
         return real_client(**kwargs)
 
     monkeypatch.setattr("response_behavior.genai.Client", local_client)
@@ -93,12 +93,12 @@ def test_finish_to_both_real_sdk_calls_and_persisted_scores(tmp_path, monkeypatc
     if failure == "bad_quote":
         output["traineeAssessments"][0]["refusals"][0]["quote"] = "원문에 없는 거절"
     with behavior_provider(monkeypatch, behavior_status=503 if failure == "503" else 200,
-            delay=3 if failure == "timeout" else 0, behavior_output=output,
+            delay=9 if failure == "timeout" else 0, behavior_output=output,
             finish_reason="MAX_TOKENS" if failure == "truncated" else "STOP") as requests:
         settings = Settings(data_dir=tmp_path, google_api_key="local-test-only",
             livekit_url="wss://test.livekit.cloud", livekit_api_key="local-key",
             livekit_api_secret="local-secret-with-at-least-thirty-two-characters",
-            evaluation_timeout_seconds=5, behavior_evaluation_timeout_seconds=2 if failure == "timeout" else 5)
+            evaluation_timeout_seconds=5, behavior_evaluation_timeout_seconds=6 if failure == "timeout" else 5)
         with TestClient(create_app(settings)) as client:
             access = client.post("/api/livekit/token", json={"scenarioId": SCENARIO["scenarioId"],
                 "client": {"appVersion": "test", "buildType": "dev", "platform": "web"}}).json()["recording"]
@@ -112,7 +112,7 @@ def test_finish_to_both_real_sdk_calls_and_persisted_scores(tmp_path, monkeypatc
             finish = {"endedAtUnixMs": origin+30000, "endReason": "trainee_hangup", "clockUncertaintyMs": 0,
                 "buttonPressEvents": []}
             assert client.post(url + "/finish", headers=headers, json=finish).status_code == 202
-            deadline = time.monotonic() + 12
+            deadline = time.monotonic() + 20
             while True:
                 result = client.get(url, headers=headers).json()
                 record = result.get("record")

@@ -51,7 +51,7 @@ npm run dev
 
 버튼 원본은 `{eventId, pressedAtUnixMs}`이며, 기기 시계는 토큰 응답의 `serverTimeUnixMs`로 보정하고 `clockUncertaintyMs`를 남긴다. `/finish`의 재전송 본문은 최초 요청과 같아야 한다.
 
-저장 경로는 `backend/data/training/<trainingId>/`이다. `transcript-events.json`은 원본 전사 이벤트, `capture.json`은 에이전트 결과, `finish.json`은 종료·버튼 원본, `record.json`은 통합 기록이다. `schemaVersion=4`는 화자·원문·발화 시각과 겹침을 보존하고, 확인되지 않은 시각은 `null`로 남긴다. 전사는 Gemini가 제공하며 사람 발화 시각은 로컬 VAD로 측정한다. 기기 스피커의 실제 재생 시각을 검증한 값은 아니다.
+저장 경로는 `backend/data/training/<trainingId>/`이다. `transcript-events.json`은 원본 전사 이벤트, `capture.json`은 에이전트 결과, `finish.json`은 종료·버튼 원본, `record.json`은 통합 기록이다. `schemaVersion=4`는 화자·원문·발화 시각과 겹침을 보존하고, 확인되지 않은 시각은 `null`로 남긴다. 전사는 Gemini가 제공한다. 사용자 발화 시각은 전사 항목에 기록된 시작·종료 시각을 우선 사용하고, 두 시각이 모두 확인되지 않으면 하나로 특정할 수 있는 로컬 VAD 구간을 사용한다. 발신자 발화 시각은 서버의 에이전트 출력을 기준으로 한다.
 
 ## 평가와 결과 연동 계약
 

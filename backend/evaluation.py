@@ -51,6 +51,24 @@ RF나 의심 표현이 없으면 각각 빈 배열이다. 타임스탬프, ID, �
 """
 
 
+def gemini_response_schema(proposal_model):
+    schema = proposal_model.model_json_schema()
+    # Gemini compiles nested length bounds into an oversized grammar.
+    # The proposal models still enforce these limits on returned responses.
+    def remove_length_bounds(node):
+        if isinstance(node, dict):
+            for key in ("maxItems", "maxLength", "minItems", "minLength"):
+                node.pop(key, None)
+            for child in node.values():
+                remove_length_bounds(child)
+        elif isinstance(node, list):
+            for child in node:
+                remove_length_bounds(child)
+
+    remove_length_bounds(schema)
+    return schema
+
+
 class GeminiAnalyzer:
     def __init__(self, settings):
         self.settings = settings
@@ -64,7 +82,7 @@ class GeminiAnalyzer:
         config = types.GenerateContentConfig(
             system_instruction=SYSTEM_INSTRUCTION + "\n" + Path(__file__).with_name("rf_rules.md").read_text(encoding="utf-8"),
             response_mime_type="application/json",
-            response_json_schema=AnalysisProposal.model_json_schema(),
+            response_json_schema=gemini_response_schema(AnalysisProposal),
             candidate_count=1,
             max_output_tokens=16384,
             thinking_config=types.ThinkingConfig(thinking_budget=settings.evaluation_thinking_budget),
@@ -73,6 +91,7 @@ class GeminiAnalyzer:
         )
         # One request per attempt: no SDK retries or automatic continuations.
         client = genai.Client(api_key=settings.google_api_key, http_options=types.HttpOptions(
+            api_version="v1beta",
             timeout=round(settings.evaluation_timeout_seconds * 1000),
             retry_options=types.HttpRetryOptions(attempts=1))).aio
         try:

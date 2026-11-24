@@ -8,7 +8,7 @@ from google import genai
 from google.genai import types
 from pydantic import ValidationError
 
-from evaluation import EvaluationFailure, prepare_turns
+from evaluation import EvaluationFailure, gemini_response_schema, prepare_turns
 from models import (BehaviorAnalysisProposal, ExplicitSuspicionProposal, ExplicitSuspicionResult,
                     RefusalAnalysisProposal, RefusalResult, ResponseBehaviorEvaluation)
 from scoring import ScoreCalculationError, checked_score, ratio_score, sum_scores, suspicion_score
@@ -355,13 +355,14 @@ class GeminiBehaviorAnalyzer:
         config = types.GenerateContentConfig(
             system_instruction=SYSTEM_INSTRUCTION + "\n" + json.dumps(RULES, ensure_ascii=False),
             response_mime_type="application/json",
-            response_json_schema=BehaviorAnalysisProposal.model_json_schema(),
+            response_json_schema=gemini_response_schema(BehaviorAnalysisProposal),
             candidate_count=1, max_output_tokens=32768,
             thinking_config=types.ThinkingConfig(thinking_budget=settings.evaluation_thinking_budget),
             automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
             automatic_continuation=False,
         )
         client = genai.Client(api_key=settings.google_api_key, http_options=types.HttpOptions(
+            api_version="v1beta",
             timeout=round(settings.behavior_evaluation_timeout_seconds * 1000),
             retry_options=types.HttpRetryOptions(attempts=1))).aio
         try:
