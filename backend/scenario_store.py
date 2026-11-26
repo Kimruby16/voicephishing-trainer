@@ -64,7 +64,7 @@ async def generate_instruction(settings, prompt):
                 raise ValueError("모델 응답이 비었습니다")
             config = json.loads(output)
             agent = config["prompts"]["default_agent"]
-            if not agent["agent_instructions"] or not agent["greeting_instructions"] or not config["structured_output"]:
+            if not agent["agent_instructions"] or not agent["greeting_instructions"] or not usable(config):
                 raise ValueError("Empty instruction")
             logger.info("시나리오 생성 모델: %s", model)
             return {"prompts": config["prompts"], "structured_output": config["structured_output"]}
@@ -89,9 +89,15 @@ def greeting_instructions(scenario):
     return "\n".join(part for part in parts if part)
 
 
-# Vercel 생성기 시절 파일은 structured_output이 null일 수 있다. my-agent가 못 쓰니 없는 파일로 보고, 풀은 새로 채운다.
+# my-agent의 UserDataTask가 fields로 도구 스키마를 만든다. Vercel 생성기 시절 파일(structured_output null)이나
+# 모양이 깨진 파일은 통화를 못 여니 없는 파일로 보고, 풀은 새로 채운다.
 def usable(scenario):
-    return scenario if scenario and scenario.get("structured_output") else None
+    output = scenario.get("structured_output") if isinstance(scenario, dict) else None
+    fields = output.get("fields") if isinstance(output, dict) else None
+    valid = isinstance(fields, list) and all(
+        isinstance(field, dict) and field.get("type") == "str"
+        and isinstance(field.get("name"), str) and isinstance(field.get("description"), str) for field in fields)
+    return scenario if valid else None
 
 
 class ScenarioStore:

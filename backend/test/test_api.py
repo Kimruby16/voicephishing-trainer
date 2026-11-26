@@ -160,11 +160,15 @@ def test_generate_instruction_falls_back_on_bad_content(monkeypatch, text, finis
     assert len(requests) == 2
 
 
-# Vercel 생성기 시절의 structured_output 없는 파일은 내주지 않고, 풀을 새로 채운다.
-def test_legacy_instruction_without_structured_output_is_skipped(tmp_path):
+# Vercel 생성기 시절의 structured_output 없는 파일이나 fields가 깨진 파일은 내주지 않고, 풀을 새로 채운다.
+@pytest.mark.parametrize("structured_output", [
+    None, {}, {"schema_name": "x"}, {"fields": "PDA-007"}, {"fields": [{"name": "PDA-007"}]},
+    {"fields": [{"name": "PDA-007", "type": "date", "description": "d"}]},
+])
+def test_legacy_instruction_without_structured_output_is_skipped(tmp_path, structured_output):
     store = ScenarioStore(scenario_settings(tmp_path), fetch=successful_fetch)
     write_json(tmp_path / "scenarios" / "legacy-1.json",
-               {"scenarioId": "legacy-1", **INSTRUCTION, "structured_output": None})
+               {"scenarioId": "legacy-1", **INSTRUCTION, "structured_output": structured_output})
     assert store.get("legacy-1") is None and unused_count(store) == 0
     asyncio.run(store.fill())
     assert unused_count(store) == 5

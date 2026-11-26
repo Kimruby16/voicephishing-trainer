@@ -126,6 +126,8 @@ class DefaultAgent(Agent):
                     extra_description=da["end_call_tool"]["extra_description"],
                     end_instructions=da["end_call_tool"]["end_instructions"],
                     delete_room=True,
+                    # 인사 중에 모델이 end_call을 불러 방을 지우지 않게 한다.
+                    ignore_on_enter=True,
                 ),
             ],
         )
