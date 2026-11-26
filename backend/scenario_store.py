@@ -56,25 +56,23 @@ async def generate_instruction(settings, prompt):
                 response_format=response_format, reasoning_effort="high",
                 timeout=GENERATOR_TIMEOUT_SECONDS, num_retries=0, drop_params=True,
             )
-            break
-        # HTTP 오류, 시간 초과, 깨진 응답은 다음 모델로 넘어간다. 취소(CancelledError)는 잡히지 않는다.
+            choices = response.choices
+            if not completion_finished(model, choices):
+                raise ValueError("모델 응답이 완전하지 않습니다")
+            output = choices[0].message.content
+            if not output or not output.strip():
+                raise ValueError("모델 응답이 비었습니다")
+            config = json.loads(output)
+            agent = config["prompts"]["default_agent"]
+            if not agent["agent_instructions"] or not agent["greeting_instructions"] or not config["structured_output"]:
+                raise ValueError("Empty instruction")
+            logger.info("시나리오 생성 모델: %s", model)
+            return {"prompts": config["prompts"], "structured_output": config["structured_output"]}
+        # HTTP 오류, 시간 초과, 덜 끝난·깨진·빈 응답은 다음 모델로 넘어간다. 취소(CancelledError)는 잡히지 않는다.
         except Exception as error:
             last_error = error
             logger.warning("시나리오 생성 모델 %s 실패 (%s: %s), 다음 모델을 시도합니다.", model, type(error).__name__, error)
-    else:
-        raise OSError("모든 모델이 시나리오 생성에 실패했습니다.") from last_error
-    choices = response.choices
-    if not completion_finished(model, choices):
-        raise ValueError(f"모델 응답이 완전하지 않습니다 ({model})")
-    output = choices[0].message.content
-    if not output or not output.strip():
-        raise ValueError(f"모델 응답이 비었습니다 ({model})")
-    config = json.loads(output)
-    logger.info("시나리오 생성 모델: %s", model)
-    agent = config["prompts"]["default_agent"]
-    if not agent["agent_instructions"] or not agent["greeting_instructions"]:
-        raise ValueError("Empty instruction")
-    return {"prompts": config["prompts"], "structured_output": config["structured_output"]}
+    raise OSError("모든 모델이 시나리오 생성에 실패했습니다.") from last_error
 
 
 # agent의 instructions: 역할·말투(agent_instructions) + 캐묻는 방식(task_instructions)
@@ -89,6 +87,11 @@ def greeting_instructions(scenario):
     agent = scenario["prompts"]["default_agent"]
     parts = (f"통화를 시작하며 먼저 이렇게 인사하세요: {agent['greeting_instructions']}", agent.get("no_question_guardrail"))
     return "\n".join(part for part in parts if part)
+
+
+# Vercel 생성기 시절 파일은 structured_output이 null일 수 있다. my-agent가 못 쓰니 없는 파일로 보고, 풀은 새로 채운다.
+def usable(scenario):
+    return scenario if scenario and scenario.get("structured_output") else None
 
 
 class ScenarioStore:
@@ -106,11 +109,11 @@ class ScenarioStore:
             return DEFAULT_SCENARIO
         if not ID_PATTERN.match(scenario_id):
             return None
-        return read_json(self.root / f"{scenario_id}.json")
+        return usable(read_json(self.root / f"{scenario_id}.json"))
 
     def unused(self):
         """아직 나가지 않은 instruction. 먼저 만든 것부터."""
-        scenarios = [read_json(path) for path in self.root.glob("*.json")]
+        scenarios = [usable(read_json(path)) for path in self.root.glob("*.json")]
         unused = [scenario for scenario in scenarios if scenario and "issuedAtUnixMs" not in scenario]
         return sorted(unused, key=lambda scenario: scenario.get("createdAtUnixMs", 0))
 

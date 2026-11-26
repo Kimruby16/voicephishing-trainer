@@ -150,6 +150,26 @@ def test_generate_instruction_falls_back_on_unparsable_response(monkeypatch):
         f"/v1beta/models/{model}:generateContent" for model in GENERATOR_MODELS[:2]]
 
 
+# HTTP 200이어도 덜 끝났거나 JSON이 깨졌거나 필드가 빠졌으면 다음 모델로 넘어간다.
+@pytest.mark.parametrize(("text", "finish"), [(json.dumps(INSTRUCTION), "MAX_TOKENS"), ("{not json", "STOP"),
+                                              (json.dumps({"prompts": INSTRUCTION["prompts"]}), "STOP")])
+def test_generate_instruction_falls_back_on_bad_content(monkeypatch, text, finish):
+    bad = json.dumps({"candidates": [{"content": {"role": "model", "parts": [{"text": text}]}, "finishReason": finish}]})
+    with provider(monkeypatch, output=json.dumps(INSTRUCTION), raw=(bad.encode(),)) as requests:
+        assert asyncio.run(generate_instruction(Settings(gemini_api_key="local-test-key"), "수법")) == INSTRUCTION
+    assert len(requests) == 2
+
+
+# Vercel 생성기 시절의 structured_output 없는 파일은 내주지 않고, 풀을 새로 채운다.
+def test_legacy_instruction_without_structured_output_is_skipped(tmp_path):
+    store = ScenarioStore(scenario_settings(tmp_path), fetch=successful_fetch)
+    write_json(tmp_path / "scenarios" / "legacy-1.json",
+               {"scenarioId": "legacy-1", **INSTRUCTION, "structured_output": None})
+    assert store.get("legacy-1") is None and unused_count(store) == 0
+    asyncio.run(store.fill())
+    assert unused_count(store) == 5
+
+
 # 모든 모델이 실패하면 OSError를 내서 ScenarioStore.create()가 로그만 남기게 한다.
 def test_generate_instruction_raises_oserror_when_all_models_fail(monkeypatch):
     with provider(monkeypatch, status=503) as requests:

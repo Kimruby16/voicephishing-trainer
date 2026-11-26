@@ -3,7 +3,7 @@ import json
 import logging
 import os
 from dataclasses import asdict, is_dataclass
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -238,13 +238,13 @@ async def _send_dc_summary(ctx: JobContext) -> None:
     if dc_results is None:
         return
 
-    ended_at = datetime.now(UTC)
+    ended_at = datetime.now(timezone.utc)
     report = ctx.make_session_report()
     body = {  # noqa: F841 - webhook POST is currently disabled
         "job_id": report.job_id,
         "room_id": report.room_id,
         "room": report.room,
-        "started_at": datetime.fromtimestamp(report.started_at, UTC)
+        "started_at": datetime.fromtimestamp(report.started_at, timezone.utc)
         .isoformat()
         .replace("+00:00", "Z")
         if report.started_at
