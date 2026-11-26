@@ -71,7 +71,7 @@ export function useTrainingFlow() {
       : null,
   )
   const [connectedAt, setConnectedAt] = useState<number | null>(null)
-  const [callEnd, setCallEnd] = useState<{ at: number; reason: EndReason } | null>(null)
+  const [endedAt, setEndedAt] = useState<number | null>(null)
   const [result, setResult] = useState<TrainingResult | null>(null)
   // 일시 오류로 평가하지 못한 결과면 true. 결과 화면에 "다시 평가하기"를 보여준다.
   const [retryable, setRetryable] = useState(false)
@@ -104,7 +104,6 @@ export function useTrainingFlow() {
   )
 
   const phase = session?.phase
-  const endedAt = callEnd?.at ?? null
 
   const setPhase = useCallback((next: TrainingPhase) => {
     setSession((prev) => (prev ? { ...prev, phase: next } : prev))
@@ -116,7 +115,7 @@ export function useTrainingFlow() {
     if (!call && !accepting.current) return
     accepting.current = false
     callRef.current = null
-    setCallEnd({ at: Date.now(), reason: endReason })
+    setEndedAt(Date.now())
     const shouldFinish = call && (call.joined || call.agentReady || endReason === 'completed')
     setPhase(showNotice && shouldFinish ? 'ended' : 'paused')
     if (!call) return
@@ -172,11 +171,11 @@ export function useTrainingFlow() {
     }
   }, [phase, access, endCall])
 
-  // 종료 안내가 끝나면 직접 끊은 통화는 중단 화면으로, 평가할 통화는 분석 화면으로 넘어간다.
+  // 종료 안내가 끝나면 분석 화면으로 넘어간다.
   useEffect(() => {
     if (phase !== 'ended') return
     let stopped = false
-    const next = () => setPhase(callEnd?.reason === 'trainee_hangup' ? 'paused' : 'analyzing')
+    const next = () => setPhase('analyzing')
     const audio = new Audio(CALL_NOTICE_SRC)
     // 디버깅: 안내 음성이 언제 재생·멈춤·끝나는지. 중간에 끊기면 pause/waiting/stalled가 ended보다 먼저 찍힌다.
     const at = () => `${audio.currentTime.toFixed(2)}s / ${audio.duration.toFixed(2)}s`
@@ -208,7 +207,7 @@ export function useTrainingFlow() {
       audio.removeEventListener('error', fallback)
       audio.pause()
     }
-  }, [phase, callEnd?.reason, setPhase])
+  }, [phase, setPhase])
 
   // 분석 중: 기록 저장과 두 평가(RF 탐지, 대응행동)가 끝날 때까지 결과를 조회한다.
   useEffect(() => {

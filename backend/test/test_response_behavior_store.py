@@ -31,7 +31,8 @@ class BehaviorAnalyzer:
 
 def install(store):
     record = behavior_record()
-    record["evaluation"]["responseBehavior"] = ResponseBehaviorEvaluation().model_dump(mode="json")
+    record["evaluation"].update(ruleVersion="rf-v3", recognitionWindowMs=10000,
+        responseBehavior=ResponseBehaviorEvaluation().model_dump(mode="json"), responseBehaviorScore=None, totalScore=None)
     path = store.directory(record["trainingId"]) / "record.json"
     write_json(path, record)
     return record, path

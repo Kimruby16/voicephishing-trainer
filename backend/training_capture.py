@@ -31,6 +31,8 @@ class TrainingCapture:
         self.audio_streams, self.readers, self.monitors = [], [], []
         self.track_ids = set()
         self.caller_spoke = False
+        self.caller_playout = None
+        self.interrupted_playout_text = None
         self.finishing, self.closed, self.dirty = False, False, False
         self.flush_stop = asyncio.Event()
         self.flush_task = asyncio.create_task(self._flush_loop())
@@ -81,9 +83,13 @@ class TrainingCapture:
                             entry[field] = value
                             self.dirty = True
             elif getattr(item, "role", None) == "assistant":
+                text = item.text_content
+                played_prefix = bool(item.interrupted and text and text == self.interrupted_playout_text)
                 self.outputs[item.id] = {"id": item.id, "text": item.text_content,
                     "start": finite(item.metrics.get("started_speaking_at")),
-                    "end": finite(item.metrics.get("stopped_speaking_at")), "interrupted": item.interrupted}
+                    "end": finite(item.metrics.get("stopped_speaking_at")), "interrupted": item.interrupted,
+                    "playedPrefixVerified": played_prefix}
+                self.interrupted_playout_text = None
                 self.dirty = True
 
         @session.on("agent_state_changed")
@@ -95,6 +101,17 @@ class TrainingCapture:
         def on_error(_event):
             self.issues.add("live_session_error")
             self.dirty = True
+
+    def attach_caller_playout(self, audio):
+        if audio is not None:
+            self.caller_playout = audio
+            audio.on("playback_finished", self.on_caller_playout)
+
+    def on_caller_playout(self, event):
+        # Compare the SDK chat item to the actual synchronized playout prefix.
+        # An interrupted chat item can otherwise contain text that never played.
+        self.interrupted_playout_text = (
+            event.synchronized_transcript if event.interrupted and event.playback_position > 0 else None)
 
     def accept_input(self, item_id, transcript, final):
         if self.closed or not transcript:
@@ -247,8 +264,12 @@ class TrainingCapture:
             if None in timing:
                 self.issues.add("caller_timing_missing")
             if item["interrupted"]:
-                self.issues.add("caller_interrupted_transcript_requires_review")
-            turns.append({"speaker": "C1", "text": item["text"], "startMs": timing[0], "endMs": timing[1]})
+                self.issues.add("caller_interrupted_transcript_synced" if item.get("playedPrefixVerified")
+                                else "caller_interrupted_transcript_requires_review")
+            turn = {"speaker": "C1", "text": item["text"], "startMs": timing[0], "endMs": timing[1]}
+            if item.get("playedPrefixVerified"):
+                turn["playedPrefixVerified"] = True
+            turns.append(turn)
         if self.caller_spoke and not self.outputs:
             self.issues.add("caller_transcript_missing")
         if not self.caller_spoke and not self.outputs:
@@ -288,6 +309,8 @@ class TrainingCapture:
                     monitor.cancel()
                 await asyncio.gather(monitor, return_exceptions=True)
         self.closed = True
+        if self.caller_playout is not None:
+            self.caller_playout.off("playback_finished", self.on_caller_playout)
         self.flush_stop.set()
         await asyncio.gather(self.flush_task, return_exceptions=True)
         try:

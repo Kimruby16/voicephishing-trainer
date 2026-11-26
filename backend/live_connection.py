@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from models import LiveConnectionStatus
 from record_store import read_json, unix_ms, write_json
+from settings import AGENT_FINISH_POLL_MS
 
 STALE_AFTER_MS = 20000
 AGENT_START_TIMEOUT_MS = 30000
@@ -65,7 +66,7 @@ class LiveConnectionStore:
 
 class LiveConnectionControl:
     """One controller per job; finishing always takes priority over reconnecting."""
-    def __init__(self, directory, on_end=None, *, poll_seconds=0.25, heartbeat_seconds=5):
+    def __init__(self, directory, on_end=None, *, poll_seconds=AGENT_FINISH_POLL_MS / 1000, heartbeat_seconds=5):
         self.directory, self.on_end = directory, on_end
         self.poll_seconds, self.heartbeat_seconds = poll_seconds, heartbeat_seconds
         self.state = live_state("connecting")

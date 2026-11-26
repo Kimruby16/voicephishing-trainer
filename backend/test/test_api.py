@@ -3,8 +3,6 @@ import json
 import re
 import time
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import httpx
@@ -315,14 +313,10 @@ def test_finish_durable_file_overlap_and_identical_retry(service):
     assert not list(directory.glob("*.tmp"))
 
 
-def test_manual_hangup_saves_without_evaluation(service, monkeypatch):
+def test_manual_hangup_saves_and_reports_unconfigured_evaluation(service):
     client, root = service
     data, headers, url = connect(client)
     directory = root / data["recording"]["trainingId"]
-    store = client.app.state.store
-    evaluate, evaluate_behavior = AsyncMock(), AsyncMock()
-    monkeypatch.setattr(store, "analyzer", SimpleNamespace(configured=True, analyze=evaluate))
-    monkeypatch.setattr(store, "behavior_analyzer", SimpleNamespace(configured=True, analyze=evaluate_behavior))
     origin = time.time_ns() // 1_000_000 - 2500
     write_json(directory / "capture.json", captured(origin))
 
@@ -330,11 +324,10 @@ def test_manual_hangup_saves_without_evaluation(service, monkeypatch):
     assert client.post(url + "/finish", json=payload, headers=headers).status_code == 202
     saved = wait_status(client, url, headers, {"saved"})
     assert saved["record"]["call"]["endReason"] == "trainee_hangup"
-    assert saved["record"]["evaluation"] is None
+    evaluation = saved["record"]["evaluation"]
+    assert evaluation["status"] == "not_configured"
+    assert evaluation["responseBehaviorScore"] is None
     assert saved["record"]["buttonPressEvents"] == [{"eventId": "P1", "pressedAtMs": 500}]
-    assert client.post(url + "/retry", headers=headers).json() == saved
-    evaluate.assert_not_awaited()
-    evaluate_behavior.assert_not_awaited()
 
 
 def test_null_timing_remains_null_in_http_response(service):

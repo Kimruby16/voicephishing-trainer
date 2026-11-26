@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 from google import genai
 
-from evaluation import GeminiAnalyzer, SYSTEM_INSTRUCTION
+from evaluation import GeminiAnalyzer, SYSTEM_INSTRUCTION, evaluation_thinking
 from record_store import read_json, write_json
 from server import create_app
 from settings import CALLER, SCENARIO, Settings
@@ -28,13 +28,14 @@ def provider(monkeypatch, *, status=200, delay=0, output=None, finish_reason="ST
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             requests.append({"path": self.path, "body": body})
+            code = status[min(len(requests) - 1, len(status) - 1)] if isinstance(status, tuple) else status
             time.sleep(delay)
             data = ({"candidates": [{"content": {"role": "model", "parts": [
                 {"text": output if output is not None else json.dumps(proposal(), ensure_ascii=False)}]},
                 "finishReason": finish_reason}]}
-                if status == 200 else {"error": {"code": status, "message": "private provider detail", "status": "UNAVAILABLE"}})
+                if code == 200 else {"error": {"code": code, "message": "private provider detail", "status": "UNAVAILABLE"}})
             encoded = json.dumps(data).encode()
-            self.send_response(status)
+            self.send_response(code)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(encoded)))
             self.end_headers()
@@ -70,12 +71,13 @@ def test_actual_sdk_serializes_single_request_and_reads_structured_output(monkey
         assert json.loads(output) == proposal()
         assert len(requests) == 1
         request = requests[0]
-        assert request["path"] == "/v1beta/models/gemini-2.5-flash:generateContent"
+        assert request["path"] == "/v1beta/models/gemini-3.5-flash-lite:generateContent"
         config = request["body"]["generationConfig"]
         assert config["responseMimeType"] == "application/json"
         assert "responseJsonSchema" in config
         thinking = config["thinkingConfig"]
-        assert thinking.get("thinkingBudget", thinking.get("thinking_budget")) == -1
+        assert thinking.get("thinkingLevel", thinking.get("thinking_level")) == "LOW"
+        assert evaluation_thinking("gemini-2.5-flash", -1).thinking_budget == -1
         assert request["body"]["systemInstruction"]["parts"][0]["text"].startswith(SYSTEM_INSTRUCTION)
         turns = json.loads(request["body"]["contents"][0]["parts"][0]["text"])["turns"]
         assert turns == sample()["turns"]
@@ -84,7 +86,8 @@ def test_actual_sdk_serializes_single_request_and_reads_structured_output(monkey
 
 @pytest.mark.parametrize("status,delay,output,finish_reason,expected_code", [
     (200, 0, None, "STOP", None),
-    (503, 0, None, "STOP", "evaluation_provider_error"),
+    ((503, 200), 0, None, "STOP", None),
+    (503, 0, None, "STOP", "evaluation_provider_unavailable"),
     (200, 9, None, "STOP", "evaluation_timeout"),
     (200, 0, '{"redFlagEvents": [], "recognitionExpressions": []}', "MAX_TOKENS", "evaluation_invalid_output"),
     (200, 0, '{"redFlagEvents": [{"rfCode":"RF25","countAtSeq":1,"occurrenceSeqs":[1],"evidence":[{"seq":1,"quote":"fabricated"}]}],"recognitionExpressions":[]}', "STOP", "evaluation_invalid_evidence"),
@@ -95,8 +98,7 @@ def test_finish_http_pipeline_and_provider_failures_preserve_record(
         settings = Settings(data_dir=tmp_path, google_api_key="local-test-key",
             livekit_url="wss://test.livekit.cloud", livekit_api_key="test-key",
             livekit_api_secret="test-secret-with-at-least-thirty-two-characters",
-            evaluation_timeout_seconds=6 if delay else 5,
-            behavior_evaluation_enabled=False)  # This fixture isolates the unchanged RF request contract.
+            evaluation_timeout_seconds=6 if delay else 5)
         with TestClient(create_app(settings)) as client:
             response = client.post("/api/livekit/token", json={"scenarioId": SCENARIO["scenarioId"]})
             assert response.status_code == 200
@@ -125,13 +127,16 @@ def test_finish_http_pipeline_and_provider_failures_preserve_record(
             assert record == read_json(directory / "record.json")
             evaluation = record["evaluation"]
             assert evaluation["code"] == expected_code
-            assert len(requests) == 1  # A 503 must not silently multiply requests.
+            expected_requests = 2 if status == 503 or status == (503, 200) else 1
+            assert len(requests) == expected_requests
             if expected_code is None:
                 assert evaluation["score"] == 40
+                assert evaluation["responseBehaviorScore"] == 60 and evaluation["totalScore"] == 100
+                assert evaluation["responseBehavior"] is None
                 assert len(record["redFlagEvents"]) == 2
                 assert client.post(url + "/retry", headers=headers).status_code == 202
                 time.sleep(0.03)
-                assert len(requests) == 1
+                assert len(requests) == expected_requests
             else:
                 assert evaluation["status"] == "error"
                 assert evaluation["score"] is None

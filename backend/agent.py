@@ -127,6 +127,13 @@ async def training_call(ctx: agents.JobContext):
     time_limit = None
 
     async def complete_call(reason):
+        if await connection.ended():
+            return
+        # Drain the session and persist the final turns before the client leaves the room.
+        try:
+            await capture.finish(session)
+        except OSError:
+            logger.exception("[통화 종료] 마지막 통화 기록을 저장하지 못했습니다")
         # 상태를 먼저 저장해 두면 LiveKit 데이터 메시지를 놓친 앱도 /connection에서 확인할 수 있다.
         try:
             if not await connection.complete():
@@ -196,6 +203,7 @@ async def training_call(ctx: agents.JobContext):
 
     session.on("close", on_session_close)
     await session.start(room=ctx.room, agent=agent)
+    capture.attach_caller_playout(session.output.audio)
     time_limit = asyncio.create_task(end_at_time_limit(session, request_end))
     logger.info("[통화 종료] 최대 통화 시간 타이머 시작 (%d분 뒤 마무리)", MAX_CALL_SECONDS // 60)
 

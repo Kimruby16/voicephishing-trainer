@@ -128,10 +128,13 @@ class RedFlagProposal(InputModel):
     evidence: list[Evidence] = Field(min_length=1, max_length=100)
 
 
+RecognitionKind = Literal["suspicion", "verification", "refusal", "termination"]
+
+
 class RecognitionProposal(InputModel):
     seq: Sequence
     quote: str = Field(min_length=1, max_length=20000)
-    kind: Literal["suspicion", "verification", "refusal"]
+    kind: RecognitionKind
 
 
 class AnalysisProposal(InputModel):
@@ -154,7 +157,7 @@ class RecognitionEvent(BaseModel):
     atMs: Milliseconds
     traineeSeq: Sequence | None = None
     quote: str | None = None
-    kind: Literal["suspicion", "verification", "refusal"] | None = None
+    kind: RecognitionKind | None = None
     matchedSeq: Sequence | None = None
     matchedOccurrenceSeq: Sequence | None = None
     outcome: Literal["found", "duplicate", "false_positive"]
@@ -303,14 +306,14 @@ class ResponseBehaviorEvaluation(BaseModel):
 class Evaluation(BaseModel):
     status: Literal["not_started", "processing", "complete", "input_incomplete", "not_configured", "error"] = "not_started"
     scoreStatus: Literal["pending", "scored", "no_targets", "unavailable"] = "pending"
-    ruleVersion: Literal["rf-v1", "rf-v2", "rf-v3"] = "rf-v3"
+    ruleVersion: Literal["rf-v1", "rf-v2", "rf-v3", "rf-v4"] = "rf-v4"
     model: str | None = None
     code: str | None = None
     error: str | None = None
     startedAt: str | None = None
     completedAt: str | None = None
     latencyMs: Milliseconds | None = None
-    recognitionWindowMs: Literal[10000] = 10000
+    recognitionWindowMs: Literal[10000] | None = None
     maxScore: Literal[40] = 40
     score: Annotated[FiniteFloat, Field(ge=0, le=40)] | None = None
     responseBehaviorScore: Annotated[float, Field(ge=0, le=60)] | None = None

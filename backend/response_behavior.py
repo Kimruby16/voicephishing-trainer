@@ -1,14 +1,13 @@
-"""Additional 20+40 evaluation. Existing RF extraction/matching is unchanged."""
+"""Legacy 20+40 evaluation for records with a separate behavior job."""
 import asyncio
 import json
-from datetime import datetime
 from pathlib import Path
 
 from google import genai
 from google.genai import types
 from pydantic import ValidationError
 
-from evaluation import EvaluationFailure, gemini_response_schema, prepare_turns
+from evaluation import EvaluationFailure, caller_window_ends, evaluation_thinking, gemini_response_schema, prepare_turns
 from models import (BehaviorAnalysisProposal, ExplicitSuspicionProposal, ExplicitSuspicionResult,
                     RefusalAnalysisProposal, RefusalResult, ResponseBehaviorEvaluation)
 from scoring import ScoreCalculationError, checked_score, ratio_score, sum_scores, suspicion_score
@@ -160,16 +159,13 @@ def validate_refusal(record, output):
         if response.terminationQuote is not None:
             checked_evidence(lookup, response.traineeSeq, response.terminationQuote, trainee=True)
 
-    callers, owners = response_owners(turns)
+    _, owners = response_owners(turns)
     try:
-        duration = round((datetime.fromisoformat(record["call"]["endedAt"].replace("Z", "+00:00"))
-            - datetime.fromisoformat(record["call"]["startedAt"].replace("Z", "+00:00"))).total_seconds() * 1000)
+        duration, next_starts = caller_window_ends(record, turns)
         if duration < max(turn["endMs"] for turn in turns):
             raise ValueError("Invalid call duration")
     except (KeyError, ValueError, TypeError) as error:
         raise behavior_failure("behavior_input_incomplete", "응답 구간을 계산할 통화 종료 시각을 확인하지 못했습니다.") from error
-    next_starts = {turn["seq"]: callers[index+1]["startMs"] if index+1 < len(callers) else duration
-                   for index, turn in enumerate(callers)}
     items = []
     for seq in sorted(requirements, key=lambda number: (lookup[number]["startMs"], number)):
         actions = requirements[seq]
@@ -356,8 +352,8 @@ class GeminiBehaviorAnalyzer:
             system_instruction=SYSTEM_INSTRUCTION + "\n" + json.dumps(RULES, ensure_ascii=False),
             response_mime_type="application/json",
             response_json_schema=gemini_response_schema(BehaviorAnalysisProposal),
-            candidate_count=1, max_output_tokens=32768,
-            thinking_config=types.ThinkingConfig(thinking_budget=settings.evaluation_thinking_budget),
+            max_output_tokens=32768,
+            thinking_config=evaluation_thinking(self.model, settings.evaluation_thinking_budget),
             automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
             automatic_continuation=False,
         )

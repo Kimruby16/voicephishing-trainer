@@ -192,6 +192,21 @@ class CaptureTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.capture.inputs["U1"]["text"], "확인하고 끊겠습니다.")
         self.assertTrue(self.capture.inputs["U1"]["final"])
 
+    async def test_interrupted_caller_quote_is_verified_against_synchronized_playout(self):
+        speaker = SimpleNamespace(on=Mock(), off=Mock())
+        self.capture.attach_caller_playout(speaker)
+        speaker.on.call_args.args[1](SimpleNamespace(interrupted=True, playback_position=1.5,
+                                                    synchronized_transcript="발신자 원문"))
+        for text in ("발신자 원문", "재생을 확인하지 못한 원문"):
+            self.session.emit("conversation_item_added", SimpleNamespace(item=llm.ChatMessage(
+                role="assistant", content=[text], interrupted=True,
+                metrics={"started_speaking_at": 1001, "stopped_speaking_at": 1002})))
+        await self.capture.finish(self.session)
+        raw = read_json(self.path / "transcript-events.json")
+        self.assertEqual([item["playedPrefixVerified"] for item in raw["assistantItems"]], [True, False])
+        self.assertEqual(read_json(self.path / "capture.json")["issues"],
+                         ["caller_interrupted_transcript_requires_review", "caller_interrupted_transcript_synced"])
+
     async def test_vad_close_failure_still_writes_captured_transcripts(self):
         self.output()
         monitor = asyncio.create_task(asyncio.sleep(0))

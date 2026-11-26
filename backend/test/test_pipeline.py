@@ -47,12 +47,14 @@ def test_agent_end_can_be_read_when_livekit_signal_is_lost(tmp_path, monkeypatch
         callbacks, published = [], []
 
         async def publish_data(_payload, **options):
+            assert (directory / "capture.json").is_file()
             published.append((options["topic"], read_json(directory / "connection.json")["endReason"]))
             raise ConnectionError("agent has already left the room")
 
         class CallSession(Session):
             async def start(self, *, room, agent):
                 self.current_agent = agent
+                self.output = SimpleNamespace(audio=None)
 
             def shutdown(self):
                 self.emit("close", SimpleNamespace(reason=CloseReason.USER_INITIATED))
@@ -138,7 +140,8 @@ def test_uvicorn_socket_sdk_transcripts_and_durable_v4_json(tmp_path):
         port = probe.getsockname()[1]
     environment = {**os.environ, "TRAINING_DATA_DIR": str(tmp_path),
         "LIVEKIT_URL": "wss://test.livekit.cloud", "LIVEKIT_API_KEY": "test-key",
-        "LIVEKIT_API_SECRET": "test-secret-with-at-least-thirty-two-characters"}
+        "LIVEKIT_API_SECRET": "test-secret-with-at-least-thirty-two-characters",
+        "GOOGLE_API_KEY": "", "GEMINI_API_KEY": ""}
     child = subprocess.Popen([sys.executable, "-m", "uvicorn", "server:create_app", "--factory",
         "--host", "127.0.0.1", "--port", str(port), "--log-level", "error", "--no-access-log"],
         cwd=backend, env=environment, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -199,7 +202,8 @@ def test_uvicorn_socket_sdk_transcripts_and_durable_v4_json(tmp_path):
             assert record["turns"][1]["startMs"] == 80
             assert record["buttonPressEvents"] == [{"eventId": "P1", "pressedAtMs": 120}]
             assert record["redFlagEvents"] == []
-            assert record["evaluation"] is None
+            assert record["call"]["endReason"] == "trainee_hangup"
+            assert record["evaluation"]["status"] == "not_configured"
             assert record["capture"]["traineeTranscript"] == "gemini-live-input"
             assert not list(directory.glob("*.wav"))
     finally:

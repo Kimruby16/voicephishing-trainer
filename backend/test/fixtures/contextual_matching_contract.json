@@ -21,7 +21,8 @@
         ],
         "statesPresent": [
           "NOT_PRESENT"
-        ]
+        ],
+        "callEndedAtMs": 30000
       },
       "expectedMatch": {
         "isCorrect": false,
@@ -29,10 +30,10 @@
         "isNewDiscovery": false
       }
     },
-    "non_target_after_rf_button_correct": {
+    "ordinary_utterance_closes_rf_window": {
       "designTestInput": {
-        "id": "newer-non-target-does-not-block-rf",
-        "pressedAtMs": 8500,
+        "id": "ordinary-utterance-closes-rf-window",
+        "pressedAtMs": 8000,
         "candidates": [
           {
             "targetId": "T1",
@@ -50,15 +51,16 @@
             "occurrenceSeq": 2,
             "groupSeq": 1
           }
-        ]
+        ],
+        "callEndedAtMs": 30000
       },
       "expectedMatch": {
-        "isCorrect": true,
-        "matchedTargetId": "T1",
-        "isNewDiscovery": true
+        "isCorrect": false,
+        "matchedTargetId": null,
+        "isNewDiscovery": false
       }
     },
-    "overlapping_rf_latest_selected": {
+    "next_risk_utterance_selected_at_boundary": {
       "designTestInput": {
         "id": "two-targets-8000",
         "pressedAtMs": 8000,
@@ -79,7 +81,8 @@
             "occurrenceSeq": 3,
             "groupSeq": 3
           }
-        ]
+        ],
+        "callEndedAtMs": 30000
       },
       "expectedMatch": {
         "isCorrect": true,
@@ -111,7 +114,8 @@
         ],
         "alreadyFoundTargetIds": [
           "T2"
-        ]
+        ],
+        "callEndedAtMs": 30000
       },
       "expectedMatch": {
         "isCorrect": true,

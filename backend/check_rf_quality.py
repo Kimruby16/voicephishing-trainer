@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 from google.genai.errors import APIError
 
 from evaluation import EvaluationFailure, GeminiAnalyzer, validate_and_score
-from record_store import write_json
+from record_store import iso_time, write_json
 from settings import BACKEND, CALLER, Settings
 
 
@@ -22,7 +22,9 @@ async def check(samples, settings, *, stop_on_quota=False):
         started = time.monotonic()
         result = {"id": sample["id"], "model": settings.evaluation_model}
         record = {"turns": sample["turns"], "callers": [{**CALLER, "joinedAtMs": 0}],
-                  "capture": {"issues": []}, "buttonPressEvents": []}
+                  "capture": {"issues": []}, "buttonPressEvents": [],
+                  "call": {"startedAt": iso_time(0), "endReason": "completed",
+                           "endedAt": iso_time(max(turn["endMs"] for turn in sample["turns"]))}}
         try:
             output = await analyzer.analyze(sample["turns"])
             events, evaluation = validate_and_score(record, output)

@@ -260,15 +260,15 @@ def test_later_acceptance_does_not_cancel_first_refusal_or_suspicion():
     assert result["score"] == 60
 
 
-def test_refusal_has_no_inherited_ten_second_deadline():
+def test_legacy_refusal_still_accepts_late_response_to_last_utterance():
     record = record_with([("C1", 0, 1000, "OTP를 알려주세요."),
         ("trainee", 20000, 21000, "OTP는 못 알려줘요.")], [("RF25", [1])], recognized=[2])
     output = behavior_proposal(record)
     refuse(output, record, 2, 1)
     result = validate_and_score_behavior(record, output)
-    assert record["evaluation"]["score"] == 0
+    assert record["evaluation"]["score"] == 40
     assert result["refusalEvaluation"]["score"] == 40
-    assert total_score(record["evaluation"], result) == 40
+    assert total_score(record["evaluation"], result) == 80
 
 
 def test_button_only_does_not_award_suspicion_or_refusal():
