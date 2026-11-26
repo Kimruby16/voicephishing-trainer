@@ -137,7 +137,10 @@ export function useTrainingFlow() {
       if (call.startedAtUnixMs !== null) {
         body.capture = {
           startedAtUnixMs: call.startedAtUnixMs,
-          turns: [...call.turns.values()].filter((turn) => turn.text?.trim() && turn.startMs !== null && turn.endMs !== null),
+          // 훈련자 턴은 최종 전사가 와야 들어가서 Map 순서가 말한 순서와 다르다. 서버는 배열 순서로 seq를 매긴다.
+          turns: [...call.turns.values()]
+            .filter((turn) => turn.text?.trim() && turn.startMs !== null && turn.endMs !== null)
+            .sort((a, b) => (a.startMs ?? 0) - (b.startMs ?? 0)),
         }
       }
       finishBody.current = body
@@ -156,13 +159,6 @@ export function useTrainingFlow() {
     }
     void call.room.disconnect()
   }, [setPhase])
-
-  // my-agent는 정보 수집 중 종료 도구를 빼므로 훈련자가 답을 거부하면 통화가 끝나지 않을 수 있다.
-  useEffect(() => {
-    if (phase !== 'calling') return
-    const timer = setTimeout(() => { if (callRef.current?.joined) void endCall('completed', true) }, MAX_CALL_MS)
-    return () => clearTimeout(timer)
-  }, [phase, endCall])
 
   // 통화 중: 에이전트·Gemini 연결 상태를 약 1초마다 확인한다.
   useEffect(() => {
@@ -308,6 +304,9 @@ export function useTrainingFlow() {
       room.on(RoomEvent.Connected, () => {
         call.joined = true
         call.startedAtUnixMs = serverNow(clock)
+        // my-agent는 정보 수집 중 종료 도구를 빼므로 훈련자가 답을 거부하면 통화가 끝나지 않을 수 있다.
+        // 접속한 때부터 잰다. 그사이 끝났거나 화면을 떠났으면 callRef가 바뀌어 아무것도 하지 않는다.
+        setTimeout(() => { if (callRef.current === call) void endCall('completed', true) }, MAX_CALL_MS)
       })
       room.on(RoomEvent.Disconnected, async (reason) => {
         if (callRef.current !== call || !call.joined) return

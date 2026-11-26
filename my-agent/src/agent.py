@@ -86,7 +86,6 @@ class UserDataTask(AgentTask):
                         }
                         for f in fields
                     },
-                    "required": [f["name"] for f in fields],
                 },
             },
         )

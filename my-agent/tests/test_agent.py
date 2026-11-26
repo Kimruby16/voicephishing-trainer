@@ -1,4 +1,5 @@
 import asyncio
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -6,7 +7,16 @@ from unittest.mock import Mock
 from livekit.agents.voice.speech_handle import SpeechHandle
 from livekit.plugins.google.realtime import RealtimeModel
 
-from agent import DefaultAgent
+from agent import DefaultAgent, UserDataTask
+
+
+async def test_default_scenario_edit_tool_allows_partial_updates():
+    scenario = Path(__file__).resolve().parents[2] / "backend/scenarios/default.json"
+    cfg = json.loads(scenario.read_text(encoding="utf-8"))
+    task = UserDataTask(cfg["prompts"]["default_agent"]["agent_instructions"], cfg)
+    edit_tool = next(tool for tool in task.tools if tool.id == "edit_user_data_list")
+
+    assert not edit_tool.info.raw_schema["parameters"].get("required")
 
 
 async def test_survey_ends_after_goodbye_without_waiting_for_tool_reply(monkeypatch):
