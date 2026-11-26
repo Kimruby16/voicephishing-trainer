@@ -11,10 +11,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from record_store import read_json, write_json
-from scenario_store import (PROMPTS_PATH, ScenarioStore, agent_instructions, caller_number,
-                            greeting_instructions, request_instruction)
+from scenario_store import (GENERATOR_INSTRUCTIONS_PATH, GENERATOR_MODELS, GENERATOR_SCHEMA_PATH, PROMPTS_PATH,
+                            ScenarioStore, agent_instructions, caller_number, generate_instruction,
+                            greeting_instructions)
 from server import create_app
 from settings import CALLER, DEFAULT_SCENARIO, OWN_AGENT_NAME, SCENARIO, Settings
+from test_evaluation_http import provider
 
 SECRET = "test-secret-with-at-least-thirty-two-characters"
 CLIENT = {"appVersion": "test", "buildType": "dev", "platform": "web"}
@@ -38,7 +40,7 @@ def connect(client):
     return data, headers, f"/api/training/{access['trainingId']}"
 
 
-# 다음 전화 시나리오: Vercel 주소가 없으면 기본 시나리오의 ID와 발신 번호를 준다.
+# 다음 전화 시나리오: 시나리오 생성이 꺼져 있으면 기본 시나리오의 ID와 발신 번호를 준다.
 def test_next_scenario_without_generator_gives_default(service):
     client, _root = service
     response = client.get("/api/scenarios/next")
@@ -51,13 +53,13 @@ INSTRUCTION = {"prompts": {"default_agent": {"agent_instructions": "역할", "gr
                "structured_output": {"fields": []}}
 
 
-async def successful_fetch(_url, _prompt):
+async def successful_fetch(_settings, _prompt):
     return INSTRUCTION
 
 
 def scenario_settings(tmp_path, **values):
     return Settings(data_dir=tmp_path / "training", scenario_dir=tmp_path / "scenarios",
-                    scenario_api_url="https://generator.test/api/session", **values)
+                    google_api_key="local-test-key", scenario_generation_enabled=True, **values)
 
 
 def unused_count(store):
@@ -68,8 +70,8 @@ def unused_count(store):
 def test_fill_makes_only_missing_instructions(tmp_path):
     sent = []
 
-    async def fetch(url, prompt):
-        sent.append((url, prompt))
+    async def fetch(_settings, prompt):
+        sent.append(prompt)
         return INSTRUCTION
 
     store = ScenarioStore(scenario_settings(tmp_path), fetch=fetch)
@@ -86,8 +88,7 @@ def test_fill_makes_only_missing_instructions(tmp_path):
     # 새로 만든 파일: 보낸 수법 문장, 수법에 맞는 모양의 발신 번호
     prompts = {prompt["id"]: prompt for prompt in read_json(PROMPTS_PATH)["prompts"]}
     created = [scenario for scenario in store.unused() if not scenario["scenarioId"].startswith("old-")]
-    assert sorted(prompt for _url, prompt in sent) == sorted(prompts[s["promptId"]]["prompt"] for s in created)
-    assert {url for url, _prompt in sent} == {"https://generator.test/api/session"}
+    assert sorted(sent) == sorted(prompts[s["promptId"]]["prompt"] for s in created)
     for saved in created:
         prompt = prompts[saved["promptId"]]
         assert saved["prompts"] == INSTRUCTION["prompts"] and saved["persona"] == prompt["label"]
@@ -113,9 +114,9 @@ def test_next_never_gives_same_instruction_twice(tmp_path):
 
 
 # 생성이 실패하면 파일을 남기지 않고, /next는 기본 시나리오를 준다.
-@pytest.mark.parametrize("error", [OSError("HTTP 500"), httpx.ReadError("connection closed"), KeyError("jobMetadataJsonString")])
+@pytest.mark.parametrize("error", [OSError("모든 Gemini 모델 실패"), ValueError("Empty instruction"), KeyError("prompts")])
 def test_failed_generation_leaves_no_file(tmp_path, error):
-    async def fetch(_url, _prompt):
+    async def fetch(_settings, _prompt):
         raise error
 
     with TestClient(create_app(scenario_settings(tmp_path), scenarios=ScenarioStore(scenario_settings(tmp_path), fetch=fetch))) as client:
@@ -124,20 +125,36 @@ def test_failed_generation_leaves_no_file(tmp_path, error):
     assert not list((tmp_path / "scenarios").glob("*.json"))
 
 
-def test_scenario_request_has_no_client_timeout(monkeypatch):
-    url = "https://generator.test/api/session"
-    prompt = "서비스 만족도 설문을 만들어 줘"
+# 실제 SDK로 로컬 가짜 Gemini에 보낸다: 지정 모델이 503이면 목록의 첫 모델로 넘어가고, 지침·스키마를 실어 보낸다.
+def test_generate_instruction_falls_back_to_next_model(monkeypatch):
+    with provider(monkeypatch, status=(503, 200), output=json.dumps(INSTRUCTION)) as requests:
+        settings = Settings(google_api_key="local-test-key", scenario_model="pinned-model")
+        assert asyncio.run(generate_instruction(settings, "검사 사칭 수법")) == INSTRUCTION
+    assert [request["path"] for request in requests] == [
+        f"/v1beta/models/{model}:generateContent" for model in ("pinned-model", GENERATOR_MODELS[0])]
+    body = requests[1]["body"]
+    assert body["contents"][0]["parts"][0]["text"] == "검사 사칭 수법"
+    assert body["systemInstruction"]["parts"][0]["text"] == GENERATOR_INSTRUCTIONS_PATH.read_text(encoding="utf-8")
+    config = body["generationConfig"]
+    assert config["responseMimeType"] == "application/json"
+    assert config["responseJsonSchema"] == read_json(GENERATOR_SCHEMA_PATH)
+    assert config["thinkingConfig"].get("thinkingLevel", config["thinkingConfig"].get("thinking_level")) == "HIGH"
 
-    def respond(request):
-        assert request.method == "POST" and str(request.url) == url
-        assert json.loads(request.content) == {"prompt": prompt}
-        assert request.extensions["timeout"] == dict.fromkeys(("connect", "read", "write", "pool"))
-        return httpx.Response(200, json={"jobMetadataJsonString": json.dumps(INSTRUCTION)})
 
-    client_class = httpx.AsyncClient
-    monkeypatch.setattr(httpx, "AsyncClient", lambda **options: client_class(
-        transport=httpx.MockTransport(respond), **options))
-    assert asyncio.run(request_instruction(url, prompt)) == INSTRUCTION
+# HTTP 200인데 본문이 JSON이 아니어도(SDK가 JSONDecodeError) 다음 모델로 넘어간다.
+def test_generate_instruction_falls_back_on_unparsable_response(monkeypatch):
+    with provider(monkeypatch, output=json.dumps(INSTRUCTION), raw=(b"<html>not json</html>",)) as requests:
+        assert asyncio.run(generate_instruction(Settings(google_api_key="local-test-key"), "수법")) == INSTRUCTION
+    assert [request["path"] for request in requests] == [
+        f"/v1beta/models/{model}:generateContent" for model in GENERATOR_MODELS[:2]]
+
+
+# 모든 모델이 실패하면 OSError를 내서 ScenarioStore.create()가 로그만 남기게 한다.
+def test_generate_instruction_raises_oserror_when_all_models_fail(monkeypatch):
+    with provider(monkeypatch, status=503) as requests:
+        with pytest.raises(OSError):
+            asyncio.run(generate_instruction(Settings(google_api_key="local-test-key"), "수법"))
+    assert len(requests) == len(GENERATOR_MODELS)
 
 
 def test_refill_waits_in_background_until_server_shutdown(tmp_path, monkeypatch):
@@ -148,7 +165,7 @@ def test_refill_waits_in_background_until_server_shutdown(tmp_path, monkeypatch)
         requested = asyncio.Event()
         cancelled = asyncio.Event()
 
-        async def pending_fetch(_url, _prompt):
+        async def pending_fetch(_settings, _prompt):
             requested.set()
             try:
                 await asyncio.Future()

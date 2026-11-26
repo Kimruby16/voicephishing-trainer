@@ -48,7 +48,7 @@ TIME_LIMIT_INSTRUCTIONS = "통화를 마칠 시간입니다. 질문하지 말고
 END_CALL_DESCRIPTION = "훈련 대화가 마무리됐거나 상대가 통화를 끝내겠다고 분명히 말하면 이 도구를 호출하세요."
 
 
-# Vercel 시나리오의 end_call_tool 설정으로 LiveKit EndCallTool을 만든다. 설정이 없으면 LiveKit 기본값을 쓴다.
+# 생성된 시나리오의 end_call_tool 설정으로 LiveKit EndCallTool을 만든다. 설정이 없으면 LiveKit 기본값을 쓴다.
 # 방을 지우면 앱이 종료 신호를 못 받고 바로 끊기므로 delete_room=False. 첫인사 중에는 끊지 못하게 한다.
 def end_call_tool(scenario, on_tool_called):
     config = scenario["prompts"]["default_agent"].get("end_call_tool", {})

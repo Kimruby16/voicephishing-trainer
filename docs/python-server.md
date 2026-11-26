@@ -65,7 +65,7 @@ AI가 통화를 마치면 에이전트가 종료 상태를 저장하고 앱에 �
 
 | AI가 끊는 경우 | 방법 (`backend/agent.py`) |
 | --- | --- |
-| Gemini가 끊기로 판단 | LiveKit `EndCallTool`(도구 이름 `end_call`). Vercel 시나리오의 `prompts.default_agent.end_call_tool`(`extra_description`, `end_instructions`)을 적용한다. 마무리 발화 뒤 세션이 닫히면 종료를 기록한다. 세션이 닫히지 않으면 도구 호출 20초 뒤 종료한다. `delete_room=False`, 첫인사 중에는 부를 수 없음(`ignore_on_enter=True`) |
+| Gemini가 끊기로 판단 | LiveKit `EndCallTool`(도구 이름 `end_call`). 생성된 시나리오의 `prompts.default_agent.end_call_tool`(`extra_description`, `end_instructions`)을 적용한다. 마무리 발화 뒤 세션이 닫히면 종료를 기록한다. 세션이 닫히지 않으면 도구 호출 20초 뒤 종료한다. `delete_room=False`, 첫인사 중에는 부를 수 없음(`ignore_on_enter=True`) |
 | AI 말이 작별 인사로 끝남 | Gemini가 인사만 하고 `end_call`을 빠뜨릴 때가 많아서 둔 대비책. AI(`assistant`) 말이 다 재생된 뒤 마지막 문장을 본다 (`is_farewell`) |
 | 7분이 지남 | AI에게 한두 문장으로 마무리하게 하고 끊는다. 마무리 말이 20초 안에 끝나지 않아도 끊는다 |
 

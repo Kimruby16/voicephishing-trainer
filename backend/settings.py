@@ -34,8 +34,10 @@ class Settings:
     behavior_evaluation_model: str = ""
     behavior_evaluation_timeout_seconds: float = 60
     scenario_dir: Path = field(default_factory=lambda: BACKEND / "data" / "scenarios")
-    # 비어 있으면 Vercel을 부르지 않고 기본 시나리오만 쓴다.
-    scenario_api_url: str = ""
+    # 켜져 있고 google_api_key가 있을 때만 Gemini로 만든다. 아니면 기본 시나리오만 쓴다.
+    scenario_generation_enabled: bool = False
+    # 비어 있지 않으면 scenario_store.GENERATOR_MODELS보다 먼저 시도한다.
+    scenario_model: str = ""
 
     @classmethod
     def from_env(cls):
@@ -55,7 +57,8 @@ class Settings:
             behavior_evaluation_model=os.getenv("BEHAVIOR_EVALUATION_MODEL", ""),
             behavior_evaluation_timeout_seconds=float(os.getenv("BEHAVIOR_EVALUATION_TIMEOUT_SECONDS", "60")),
             scenario_dir=Path(os.getenv("SCENARIO_DATA_DIR", str(BACKEND / "data" / "scenarios"))).resolve(),
-            scenario_api_url=os.getenv("SCENARIO_API_URL", ""),
+            scenario_generation_enabled=os.getenv("SCENARIO_GENERATION_ENABLED", "false").lower() in ("true", "1", "yes"),
+            scenario_model=os.getenv("SCENARIO_MODEL", ""),
         )
 
 
@@ -70,7 +73,7 @@ def caller_info(scenario):
             "displayName": scenario["callerNumber"], "displayNumber": scenario["callerNumber"]}
 
 
-# Vercel 생성이 실패하거나 꺼져 있을 때 쓰는 기본 시나리오
+# 시나리오 생성이 실패하거나 꺼져 있을 때 쓰는 기본 시나리오
 DEFAULT_SCENARIO_PATH = BACKEND / "scenarios" / "default.json"
 DEFAULT_SCENARIO = json.loads(DEFAULT_SCENARIO_PATH.read_text(encoding="utf-8"))
 SCENARIO = scenario_info(DEFAULT_SCENARIO)
