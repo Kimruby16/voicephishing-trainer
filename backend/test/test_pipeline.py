@@ -141,7 +141,7 @@ def test_uvicorn_socket_sdk_transcripts_and_durable_v4_json(tmp_path):
     environment = {**os.environ, "TRAINING_DATA_DIR": str(tmp_path),
         "LIVEKIT_URL": "wss://test.livekit.cloud", "LIVEKIT_API_KEY": "test-key",
         "LIVEKIT_API_SECRET": "test-secret-with-at-least-thirty-two-characters",
-        "GOOGLE_API_KEY": "", "GEMINI_API_KEY": ""}
+        "GEMINI_API_KEY": ""}
     child = subprocess.Popen([sys.executable, "-m", "uvicorn", "server:create_app", "--factory",
         "--host", "127.0.0.1", "--port", str(port), "--log-level", "error", "--no-access-log"],
         cwd=backend, env=environment, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

@@ -112,7 +112,8 @@ async def training_call(ctx: agents.JobContext):
     if os.getenv("GEMINI_LIVE_MODEL"):
         options["model"] = os.environ["GEMINI_LIVE_MODEL"]
     connection = LiveConnectionControl(directory, on_end=lambda: ctx.shutdown(reason="training_finished"))
-    session = AgentSession(llm=RecoveringRealtimeModel(connection, **options), session_close_transcript_timeout=2)
+    session = AgentSession(llm=RecoveringRealtimeModel(connection, api_key=settings.gemini_api_key, **options),
+                           session_close_transcript_timeout=2)
     capture.attach_session(session)
     # 디버깅: Gemini가 내 말을 말로 알아듣는지. "말 시작"만 있고 "끝"이 없으면 소음 등으로 말이 끝난 걸 판단 못 한 것.
     session.on("user_state_changed", lambda event: logger.info(

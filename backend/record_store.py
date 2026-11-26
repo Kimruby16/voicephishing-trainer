@@ -10,14 +10,13 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from google.genai.errors import APIError
-
 from models import Evaluation, FinishRequest, ResponseBehaviorEvaluation, TrainingRecord
 from evaluation import EvaluationFailure, GeminiAnalyzer, prepare_turns, validate_and_score
 from response_behavior import (GeminiBehaviorAnalyzer, combine_behavior, component_error,
                                evaluate_behavior_components, prepare_behavior_input, total_score)
 from scoring import ScoreCalculationError
 from settings import AGENT_FINISH_POLL_MS, Settings, caller_info, scenario_info
+from text_models import litellm
 
 
 def unix_ms():
@@ -173,7 +172,7 @@ class RecordStore:
             result = build_record(session, source, finished)
             if not self.analyzer.configured:
                 result["evaluation"] = Evaluation(status="not_configured", scoreStatus="unavailable",
-                    code="evaluation_not_configured", error="서버의 Gemini 평가 설정을 확인해 주세요.").model_dump(mode="json")
+                    code="evaluation_not_configured", error="서버의 평가 모델 설정을 확인해 주세요.").model_dump(mode="json")
             await asyncio.to_thread(write_json, directory / "record.json", result)
             if result["evaluation"]["status"] == "not_started":
                 self.schedule_evaluation(training_id)
@@ -281,7 +280,7 @@ class RecordStore:
         try:
             turns = prepare_turns(record)
             if not self.analyzer.configured:
-                raise EvaluationFailure("evaluation_not_configured", "서버의 Gemini 평가 설정을 확인해 주세요.")
+                raise EvaluationFailure("evaluation_not_configured", "서버의 평가 모델 설정을 확인해 주세요.")
             async with asyncio.timeout(self.settings.evaluation_timeout_seconds):
                 output = await self.analyzer.analyze(turns)
             events, result = validate_and_score(record, output)
@@ -297,19 +296,16 @@ class RecordStore:
             status = {"evaluation_input_incomplete": "input_incomplete",
                       "evaluation_not_configured": "not_configured"}.get(error.code, "error")
             state.update(status=status, scoreStatus="unavailable", code=error.code, error=error.message)
-        except TimeoutError:
+        except (TimeoutError, litellm.Timeout):
             state.update(status="error", scoreStatus="unavailable", code="evaluation_timeout",
                          error="평가 제한 시간을 초과했습니다. 다시 시도해 주세요.")
-        except APIError as error:
-            code, message = {
-                429: ("evaluation_provider_rate_limited", "Gemini 요청 한도에 도달했습니다. 잠시 뒤 다시 평가해 주세요."),
-                503: ("evaluation_provider_unavailable", "Gemini 평가 서비스가 일시적으로 응답하지 못했습니다."),
-            }.get(error.code, ("evaluation_provider_error", "Gemini 평가 요청에 실패했습니다. 다시 시도해 주세요."))
-            state.update(status="error", scoreStatus="unavailable", code=code, error=message)
-        except Exception:
+        except Exception as error:
             # Provider bodies can include transcript fragments and credentials.
-            state.update(status="error", scoreStatus="unavailable", code="evaluation_provider_error",
-                         error="Gemini 평가 요청에 실패했습니다. 다시 시도해 주세요.")
+            code, message = {
+                429: ("evaluation_provider_rate_limited", "평가 모델의 요청 한도에 도달했습니다. 잠시 뒤 다시 평가해 주세요."),
+                503: ("evaluation_provider_unavailable", "평가 서비스가 일시적으로 응답하지 못했습니다."),
+            }.get(getattr(error, "status_code", None), ("evaluation_provider_error", "평가 요청에 실패했습니다. 다시 시도해 주세요."))
+            state.update(status="error", scoreStatus="unavailable", code=code, error=message)
         state.update(model=self.settings.evaluation_model, startedAt=iso_time(started),
                      completedAt=iso_time(unix_ms()), latencyMs=round((time.monotonic() - clock) * 1000))
         record["evaluation"] = state
@@ -383,7 +379,7 @@ class RecordStore:
             status = ("input_incomplete" if error.code in ("evaluation_input_incomplete", "behavior_input_incomplete")
                       else "not_configured" if error.code == "behavior_not_configured" else "error")
             state = self.behavior_error_state(status, error.code, error.message, previous=state)
-        except TimeoutError:
+        except (TimeoutError, litellm.Timeout):
             state = self.behavior_error_state("error", "behavior_timeout", "대응행동 평가 제한 시간을 초과했습니다. 다시 시도해 주세요.", previous=state)
         except Exception:
             state = self.behavior_error_state("error", "behavior_provider_error", "대응행동 평가 요청에 실패했습니다. 다시 시도해 주세요.", previous=state)

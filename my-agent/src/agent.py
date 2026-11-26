@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import os
 from dataclasses import asdict, is_dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -288,28 +289,16 @@ async def entrypoint(ctx: JobContext):
         )
 
     session = AgentSession(
-        # llm=inference.RealtimeModel(
-        #     model="google/gemini-3.8-live",
-        #     voice="Puck",
-        # ),
         llm=google.realtime.RealtimeModel(
-            model="gemini-3.1-flash-live-preview",
-            # model="gemini-3.8-live",
+            # `or`: an empty value copied from .env.example still falls back.
+            model=os.getenv("REALTIME_MODEL") or "gemini-3.1-flash-live-preview",
             vertexai=False,
             api_version="v1beta",
-            voice="Puck",
+            voice=os.getenv("REALTIME_VOICE") or "Puck",
             thinking_config={
                 "thinking_level": "low",  # "low", "medium", "high" 중 선택
             },
         )
-        # llm=google.realtime.RealtimeModel(
-        #     model="gemini-3.8-live-extended-thinking",
-        #     vertexai=False,
-        #     api_version="v1beta",
-        #     thinking_config={
-        #         "thinking_level": "high",  # "low", "medium", "high" 중 선택
-        #     },
-        # )
     )
     ctx.proc.userdata["dc_results"] = None
 

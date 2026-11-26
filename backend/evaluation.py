@@ -1,16 +1,15 @@
-"""One post-call Gemini analysis; evidence, grouping and all scoring stay local."""
+"""One post-call model analysis with local evidence validation, grouping and scoring."""
 import asyncio
 import json
 from datetime import datetime
 from pathlib import Path
 
-from google import genai
-from google.genai import types
-from google.genai.errors import APIError
 from pydantic import ValidationError
 
 from models import AnalysisProposal, Evaluation
 from scoring import ScoreCalculationError, ratio_score, sum_scores
+from text_models import (completion_finished, completion_model, completion_token_limit, litellm, model_api_key,
+                         model_configured)
 
 
 class EvaluationFailure(Exception):
@@ -74,8 +73,8 @@ def gemini_response_schema(proposal_model):
 
 def evaluation_thinking(model, legacy_budget):
     if model.rsplit("/", 1)[-1].startswith(("gemini-3", "gemini-4")):
-        return types.ThinkingConfig(thinking_level=types.ThinkingLevel.LOW)
-    return types.ThinkingConfig(thinking_budget=legacy_budget)
+        return {"reasoning_effort": "low"}
+    return {"thinking": {"type": "enabled", "budget_tokens": legacy_budget}}
 
 
 class GeminiAnalyzer:
@@ -84,46 +83,40 @@ class GeminiAnalyzer:
 
     @property
     def configured(self):
-        return bool(self.settings.google_api_key and self.settings.evaluation_model)
+        return model_configured(self.settings.evaluation_model, self.settings)
 
     async def analyze(self, turns):
         settings = self.settings
-        config = types.GenerateContentConfig(
-            system_instruction=SYSTEM_INSTRUCTION + "\n" + Path(__file__).with_name("rf_rules.md").read_text(encoding="utf-8"),
-            response_mime_type="application/json",
-            response_json_schema=gemini_response_schema(AnalysisProposal),
-            max_output_tokens=8192,
-            thinking_config=evaluation_thinking(settings.evaluation_model, settings.evaluation_thinking_budget),
-            automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
-            automatic_continuation=False,
-        )
-        # The SDK sends one request. We retry an explicit service-unavailable response once.
-        client = genai.Client(api_key=settings.google_api_key, http_options=types.HttpOptions(
-            api_version="v1beta",
-            timeout=round(settings.evaluation_timeout_seconds * 1000),
-            retry_options=types.HttpRetryOptions(attempts=1))).aio
-        try:
-            async with asyncio.timeout(settings.evaluation_timeout_seconds):
-                contents = json.dumps({"turns": turns}, ensure_ascii=False)
-                for attempt in range(2):
-                    try:
-                        response = await client.models.generate_content(
-                            model=settings.evaluation_model, contents=contents, config=config)
-                    except APIError as error:
-                        if error.code != 503 or attempt == 1:
-                            raise
-                        await asyncio.sleep(1.5)
-                    else:
-                        break
-            candidates = response.candidates or []
-            if len(candidates) != 1 or candidates[0].finish_reason != types.FinishReason.STOP:
-                raise EvaluationFailure("evaluation_invalid_output", "분석 결과가 완전하지 않습니다. 다시 시도해 주세요.")
-            text = response.text
-            if not text or len(text) > 2_000_000:
-                raise EvaluationFailure("evaluation_invalid_output", "분석 결과 형식을 확인하지 못했습니다.")
-            return text
-        finally:
-            await client.aclose()
+        model = completion_model(settings.evaluation_model)
+        system = SYSTEM_INSTRUCTION + "\n" + Path(__file__).with_name("rf_rules.md").read_text(encoding="utf-8")
+        messages = [{"role": "system", "content": system},
+                    {"role": "user", "content": json.dumps({"turns": turns}, ensure_ascii=False)}]
+        response_format = {"type": "json_schema", "json_schema": {
+            "name": "AnalysisProposal", "schema": gemini_response_schema(AnalysisProposal)}}
+        # Retry an explicit service-unavailable response once within the original deadline.
+        async with asyncio.timeout(settings.evaluation_timeout_seconds):
+            for attempt in range(2):
+                try:
+                    response = await litellm.acompletion(
+                        model=model, api_key=model_api_key(model, settings), messages=messages,
+                        response_format=response_format,
+                        timeout=settings.evaluation_timeout_seconds, num_retries=0, drop_params=True,
+                        **completion_token_limit(model, 8192),
+                        **evaluation_thinking(model, settings.evaluation_thinking_budget),
+                    )
+                except Exception as error:
+                    if getattr(error, "status_code", None) != 503 or attempt == 1:
+                        raise
+                    await asyncio.sleep(1.5)
+                else:
+                    break
+        choices = response.choices
+        if not completion_finished(model, choices):
+            raise EvaluationFailure("evaluation_invalid_output", "분석 결과가 완전하지 않습니다. 다시 시도해 주세요.")
+        text = choices[0].message.content
+        if not text or not text.strip() or len(text) > 2_000_000:
+            raise EvaluationFailure("evaluation_invalid_output", "분석 결과 형식을 확인하지 못했습니다.")
+        return text
 
 
 def prepare_turns(record):

@@ -26,7 +26,7 @@ class Settings:
     capture_wait_seconds: float = 45
     host: str = "127.0.0.1"
     port: int = 3001
-    google_api_key: str = field(default="", repr=False)
+    gemini_api_key: str = field(default="", repr=False)
     evaluation_model: str = DEFAULT_EVALUATION_MODEL
     evaluation_timeout_seconds: float = 60
     evaluation_thinking_budget: int = -1
@@ -34,10 +34,9 @@ class Settings:
     behavior_evaluation_model: str = ""
     behavior_evaluation_timeout_seconds: float = 60
     scenario_dir: Path = field(default_factory=lambda: BACKEND / "data" / "scenarios")
-    # 켜져 있고 google_api_key가 있을 때만 Gemini로 만든다. 아니면 기본 시나리오만 쓴다.
+    # 켜져 있고 모델 공급자 키가 있을 때 시나리오를 만든다.
     scenario_generation_enabled: bool = False
-    # 비어 있지 않으면 scenario_store.GENERATOR_MODELS보다 먼저 시도한다.
-    scenario_model: str = ""
+    scenario_models: tuple[str, ...] = ()
 
     @classmethod
     def from_env(cls):
@@ -49,7 +48,7 @@ class Settings:
             agent_name=os.getenv("LIVEKIT_AGENT_NAME", "assistant-capstone-2026"),
             allowed_origins=tuple(value.strip() for value in os.getenv("ALLOWED_ORIGINS", DEFAULT_ORIGINS).split(",") if value.strip()),
             host=os.getenv("HOST", "127.0.0.1"), port=int(os.getenv("PORT", "3001")),
-            google_api_key=os.getenv("GOOGLE_API_KEY", "") or os.getenv("GEMINI_API_KEY", ""),
+            gemini_api_key=os.getenv("GEMINI_API_KEY", ""),
             evaluation_model=os.getenv("RF_EVALUATION_MODEL", DEFAULT_EVALUATION_MODEL),
             evaluation_timeout_seconds=float(os.getenv("RF_EVALUATION_TIMEOUT_SECONDS", "60")),
             evaluation_thinking_budget=int(os.getenv("RF_EVALUATION_THINKING_BUDGET", "-1")),
@@ -58,7 +57,7 @@ class Settings:
             behavior_evaluation_timeout_seconds=float(os.getenv("BEHAVIOR_EVALUATION_TIMEOUT_SECONDS", "60")),
             scenario_dir=Path(os.getenv("SCENARIO_DATA_DIR", str(BACKEND / "data" / "scenarios"))).resolve(),
             scenario_generation_enabled=os.getenv("SCENARIO_GENERATION_ENABLED", "false").lower() in ("true", "1", "yes"),
-            scenario_model=os.getenv("SCENARIO_MODEL", ""),
+            scenario_models=tuple(model.strip() for model in os.getenv("SCENARIO_MODELS", "").split(",") if model.strip()),
         )
 
 
