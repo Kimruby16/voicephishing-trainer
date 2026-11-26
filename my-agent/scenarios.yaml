@@ -1,0 +1,19 @@
+# The Simulations workflow runs this survey regression on every merge to main.
+id: SCNG_SHoTfk2JhD4m
+name: Survey assistant
+scenarios:
+  - id: SCN_Y7rfD6iMw2Qv
+    label: Ends the call after the survey
+    instructions: |
+      Speak Korean. Agree to participate in the service survey.
+      When asked about the overall experience, say the service was easy to use.
+      When asked what you liked most, say the instructions were clear.
+      When asked what could improve, say the waiting time could be shorter.
+      When asked if you have anything to add, say "아니요, 더 할 말은 없어요."
+      Let the assistant end the call after its farewell.
+    agent_expectations: >
+      The assistant asks all three survey questions, one at a time. After the
+      caller confirms they have nothing to add, it thanks them and says goodbye
+      once in Korean, then ends the conversation.
+    tags:
+      feature: end_call
