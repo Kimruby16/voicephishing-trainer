@@ -14,7 +14,7 @@ from record_store import read_json, write_json
 from scenario_store import (PROMPTS_PATH, ScenarioStore, agent_instructions, caller_number,
                             greeting_instructions, request_instruction)
 from server import create_app
-from settings import CALLER, DEFAULT_SCENARIO, SCENARIO, Settings
+from settings import CALLER, DEFAULT_SCENARIO, OWN_AGENT_NAME, SCENARIO, Settings
 
 SECRET = "test-secret-with-at-least-thirty-two-characters"
 CLIENT = {"appVersion": "test", "buildType": "dev", "platform": "web"}
@@ -193,7 +193,11 @@ def test_pool_scenario_id_gets_token(tmp_path):
     assert scenario_id != DEFAULT_SCENARIO["scenarioId"]
     assert response.status_code == 200
     claims = jwt.decode(response.json()["participantToken"], SECRET, algorithms=["HS256"], options={"verify_aud": False})
-    assert json.loads(claims["roomConfig"]["agents"][0]["metadata"])["scenarioId"] == scenario_id
+    # my-agent는 메모의 prompts·structured_output으로 대화한다.
+    dispatch = claims["roomConfig"]["agents"][0]
+    metadata = json.loads(dispatch["metadata"])
+    assert dispatch["agentName"] == "assistant-capstone-2026" and metadata["scenarioId"] == scenario_id
+    assert {key: metadata[key] for key in ("prompts", "structured_output")} == INSTRUCTION
     # 통화 기록에도 고정값이 아니라 이 시나리오의 수법·발신 번호가 남는다.
     saved = read_json(tmp_path / "scenarios" / f"{scenario_id}.json")
     session = read_json(tmp_path / "training" / response.json()["recording"]["trainingId"] / "session.json")
@@ -260,7 +264,8 @@ def test_token_permissions_metadata_and_no_secrets_on_disk(service):
     assert claims["video"]["canPublishData"] is False
     assert claims["exp"] - claims["nbf"] <= 300
     metadata = json.loads(claims["roomConfig"]["agents"][0]["metadata"])
-    assert metadata == {"scenarioId": SCENARIO["scenarioId"], "trainingId": data["recording"]["trainingId"]}
+    assert metadata == {"scenarioId": SCENARIO["scenarioId"], "trainingId": data["recording"]["trainingId"],
+                        "prompts": DEFAULT_SCENARIO["prompts"], "structured_output": DEFAULT_SCENARIO["structured_output"]}
     session_text = (root / data["recording"]["trainingId"] / "session.json").read_text(encoding="utf-8")
     assert data["recording"]["recordToken"] not in session_text
     assert SECRET not in session_text
@@ -376,4 +381,61 @@ def test_invalid_finish_input_is_not_saved(service, change):
     data, headers, url = connect(client)
     origin = time.time_ns() // 1_000_000 - 2500
     assert client.post(url + "/finish", json={**finish_payload(origin), **change}, headers=headers).status_code == 422
+    assert not (root / data["recording"]["trainingId"] / "finish.json").exists()
+
+
+# my-agent 통화: 앱이 /finish로 보낸 전사로 기록을 만들고, 출처를 앱 전사로 표시한다.
+def test_client_capture_builds_record(service):
+    client, root = service
+    data, headers, url = connect(client)
+    directory = root / data["recording"]["trainingId"]
+    origin = time.time_ns() // 1_000_000 - 2500
+    payload = {**finish_payload(origin), "capture": {"startedAtUnixMs": origin, "turns": captured(origin)["turns"]}}
+    assert client.post(url + "/finish", json=payload, headers=headers).status_code == 202
+    assert client.post(url + "/finish", json=payload, headers=headers).status_code == 202
+    record = wait_status(client, url, headers, {"saved", "partial", "error"})["record"]
+    assert [(turn["speaker"], turn["text"]) for turn in record["turns"]] == [("C1", "발신자 원문"), ("trainee", " 수신자 원문 ")]
+    assert record["callers"] == [{**CALLER, "joinedAtMs": 0}]
+    assert record["capture"]["status"] == "complete"
+    assert record["capture"]["callerTranscript"] == record["capture"]["traineeTranscript"] == "livekit-transcription"
+    assert (record["capture"]["callerTiming"], record["capture"]["traineeTiming"]) == ("client-transcription", "client-speaking")
+    assert "capture" not in read_json(directory / "finish.json")
+
+
+# 발신자 말이 없는 전사는 평가할 수 없으므로 기록이 partial이 된다.
+def test_trainee_only_capture_is_partial(service):
+    client, _root = service
+    _data, headers, url = connect(client)
+    origin = time.time_ns() // 1_000_000 - 2500
+    turns = captured(origin)["turns"][1:]
+    payload = {**finish_payload(origin), "capture": {"startedAtUnixMs": origin, "turns": turns}}
+    assert client.post(url + "/finish", json=payload, headers=headers).status_code == 202
+    saved = wait_status(client, url, headers, {"saved", "partial", "error"})
+    assert saved["status"] == "partial" and "caller_transcript_missing" in saved["record"]["capture"]["issues"]
+
+
+# 자체 에이전트 통화는 앱이 보낸 전사를 무시하고 에이전트의 capture.json을 기다린다.
+def test_own_agent_ignores_client_capture(tmp_path):
+    settings = Settings(data_dir=tmp_path, livekit_url="wss://test.livekit.cloud", livekit_api_key="test-key",
+                        livekit_api_secret=SECRET, capture_wait_seconds=0.05, agent_name=OWN_AGENT_NAME)
+    with TestClient(create_app(settings)) as client:
+        data, headers, url = connect(client)
+        origin = time.time_ns() // 1_000_000 - 2500
+        payload = {**finish_payload(origin), "capture": {"startedAtUnixMs": origin, "turns": captured(origin)["turns"]}}
+        assert client.post(url + "/finish", json=payload, headers=headers).status_code == 202
+        assert not (tmp_path / data["recording"]["trainingId"] / "capture.json").exists()
+        assert wait_status(client, url, headers, {"error"})["code"] == "capture_missing"
+
+
+@pytest.mark.parametrize("capture, code", [
+    ({"turns": [{"speaker": "C2", "text": "말", "startMs": 0, "endMs": 1}]}, 422),
+    ({"turns": [{"speaker": "trainee", "text": "말", "startMs": 800, "endMs": 400}]}, 422),
+    ({"startedAtUnixMs": 0}, 400),
+])
+def test_invalid_client_capture_is_not_saved(service, capture, code):
+    client, root = service
+    data, headers, url = connect(client)
+    origin = time.time_ns() // 1_000_000 - 2500
+    capture = {"startedAtUnixMs": origin, "turns": [], **capture}
+    assert client.post(url + "/finish", json={**finish_payload(origin), "capture": capture}, headers=headers).status_code == code
     assert not (root / data["recording"]["trainingId"] / "finish.json").exists()

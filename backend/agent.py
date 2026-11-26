@@ -17,7 +17,7 @@ from gemini_recovery import RecoveringRealtimeModel
 from live_connection import LiveConnectionControl
 from record_store import RecordStore
 from scenario_store import ScenarioStore, agent_instructions, greeting_instructions
-from settings import BACKEND, Settings
+from settings import BACKEND, OWN_AGENT_NAME, Settings
 from training_capture import TrainingCapture
 
 load_dotenv(BACKEND / ".env")
@@ -90,7 +90,7 @@ def prewarm(proc: agents.JobProcess):
 server = AgentServer(setup_fnc=prewarm, shutdown_process_timeout=20)
 
 
-@server.rtc_session(agent_name=os.getenv("LIVEKIT_AGENT_NAME", "voicephishing-trainer"))
+@server.rtc_session(agent_name=OWN_AGENT_NAME)
 async def training_call(ctx: agents.JobContext):
     metadata = json.loads(ctx.job.metadata or "{}")
     settings = Settings.from_env()

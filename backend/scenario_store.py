@@ -41,7 +41,7 @@ async def request_instruction(url, prompt):
     agent = config["prompts"]["default_agent"]
     if not agent["agent_instructions"] or not agent["greeting_instructions"]:
         raise ValueError("Empty instruction")
-    return {"prompts": config["prompts"], "structured_output": config.get("structured_output")}
+    return {"prompts": config["prompts"], "structured_output": config["structured_output"]}
 
 
 # agent의 instructions: 역할·말투(agent_instructions) + 캐묻는 방식(task_instructions)

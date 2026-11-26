@@ -22,7 +22,7 @@ from models import (ConnectionRequest, ConnectionResponse, FinishRequest, Record
 from live_connection import ConnectionConflict, LiveConnectionStore
 from record_store import RecordStore, unix_ms
 from scenario_store import ScenarioStore
-from settings import BACKEND, Settings
+from settings import BACKEND, OWN_AGENT_NAME, Settings
 
 
 logger = logging.getLogger("voicephishing.server")
@@ -156,7 +156,8 @@ def create_app(settings: Settings | None = None, *, analyzer=None, behavior_anal
         if scenario is None:
             logger.warning("입장권 요청 거절: 저장된 시나리오가 없음 (%s)", body.scenarioId)
             raise HTTPException(404, "시나리오를 찾을 수 없습니다.")
-        training_id, record_token = await store.create(body, scenario)
+        # my-agent로 보내면 전사를 앱이 모아 /finish로 보낸다. 자체 에이전트면 에이전트가 capture.json을 쓴다.
+        training_id, record_token = await store.create(body, scenario, client_capture=settings.agent_name != OWN_AGENT_NAME)
         logger.info("입장권 발급: 시나리오 %s (%s, %s), 통화 기록 %s", scenario["scenarioId"],
                     scenario["caseType"], scenario["callerNumber"], training_id)
         room, participant = f"training-{uuid4()}", f"trainee-{uuid4()}"
@@ -166,7 +167,9 @@ def create_app(settings: Settings | None = None, *, analyzer=None, behavior_anal
                     can_subscribe=True, can_publish_data=False, can_publish_sources=["microphone"]))
                  .with_room_config(RoomConfiguration(max_participants=2, empty_timeout=60, departure_timeout=20,
                     agents=[RoomAgentDispatch(agent_name=settings.agent_name,
-                        metadata=json.dumps({"scenarioId": body.scenarioId, "trainingId": training_id}))])))
+                        # my-agent는 prompts·structured_output으로 대화하고, 자체 에이전트는 scenarioId로 파일을 읽는다.
+                        metadata=json.dumps({"scenarioId": body.scenarioId, "trainingId": training_id,
+                            "prompts": scenario["prompts"], "structured_output": scenario["structured_output"]}))])))
         return {"serverUrl": settings.livekit_url, "participantToken": token.to_jwt(),
                 "roomName": room, "participantIdentity": participant,
                 "recording": {"trainingId": training_id, "recordToken": record_token, "serverTimeUnixMs": unix_ms()}}

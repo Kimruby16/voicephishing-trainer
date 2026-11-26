@@ -93,12 +93,13 @@ class RecordStore:
         return directory
 
     # scenario: 이 통화의 시나리오 파일. 기록에는 실제 수법·발신 번호가 남는다.
-    async def create(self, request, scenario):
+    # client_capture: 에이전트 대신 앱이 /finish로 보내는 전사를 기록으로 쓴다 (my-agent 통화).
+    async def create(self, request, scenario, client_capture=False):
         training_id, token = str(uuid4()), secrets.token_hex(32)
         session = {"trainingId": training_id, "userId": str(request.userId or uuid4()),
                    "client": request.client.model_dump() if request.client else None,
                    "scenario": scenario_info(scenario), "caller": caller_info(scenario), "tokenHash": digest(token),
-                   "createdAtUnixMs": unix_ms()}
+                   "createdAtUnixMs": unix_ms(), "clientCapture": client_capture}
         await asyncio.to_thread(write_json, self.directory(training_id) / "session.json", session)
         return training_id, token
 
@@ -122,12 +123,25 @@ class RecordStore:
             raise ValueError("통화 종료 시각을 확인해 주세요.")
         if any(event.pressedAtUnixMs < lower for event in request.buttonPressEvents):
             raise ValueError("버튼 입력 시각을 확인해 주세요.")
+        # 자체 에이전트 통화는 앱이 보낸 전사를 무시한다 (에이전트의 capture.json을 덮어쓰지 않는다).
+        capture = request.capture if session.get("clientCapture") else None
+        if capture and not lower <= capture.startedAtUnixMs <= request.endedAtUnixMs:
+            raise ValueError("통화 시작 시각을 확인해 주세요.")
         directory = self.directory(training_id)
-        payload = request.model_dump(mode="json")
+        payload = request.model_dump(mode="json", exclude={"capture"})
         async with self.locks.setdefault(training_id, asyncio.Lock()):
             existing = await asyncio.to_thread(read_json, directory / "finish.json")
             if existing is not None and existing != payload:
                 raise ValueError("이미 다른 종료 기록이 저장되어 있습니다.")
+            # finish.json보다 먼저 써야 결과 조회가 종료 기록만 보고 전사를 기다리다 실패하지 않는다.
+            if capture and await asyncio.to_thread(read_json, directory / "capture.json") is None:
+                turns = capture.model_dump(mode="json")["turns"]
+                caller_spoke = any(turn["speaker"] == "C1" for turn in turns)
+                await asyncio.to_thread(write_json, directory / "capture.json", {
+                    # 발신자 말이 없으면 평가할 수 없으므로 기록을 partial로 남긴다 (TrainingCapture와 같은 이름).
+                    "startedAtUnixMs": capture.startedAtUnixMs, "turns": turns, "source": "client",
+                    "issues": [] if caller_spoke else ["caller_transcript_missing"],
+                    "callers": [{**session["caller"], "joinedAtMs": 0}] if caller_spoke else []})
             if existing is None:
                 await asyncio.to_thread(write_json, directory / "finish.json", payload)
         self.schedule(training_id)
@@ -386,6 +400,13 @@ class RecordStore:
         await asyncio.to_thread(write_json, path, validated)
 
 
+# 전사·시각을 어디서 얻었는지. 앱이 보낸 기록(my-agent 통화)은 LiveKit 전사를 받은 시각이다.
+AGENT_CAPTURE_LABELS = {"callerTranscript": "gemini-live-output", "traineeTranscript": "gemini-live-input",
+                        "callerTiming": "agent-playout", "traineeTiming": "local-vad"}
+CLIENT_CAPTURE_LABELS = {"callerTranscript": "livekit-transcription", "traineeTranscript": "livekit-transcription",
+                         "callerTiming": "client-transcription", "traineeTiming": "client-speaking"}
+
+
 def build_record(session, source, finished):
     if not source or not finished or type(source.get("startedAtUnixMs")) is not int:
         raise ValueError("Missing captured timestamps")
@@ -450,7 +471,6 @@ def build_record(session, source, finished):
               "turns": [{"seq": index, **turn} for index, turn in enumerate(turns, 1)],
               "buttonPressEvents": buttons, "redFlagEvents": [], "evaluation": Evaluation().model_dump(mode="json"),
               "capture": {"status": "partial" if issues else "complete", "issues": sorted(set(issues)),
-                          "callerTranscript": "gemini-live-output", "traineeTranscript": "gemini-live-input",
-                          "callerTiming": "agent-playout", "traineeTiming": "local-vad",
+                          **(CLIENT_CAPTURE_LABELS if source.get("source") == "client" else AGENT_CAPTURE_LABELS),
                           "buttonClockUncertaintyMs": finished["clockUncertaintyMs"], "devicePlaybackVerified": False}}
     return TrainingRecord.model_validate(result).model_dump(mode="json")
