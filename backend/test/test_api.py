@@ -225,7 +225,7 @@ def test_refill_waits_in_background_until_server_shutdown(tmp_path, monkeypatch)
 
 
 # 풀에서 받은 시나리오 ID로 받기를 누르면 입장권이 나오고, agent 메모에 그 ID가 실린다.
-def test_pool_scenario_id_gets_token(tmp_path):
+def test_pool_scenario_id_gets_token(tmp_path, rooms):
     settings = scenario_settings(tmp_path, livekit_url="wss://test.livekit.cloud",
                                  livekit_api_key="test-key", livekit_api_secret=SECRET)
     store = ScenarioStore(settings, fetch=successful_fetch)
@@ -235,10 +235,9 @@ def test_pool_scenario_id_gets_token(tmp_path):
         response = client.post("/api/livekit/token", json={"scenarioId": scenario_id})
     assert scenario_id != DEFAULT_SCENARIO["scenarioId"]
     assert response.status_code == 200
-    claims = jwt.decode(response.json()["participantToken"], SECRET, algorithms=["HS256"], options={"verify_aud": False})
-    # my-agent는 메모의 prompts·structured_output으로 대화한다.
-    dispatch = claims["roomConfig"]["agents"][0]
-    metadata = json.loads(dispatch["metadata"])
+    # my-agent는 서버가 방을 만들 때 넘긴 메모의 prompts·structured_output으로 대화한다.
+    dispatch = rooms[response.json()["roomName"]]
+    metadata = dispatch["metadata"]
     assert dispatch["agentName"] == "assistant-capstone-2026" and metadata["scenarioId"] == scenario_id
     assert {key: metadata[key] for key in ("prompts", "structured_output")} == INSTRUCTION
     # 통화 기록에도 고정값이 아니라 이 시나리오의 수법·발신 번호가 남는다.
@@ -297,7 +296,7 @@ def test_health_and_contract_do_not_require_provider_credentials(tmp_path):
         assert client.get("/docs").status_code == 404
 
 
-def test_token_permissions_metadata_and_no_secrets_on_disk(service):
+def test_token_permissions_metadata_and_no_secrets_on_disk(service, rooms):
     client, root = service
     data, _, _ = connect(client)
     claims = jwt.decode(data["participantToken"], SECRET, algorithms=["HS256"], options={"verify_aud": False})
@@ -306,13 +305,27 @@ def test_token_permissions_metadata_and_no_secrets_on_disk(service):
     assert claims["video"]["canPublishSources"] == ["microphone"]
     assert claims["video"]["canPublishData"] is False
     assert claims["exp"] - claims["nbf"] <= 300
-    metadata = json.loads(claims["roomConfig"]["agents"][0]["metadata"])
+    # 시나리오 대본은 훈련자가 디코딩할 수 있는 토큰이 아니라 서버가 만든 방의 에이전트 지정에만 실린다.
+    assert "roomConfig" not in claims
+    metadata = rooms[data["roomName"]]["metadata"]
     assert metadata == {"scenarioId": SCENARIO["scenarioId"], "trainingId": data["recording"]["trainingId"],
                         "prompts": DEFAULT_SCENARIO["prompts"], "structured_output": DEFAULT_SCENARIO["structured_output"]}
     session_text = (root / data["recording"]["trainingId"] / "session.json").read_text(encoding="utf-8")
     assert data["recording"]["recordToken"] not in session_text
     assert SECRET not in session_text
     assert data["participantToken"] not in session_text
+
+
+# LiveKit에 방을 못 만들면 토큰을 주지 않는다.
+def test_room_creation_failure_gives_503(service, monkeypatch):
+    client, _root = service
+
+    async def fail(*_args):
+        raise OSError("livekit down")
+
+    monkeypatch.setattr("server.create_room", fail)
+    response = client.post("/api/livekit/token", json={"scenarioId": SCENARIO["scenarioId"]})
+    assert response.status_code == 503 and "participantToken" not in response.json()
 
 
 def test_input_limits_origins_and_methods(service):

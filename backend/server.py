@@ -14,7 +14,6 @@ from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from livekit import api
 from livekit.protocol.agent_dispatch import RoomAgentDispatch
-from livekit.protocol.room import RoomConfiguration
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from models import (ConnectionRequest, ConnectionResponse, FinishRequest, RecordStatus,
@@ -80,6 +79,14 @@ class RequestGuard:
 
             return await self.app(scope, replay, no_cache)
         await self.app(scope, receive, no_cache)
+
+
+async def create_room(settings, room, metadata):
+    """에이전트 지정과 시나리오 대본(metadata)은 서버에서 방을 만들 때만 넘긴다. 토큰에 넣으면 훈련자가 디코딩해 볼 수 있다."""
+    async with api.LiveKitAPI(settings.livekit_url, settings.livekit_api_key, settings.livekit_api_secret) as livekit:
+        await livekit.room.create_room(api.CreateRoomRequest(
+            name=room, max_participants=2, empty_timeout=60, departure_timeout=20,
+            agents=[RoomAgentDispatch(agent_name=settings.agent_name, metadata=metadata)]))
 
 
 def create_app(settings: Settings | None = None, *, analyzer=None, behavior_analyzer=None, scenarios=None):
@@ -161,15 +168,18 @@ def create_app(settings: Settings | None = None, *, analyzer=None, behavior_anal
         logger.info("입장권 발급: 시나리오 %s (%s, %s), 통화 기록 %s", scenario["scenarioId"],
                     scenario["caseType"], scenario["callerNumber"], training_id)
         room, participant = f"training-{uuid4()}", f"trainee-{uuid4()}"
+        # my-agent는 prompts·structured_output으로 대화하고, 자체 에이전트는 scenarioId로 파일을 읽는다.
+        metadata = json.dumps({"scenarioId": body.scenarioId, "trainingId": training_id,
+                               "prompts": scenario["prompts"], "structured_output": scenario["structured_output"]})
+        try:
+            await create_room(settings, room, metadata)
+        except Exception as error:
+            logger.warning("LiveKit 방 만들기 실패 (%s: %s), 통화 기록 %s", type(error).__name__, error, training_id)
+            raise HTTPException(503, "통화 방을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.") from error
         token = (api.AccessToken(settings.livekit_api_key, settings.livekit_api_secret)
                  .with_identity(participant).with_ttl(timedelta(minutes=5))
                  .with_grants(api.VideoGrants(room_join=True, room=room, can_publish=True,
-                    can_subscribe=True, can_publish_data=False, can_publish_sources=["microphone"]))
-                 .with_room_config(RoomConfiguration(max_participants=2, empty_timeout=60, departure_timeout=20,
-                    agents=[RoomAgentDispatch(agent_name=settings.agent_name,
-                        # my-agent는 prompts·structured_output으로 대화하고, 자체 에이전트는 scenarioId로 파일을 읽는다.
-                        metadata=json.dumps({"scenarioId": body.scenarioId, "trainingId": training_id,
-                            "prompts": scenario["prompts"], "structured_output": scenario["structured_output"]}))])))
+                    can_subscribe=True, can_publish_data=False, can_publish_sources=["microphone"])))
         return {"serverUrl": settings.livekit_url, "participantToken": token.to_jwt(),
                 "roomName": room, "participantIdentity": participant,
                 "recording": {"trainingId": training_id, "recordToken": record_token, "serverTimeUnixMs": unix_ms()}}

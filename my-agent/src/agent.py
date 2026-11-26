@@ -288,6 +288,10 @@ async def entrypoint(ctx: JobContext):
         metadata = (Path(__file__).resolve().parents[1] / "config.json").read_text(
             encoding="utf-8"
         )
+    else:
+        # The backend creates the room before the trainee joins, so the agent can
+        # arrive first; wait so the greeting isn't spoken into an empty room.
+        await ctx.wait_for_participant()
 
     session = AgentSession(
         llm=google.realtime.RealtimeModel(
