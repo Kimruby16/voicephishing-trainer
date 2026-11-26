@@ -22,9 +22,10 @@ GENERATOR_INSTRUCTIONS_PATH = BACKEND / "scenarios" / "generator_instructions.md
 GENERATOR_SCHEMA_PATH = BACKEND / "scenarios" / "generator_schema.json"
 # Gemini는 부하가 몰리면 503을 주거나 멈춘다. 모델마다 한 번씩 이 순서로 시도한다.
 # shortcut: 최악이면 모델 수 × 30초를 기다린다. 너무 길면 목록을 줄이거나 시간 제한을 낮춘다.
+# flash-lite가 앞인 이유: 실제 키로 재 보니 flash는 30초를 자주 넘기고 flash-lite는 약 11초에 답했다 (2026-11-27).
 GENERATOR_MODELS = (
-    "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash",
-    "gemini-3-flash-preview", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemma-4-31b-it", "gemma-4-26b-a4b-it",
+    "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.7-flash",
+    "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3-flash-preview", "gemma-4-31b-it", "gemma-4-26b-a4b-it",
 )
 GENERATOR_TIMEOUT_SECONDS = 30
 ID_PATTERN = re.compile(r"^[a-z0-9-]{1,64}$")
