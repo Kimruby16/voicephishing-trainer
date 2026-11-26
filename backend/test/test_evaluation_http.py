@@ -18,7 +18,7 @@ from test_evaluation import assert_unknown_counts, proposal, sample
 
 
 @contextmanager
-def provider(monkeypatch, *, status=200, delay=0, output=None, finish_reason="STOP"):
+def provider(monkeypatch, *, status=200, delay=0, output=None, finish_reason="STOP", raw=()):
     requests = []
 
     class Handler(BaseHTTPRequestHandler):
@@ -34,7 +34,8 @@ def provider(monkeypatch, *, status=200, delay=0, output=None, finish_reason="ST
                 {"text": output if output is not None else json.dumps(proposal(), ensure_ascii=False)}]},
                 "finishReason": finish_reason}]}
                 if code == 200 else {"error": {"code": code, "message": "private provider detail", "status": "UNAVAILABLE"}})
-            encoded = json.dumps(data).encode()
+            # raw: 요청 순서대로 보낼 날것의 응답 본문. None이면 위 JSON을 보낸다.
+            encoded = (raw[len(requests) - 1] if len(requests) <= len(raw) else None) or json.dumps(data).encode()
             self.send_response(code)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(encoded)))
