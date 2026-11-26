@@ -59,7 +59,7 @@ async def successful_fetch(_settings, _prompt):
 
 def scenario_settings(tmp_path, **values):
     return Settings(data_dir=tmp_path / "training", scenario_dir=tmp_path / "scenarios",
-                    google_api_key="local-test-key", scenario_generation_enabled=True, **values)
+                    gemini_api_key="local-test-key", scenario_generation_enabled=True, **values)
 
 
 def unused_count(store):
@@ -125,26 +125,27 @@ def test_failed_generation_leaves_no_file(tmp_path, error):
     assert not list((tmp_path / "scenarios").glob("*.json"))
 
 
-# 실제 SDK로 로컬 가짜 Gemini에 보낸다: 지정 모델이 503이면 목록의 첫 모델로 넘어가고, 지침·스키마를 실어 보낸다.
+# LiteLLM이 로컬 Gemini 대역에 요청한다. 첫 모델이 503이면 목록의 다음 모델에 지침·스키마를 보낸다.
 def test_generate_instruction_falls_back_to_next_model(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "local-test-key")
+    monkeypatch.setenv("SCENARIO_MODELS", " models/gemini-3.5-flash, gemini/gemini-3.5-flash, ,gemini/gemini-3.8-flash ")
     with provider(monkeypatch, status=(503, 200), output=json.dumps(INSTRUCTION)) as requests:
-        settings = Settings(google_api_key="local-test-key", scenario_model="pinned-model")
-        assert asyncio.run(generate_instruction(settings, "검사 사칭 수법")) == INSTRUCTION
+        assert asyncio.run(generate_instruction(Settings.from_env(), "검사 사칭 수법")) == INSTRUCTION
     assert [request["path"] for request in requests] == [
-        f"/v1beta/models/{model}:generateContent" for model in ("pinned-model", GENERATOR_MODELS[0])]
+        f"/v1beta/models/{model}:generateContent" for model in ("gemini-3.5-flash", "gemini-3.8-flash")]
     body = requests[1]["body"]
     assert body["contents"][0]["parts"][0]["text"] == "검사 사칭 수법"
-    assert body["systemInstruction"]["parts"][0]["text"] == GENERATOR_INSTRUCTIONS_PATH.read_text(encoding="utf-8")
+    assert body["system_instruction"]["parts"][0]["text"] == GENERATOR_INSTRUCTIONS_PATH.read_text(encoding="utf-8")
     config = body["generationConfig"]
-    assert config["responseMimeType"] == "application/json"
-    assert config["responseJsonSchema"] == read_json(GENERATOR_SCHEMA_PATH)
-    assert config["thinkingConfig"].get("thinkingLevel", config["thinkingConfig"].get("thinking_level")) == "HIGH"
+    assert config["response_mime_type"] == "application/json"
+    assert config["response_json_schema"] == read_json(GENERATOR_SCHEMA_PATH)
+    assert config["thinkingConfig"]["thinkingLevel"] == "high"
 
 
 # HTTP 200인데 본문이 JSON이 아니어도(SDK가 JSONDecodeError) 다음 모델로 넘어간다.
 def test_generate_instruction_falls_back_on_unparsable_response(monkeypatch):
     with provider(monkeypatch, output=json.dumps(INSTRUCTION), raw=(b"<html>not json</html>",)) as requests:
-        assert asyncio.run(generate_instruction(Settings(google_api_key="local-test-key"), "수법")) == INSTRUCTION
+        assert asyncio.run(generate_instruction(Settings(gemini_api_key="local-test-key"), "수법")) == INSTRUCTION
     assert [request["path"] for request in requests] == [
         f"/v1beta/models/{model}:generateContent" for model in GENERATOR_MODELS[:2]]
 
@@ -152,8 +153,9 @@ def test_generate_instruction_falls_back_on_unparsable_response(monkeypatch):
 # 모든 모델이 실패하면 OSError를 내서 ScenarioStore.create()가 로그만 남기게 한다.
 def test_generate_instruction_raises_oserror_when_all_models_fail(monkeypatch):
     with provider(monkeypatch, status=503) as requests:
-        with pytest.raises(OSError):
-            asyncio.run(generate_instruction(Settings(google_api_key="local-test-key"), "수법"))
+        with pytest.raises(OSError) as failure:
+            asyncio.run(generate_instruction(Settings(gemini_api_key="local-test-key"), "수법"))
+    assert failure.value.__cause__.status_code == 503
     assert len(requests) == len(GENERATOR_MODELS)
 
 

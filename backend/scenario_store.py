@@ -1,4 +1,4 @@
-"""Scenario instructions: keep a pool of unused instructions made by Gemini on disk.
+"""Scenario instructions: keep a pool of unused instructions on disk.
 
 안 쓴 instruction을 POOL_SIZE개 미리 만들어 두고, /next가 하나를 꺼내며 "나감"(issuedAtUnixMs) 표시를 한다.
 한 번 나간 파일은 다시 나가지 않는다. 통화할 때 agent가 scenarioId로 파일을 꺼내 쓴다.
@@ -11,15 +11,13 @@ import re
 import secrets
 import time
 
-from google import genai
-from google.genai import types
-
 from record_store import read_json, unix_ms, write_json
 from settings import BACKEND, DEFAULT_SCENARIO
+from text_models import completion_finished, completion_model, litellm, model_api_key, model_configured
 
 logger = logging.getLogger("voicephishing.scenario")
 PROMPTS_PATH = BACKEND / "scenarios" / "prompts.json"
-# 수법 문장으로 시나리오(prompts·structured_output)를 만드는 Gemini 지침과 응답 스키마 (capstone-server에서 옮김)
+# 수법 문장으로 시나리오(prompts·structured_output)를 만드는 지침과 응답 스키마 (capstone-server에서 옮김)
 GENERATOR_INSTRUCTIONS_PATH = BACKEND / "scenarios" / "generator_instructions.md"
 GENERATOR_SCHEMA_PATH = BACKEND / "scenarios" / "generator_schema.json"
 # Gemini는 부하가 몰리면 503을 주거나 멈춘다. 모델마다 한 번씩 이 순서로 시도한다.
@@ -28,9 +26,9 @@ GENERATOR_MODELS = (
     "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash",
     "gemini-3-flash-preview", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemma-4-31b-it", "gemma-4-26b-a4b-it",
 )
-GENERATOR_TIMEOUT_MS = 30_000
+GENERATOR_TIMEOUT_SECONDS = 30
 ID_PATTERN = re.compile(r"^[a-z0-9-]{1,64}$")
-# 안 쓴 instruction을 이 개수로 유지한다. 모자란 만큼만 Gemini를 부른다.
+# 안 쓴 instruction을 이 개수로 유지한다. 모자란 만큼만 모델을 부른다.
 POOL_SIZE = 5
 # 은행·카드사는 대표번호 모양, 나머지 기관은 서울 지역번호
 COMPANY_TYPES = {"bank", "card"}
@@ -43,37 +41,34 @@ def caller_number(case_type):
 
 
 async def generate_instruction(settings, prompt):
-    """수법 문장(prompt)으로 Gemini에 instruction을 만들게 한다. 모델을 차례로 시도하고, 모두 실패하면 OSError."""
-    request_config = types.GenerateContentConfig(
-        system_instruction=GENERATOR_INSTRUCTIONS_PATH.read_text(encoding="utf-8"),
-        thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel.HIGH),
-        response_mime_type="application/json",
-        response_json_schema=json.loads(GENERATOR_SCHEMA_PATH.read_text(encoding="utf-8")),
-    )
-    client = genai.Client(api_key=settings.google_api_key, vertexai=False, http_options=types.HttpOptions(
-        api_version="v1beta", timeout=GENERATOR_TIMEOUT_MS,
-        retry_options=types.HttpRetryOptions(attempts=1))).aio
-    models = dict.fromkeys(model for model in (settings.scenario_model, *GENERATOR_MODELS) if model)
+    """수법 문장으로 instruction을 만든다. 모델을 차례로 시도하고, 모두 실패하면 OSError."""
+    messages = [{"role": "system", "content": GENERATOR_INSTRUCTIONS_PATH.read_text(encoding="utf-8")},
+                {"role": "user", "content": prompt}]
+    response_format = {"type": "json_schema", "json_schema": {
+        "name": "ScenarioInstructions", "schema": json.loads(GENERATOR_SCHEMA_PATH.read_text(encoding="utf-8"))}}
+    models = dict.fromkeys(completion_model(model) for model in (settings.scenario_models or GENERATOR_MODELS))
     last_error = None
-    try:
-        for model in models:
-            try:
-                response = await client.models.generate_content(model=model, contents=prompt, config=request_config)
-                break
-            # capstone-server처럼 어떤 실패든(HTTP 오류, 시간 초과, 깨진 응답) 다음 모델로 넘어간다. 취소(CancelledError)는 잡히지 않는다.
-            except Exception as error:
-                last_error = error
-                logger.warning("시나리오 생성 모델 %s 실패 (%s: %s), 다음 모델을 시도합니다.", model, type(error).__name__, error)
-        else:
-            raise OSError("모든 Gemini 모델이 시나리오 생성에 실패했습니다.") from last_error
-    finally:
-        await client.aclose()
-    candidates = response.candidates or []
-    if not candidates or candidates[0].finish_reason != types.FinishReason.STOP:
-        raise ValueError(f"Gemini 응답이 완전하지 않습니다 ({model})")
-    if not response.text or not response.text.strip():
-        raise ValueError(f"Gemini 응답이 비었습니다 ({model})")
-    config = json.loads(response.text)
+    for model in models:
+        try:
+            response = await litellm.acompletion(
+                model=model, api_key=model_api_key(model, settings), messages=messages,
+                response_format=response_format, reasoning_effort="high",
+                timeout=GENERATOR_TIMEOUT_SECONDS, num_retries=0, drop_params=True,
+            )
+            break
+        # HTTP 오류, 시간 초과, 깨진 응답은 다음 모델로 넘어간다. 취소(CancelledError)는 잡히지 않는다.
+        except Exception as error:
+            last_error = error
+            logger.warning("시나리오 생성 모델 %s 실패 (%s: %s), 다음 모델을 시도합니다.", model, type(error).__name__, error)
+    else:
+        raise OSError("모든 모델이 시나리오 생성에 실패했습니다.") from last_error
+    choices = response.choices
+    if not completion_finished(model, choices):
+        raise ValueError(f"모델 응답이 완전하지 않습니다 ({model})")
+    output = choices[0].message.content
+    if not output or not output.strip():
+        raise ValueError(f"모델 응답이 비었습니다 ({model})")
+    config = json.loads(output)
     logger.info("시나리오 생성 모델: %s", model)
     agent = config["prompts"]["default_agent"]
     if not agent["agent_instructions"] or not agent["greeting_instructions"]:
@@ -98,7 +93,8 @@ def greeting_instructions(scenario):
 class ScenarioStore:
     def __init__(self, settings, fetch=generate_instruction):
         self.root, self.fetch, self.settings = settings.scenario_dir, fetch, settings
-        self.enabled = settings.scenario_generation_enabled and bool(settings.google_api_key)
+        self.enabled = settings.scenario_generation_enabled and any(
+            model_configured(model, settings) for model in (settings.scenario_models or GENERATOR_MODELS))
         # 고르기와 "나감" 표시를 한 번에 해서 같은 파일이 두 번 나가지 않게 한다.
         self.lock = asyncio.Lock()
         # 채우기가 돌고 있으면 또 시작하지 않는다.
@@ -120,7 +116,7 @@ class ScenarioStore:
     async def next(self):
         """안 쓴 instruction 하나를 "나감"으로 표시하고 돌려준다. 생성이 꺼져 있거나 안 쓴 게 없으면 기본 시나리오."""
         if not self.enabled:
-            logger.info("시나리오 생성이 꺼져 있어(SCENARIO_GENERATION_ENABLED 또는 GOOGLE_API_KEY) 기본 시나리오(%s)를 씁니다.",
+            logger.info("시나리오 생성이 꺼져 있어(SCENARIO_GENERATION_ENABLED 또는 모델 공급자 키) 기본 시나리오(%s)를 씁니다.",
                         DEFAULT_SCENARIO["scenarioId"])
             return DEFAULT_SCENARIO
         async with self.lock:
@@ -149,7 +145,7 @@ class ScenarioStore:
             self.filling = False
 
     async def create(self):
-        """수법 하나를 랜덤으로 골라 Gemini로 instruction을 만들어 저장한다. 실패하면 로그만 남긴다."""
+        """수법 하나를 랜덤으로 골라 instruction을 만들어 저장한다. 실패하면 로그만 남긴다."""
         prompt = random.choice(read_json(PROMPTS_PATH)["prompts"])
         case_type = prompt["id"].rsplit("-", 1)[0]
         started = time.monotonic()

@@ -32,7 +32,7 @@ Copy-Item .env.example .env                  # .env가 없을 때만; 기존 파
 .\.venv\Scripts\python.exe agent.py dev
 ```
 
-`.env`의 LiveKit URL·API Key·Secret은 같은 프로젝트 값이며, `GOOGLE_API_KEY`도 필요하다.
+`.env`의 LiveKit URL·API Key·Secret은 같은 프로젝트 값을 쓴다. 자체 음성 에이전트의 Gemini Live에 `GEMINI_API_KEY`를 전달한다. 백엔드의 시나리오 생성과 텍스트 평가는 LiteLLM을 사용하며 모델별 공급자 키를 읽는다.
 `LIVEKIT_AGENT_NAME`이 기본값(`assistant-capstone-2026`, LiveKit Cloud의 my-agent)이면 `agent.py`는 실행하지 않아도 되고, 전사는 앱이 `/finish`의 `capture`로 보낸다. `voicephishing-trainer`로 바꾸면 자체 에이전트로 통화하므로 그때만 `agent.py`를 실행하며, API와 에이전트는 **같은 저장 경로와 호스트 시계**를 사용해야 한다.
 기본 API는 `http://127.0.0.1:3001`, 저장 위치는 `backend/data/training/<trainingId>/record.json`이다.
 **공유 저장 경로당 API 인스턴스 1개·worker 1개로만 운영한다.** `server.py`는 기본 단일 worker이며 직접 Uvicorn을 실행할 때도 `--workers 1`을 사용한다. 같은 저장 경로를 쓰는 API 복제본을 추가하지 않는다.

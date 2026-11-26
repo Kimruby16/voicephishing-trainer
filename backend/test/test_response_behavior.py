@@ -82,10 +82,12 @@ def test_behavior_requires_completed_existing_rf_and_complete_capture():
         prepare_behavior_input(record)
 
 
-def test_new_analyzer_is_not_configured_without_key_or_when_disabled():
+def test_new_analyzer_is_not_configured_without_provider_key_or_when_disabled(monkeypatch):
     assert not GeminiBehaviorAnalyzer(Settings()).configured
-    assert not GeminiBehaviorAnalyzer(Settings(google_api_key="local-only", behavior_evaluation_enabled=False)).configured
-    assert GeminiBehaviorAnalyzer(Settings(google_api_key="local-only")).configured
+    assert not GeminiBehaviorAnalyzer(Settings(gemini_api_key="local-only", behavior_evaluation_enabled=False)).configured
+    assert GeminiBehaviorAnalyzer(Settings(gemini_api_key="local-only")).configured
+    monkeypatch.setenv("OPENAI_API_KEY", "local-only")
+    assert GeminiBehaviorAnalyzer(Settings(behavior_evaluation_model="openai/gpt-5")).configured
 
 
 def test_full_sixty_and_total_hundred_preserve_existing_rf_and_capture():

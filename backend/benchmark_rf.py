@@ -6,11 +6,11 @@ import hashlib
 import json
 
 from dotenv import load_dotenv
-from google.genai.errors import APIError
 
 from check_rf_quality import check
 from record_store import write_json
 from settings import BACKEND, Settings
+from text_models import litellm
 
 
 CORPUS = BACKEND / "test/fixtures/rf_quality_132_cases.json"
@@ -82,7 +82,9 @@ async def run(live):
                 try:
                     response = await check([sample], settings, stop_on_quota=True)
                     break
-                except APIError as error:
+                except (litellm.APIError, litellm.RateLimitError) as error:
+                    if error.status_code != 429:
+                        raise
                     message = str(error.message).lower()
                     daily = any(token in message for token in ("per day", "perday", "per_day"))
                     if daily or attempt:
@@ -106,5 +108,5 @@ async def run(live):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--live", action="store_true", help="Call Gemini for cases without a completed judgment.")
+    parser.add_argument("--live", action="store_true", help="Call the evaluation model for cases without a completed judgment.")
     asyncio.run(run(parser.parse_args().live))

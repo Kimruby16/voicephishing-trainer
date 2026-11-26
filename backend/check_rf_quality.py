@@ -6,17 +6,17 @@ import time
 from pathlib import Path
 
 from dotenv import load_dotenv
-from google.genai.errors import APIError
 
 from evaluation import EvaluationFailure, GeminiAnalyzer, validate_and_score
 from record_store import iso_time, write_json
 from settings import BACKEND, CALLER, Settings
+from text_models import litellm
 
 
 async def check(samples, settings, *, stop_on_quota=False):
     analyzer = GeminiAnalyzer(settings)
     if not analyzer.configured:
-        raise SystemExit("GOOGLE_API_KEY와 RF_EVALUATION_MODEL 설정을 확인해 주세요.")
+        raise SystemExit("RF_EVALUATION_MODEL과 모델 공급자 키 설정을 확인해 주세요.")
     results = []
     for sample in samples:
         started = time.monotonic()
@@ -37,13 +37,11 @@ async def check(samples, settings, *, stop_on_quota=False):
                 falseRecognition=sorted(recognition - expected_recognition))
         except EvaluationFailure as error:
             result.update(status="error", code=error.code)
-        except TimeoutError:
+        except (TimeoutError, litellm.Timeout):
             result.update(status="error", code="evaluation_timeout")
-        except APIError as error:
-            if stop_on_quota and error.code == 429:
+        except Exception as error:
+            if stop_on_quota and getattr(error, "status_code", None) == 429:
                 raise
-            result.update(status="error", code="evaluation_provider_error")
-        except Exception:
             result.update(status="error", code="evaluation_provider_error")
         result["latencyMs"] = round((time.monotonic() - started) * 1000)
         results.append(result)
@@ -53,7 +51,7 @@ async def check(samples, settings, *, stop_on_quota=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--live", action="store_true", required=True,
-                        help="Make real, potentially billable Gemini requests: one per sample.")
+                        help="Make real, potentially billable model requests (one per sample).")
     parser.add_argument("--samples", type=Path, default=BACKEND / "test/fixtures/rf_quality_cases.json")
     parser.add_argument("--output", type=Path, default=BACKEND / "data/rf-quality-report.json")
     args = parser.parse_args()
