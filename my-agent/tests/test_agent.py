@@ -2,12 +2,12 @@ import asyncio
 import json
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 from livekit.agents.voice.speech_handle import SpeechHandle
 from livekit.plugins.google.realtime import RealtimeModel
 
-from agent import DefaultAgent, UserDataTask
+from agent import DefaultAgent, UserDataTask, _send_dc_summary
 
 
 async def test_default_scenario_edit_tool_allows_partial_updates():
@@ -48,6 +48,19 @@ async def test_survey_ends_after_goodbye_without_waiting_for_tool_reply(monkeypa
     session.shutdown.assert_called_once_with()
     job.make_session_report.assert_not_called()
     assert [call.args[0] for call in session.once.call_args_list] == ["close"]
+
+
+async def test_room_is_deleted_at_session_end_only_when_agent_ended_call():
+    ctx = Mock(proc=SimpleNamespace(userdata={"dc_results": None}))
+    ctx.delete_room = AsyncMock()
+    ctx.make_session_report.return_value = Mock(started_at=None)
+
+    await _send_dc_summary(ctx)  # trainee hung up before the goodbye
+    ctx.delete_room.assert_not_awaited()
+
+    ctx.proc.userdata["dc_results"] = {"user_data": []}
+    await _send_dc_summary(ctx)
+    ctx.delete_room.assert_awaited_once_with()
 
 
 # Agent behavior is covered by the simulations in scenarios.yaml, which run full

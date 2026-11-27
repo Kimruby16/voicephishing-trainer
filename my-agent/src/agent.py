@@ -234,10 +234,15 @@ class DefaultAgent(Agent):
 
 
 async def _send_dc_summary(ctx: JobContext) -> None:
-    """Prepare the completed survey's webhook payload after recording stops."""
+    """Delete the room and prepare the completed survey's webhook payload after recording stops."""
     dc_results = ctx.proc.userdata.get("dc_results")
     if dc_results is None:
         return
+
+    # The agent ended the call. Room io is closed by now, so the goodbye transcript is sent;
+    # delete the room here so the app ends the call without waiting for the recording upload
+    # that runs after this callback. EndCallTool's later delete gets NOT_FOUND, which is ignored.
+    await ctx.delete_room()
 
     ended_at = datetime.now(timezone.utc)
     report = ctx.make_session_report()
