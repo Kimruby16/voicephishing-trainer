@@ -89,6 +89,8 @@ export function useTrainingFlow() {
   const [callError, setCallError] = useState<string | null>(null)
   const callRef = useRef<LiveCall | null>(null)
   const accepting = useRef(false)
+  // 훈련 화면이 떠 있는 동안만 true. 떠난 뒤 늦게 끝난 마이크 확인이 accept()를 불러도 통화를 걸지 않는다.
+  const mounted = useRef(false)
   const finishBody = useRef<FinishBody | null>(null)
   // 수신 화면에서 미리 만든 기록. 받기가 가져가면 null로 비운다.
   const prepared = useRef<Promise<RecordingAccess> | null>(null)
@@ -100,17 +102,18 @@ export function useTrainingFlow() {
 
   // 앱: 훈련 화면을 벗어나면(거절·결과 확인·중단·뒤로가기 모두) 벨소리를 멈추고 잠금화면 위 표시를 해제한다.
   // 통화 중이었다면 방에서도 나간다.
-  // (개발 서버의 StrictMode에서는 처음에 한 번 더 실행되지만, 그때는 아직 방이 없다)
-  useEffect(
-    () => () => {
+  // (개발 서버의 StrictMode에서는 처음에 한 번 더 실행되지만, 그때는 아직 방이 없고 다시 마운트하며 mounted를 켠다)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
       void stopRinging()
       void releaseLockScreen()
       accepting.current = false
       void callRef.current?.room.disconnect()
       callRef.current = null
-    },
-    [],
-  )
+    }
+  }, [])
 
   const phase = session?.phase
   const incoming = phase === 'incoming'
@@ -277,7 +280,7 @@ export function useTrainingFlow() {
   // 받기: 기록(수신 화면에서 미리 만든 것) → 토큰(방·에이전트) → 방 접속 → 마이크 발행. 상대 음성은 구독되는 대로 재생한다.
   // StrictMode에서 두 번 실행되지 않도록 effect가 아니라 이 클릭 동작 안에서만 접속한다.
   const accept = async () => {
-    if (accepting.current || callRef.current) return
+    if (!mounted.current || accepting.current || callRef.current) return
     accepting.current = true
     // 어느 단계가 느린지 보려고 받기부터 각 단계까지 걸린 시간을 한 번씩 찍는다.
     const acceptedAt = performance.now()
