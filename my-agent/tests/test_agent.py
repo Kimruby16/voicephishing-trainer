@@ -52,6 +52,7 @@ async def test_edit_tool_publishes_merged_attributes(scenario_config, monkeypatc
     )
     set_attributes.assert_awaited_with({"PDA-007": "첫 값", "PDA-010": "0"})
 
+    monkeypatch.setattr(user_data_task, "complete", Mock())
     await user_data_task._edit_user_data_list(
         Mock(),
         {
@@ -65,6 +66,52 @@ async def test_edit_tool_publishes_merged_attributes(scenario_config, monkeypatc
     set_attributes.assert_awaited_with(
         {"PDA-007": "최신 값", "PDA-010": "0", "PDA-013": "가" * 200}
     )
+
+
+@pytest.mark.parametrize("blank", ["", " \t"])
+async def test_edit_tool_completes_once_when_all_fields_have_values(
+    user_data_task, monkeypatch, blank
+):
+    monkeypatch.setattr(user_data_task, "_publish_user_data", AsyncMock())
+    complete = Mock()
+    monkeypatch.setattr(user_data_task, "complete", complete)
+    monkeypatch.setattr(user_data_task, "done", lambda: complete.called)
+    context = Mock()
+    incomplete = {"PDA-007": "모의 응답", "PDA-010": blank, "PDA-013": "모의 응답 3"}
+    remaining = {"PDA-010": "모의 응답 2"}
+
+    result = await user_data_task._edit_user_data_list(context, incomplete)
+
+    assert result == user_data_task._p["edit_user_data_list_tool_response"].replace(
+        "{count}", "1"
+    )
+    complete.assert_not_called()
+
+    assert await user_data_task._edit_user_data_list(context, remaining) is None
+    complete.assert_called_once_with([incomplete, remaining])
+
+    assert await user_data_task._edit_user_data_list(context, remaining) is None
+    complete.assert_called_once_with([incomplete, remaining])
+
+
+async def test_survey_edit_tool_returns_template_without_completing(monkeypatch):
+    config = Path(__file__).resolve().parents[1] / "config.json"
+    survey = json.loads(config.read_text(encoding="utf-8"))
+    task = UserDataTask(
+        survey["prompts"]["default_agent"]["agent_instructions"], survey
+    )
+    complete = Mock()
+    monkeypatch.setattr(task, "complete", complete)
+    monkeypatch.setattr(task, "_publish_user_data", AsyncMock())
+
+    result = await task._edit_user_data_list(
+        Mock(), {"question": "서비스는 어땠나요?", "answer": "사용하기 쉬웠어요."}
+    )
+
+    assert result == task._p["edit_user_data_list_tool_response"].replace(
+        "{count}", "1"
+    )
+    complete.assert_not_called()
 
 
 async def test_concurrent_edits_share_timeout_window(
@@ -110,8 +157,13 @@ async def test_edit_tool_returns_normally_without_job_context(
     )
 
 
-async def test_survey_ends_after_goodbye_without_waiting_for_tool_reply(monkeypatch):
-    config = Path(__file__).resolve().parents[1] / "config.json"
+@pytest.mark.parametrize(
+    "config_path", ["my-agent/config.json", "backend/scenarios/default.json"]
+)
+async def test_call_ends_after_goodbye_without_waiting_for_tool_reply(
+    monkeypatch, config_path
+):
+    config = Path(__file__).resolve().parents[2] / config_path
     agent = DefaultAgent(config.read_text(encoding="utf-8"))
     goodbye = SpeechHandle.create()
     session = Mock()
@@ -129,7 +181,13 @@ async def test_survey_ends_after_goodbye_without_waiting_for_tool_reply(monkeypa
 
     finish = asyncio.create_task(agent._finish_data_collection({"user_data": []}))
     await asyncio.sleep(0)
-    session.generate_reply.assert_called_once()
+    fdc = agent._p["finish_data_collection"]
+    session.generate_reply.assert_called_once_with(
+        instructions=fdc["goodbye_prompt_template"].replace(
+            "{end_instructions}", fdc["end_instructions"]
+        ),
+        tool_choice="none",
+    )
     session.shutdown.assert_not_called()
 
     goodbye._mark_done()
