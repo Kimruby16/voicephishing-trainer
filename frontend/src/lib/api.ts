@@ -16,7 +16,7 @@ export class ApiError extends Error {
   }
 }
 
-// 토큰 응답의 recording. 기록·연결 API에 Bearer로 쓴다.
+// 토큰 응답의 recording. 기록 API에 Bearer로 쓴다.
 export type RecordingAccess = {
   trainingId: string
   recordToken: string
@@ -61,19 +61,6 @@ export type RecordStatus = {
   code?: string | null
 }
 
-export type ConnectionStatus = {
-  status: 'connecting' | 'connected' | 'reconnecting' | 'retry_exhausted' | 'unavailable' | 'ended'
-  endReason?: EndReason | null
-  attempt: number
-  retryMode: 'automatic' | 'manual'
-  maxAttempts: 1 | 3
-  outageId: string | null
-  canRetry: boolean
-  code: string | null
-  failureSource: 'gemini_connection' | 'agent' | null
-  retryTarget: 'gemini' | null
-}
-
 async function request<T>(path: string, init: RequestInit = {}, access?: RecordingAccess): Promise<T> {
   const headers = new Headers(init.headers)
   if (init.body) headers.set('Content-Type', 'application/json')
@@ -98,7 +85,7 @@ export type NextScenario = {
 export const getNextScenario = () =>
   request<NextScenario>('/api/scenarios/next', { signal: AbortSignal.timeout(5000) })
 
-// scenarioId: 이 통화에 쓸 시나리오. agent가 이 ID로 instruction을 고른다.
+// 서버는 scenarioId로 시나리오를 찾아 my-agent에 전달한다.
 export async function requestToken(scenarioId: string) {
   const startedAt = Date.now()
   const token = await request<TokenResponse>('/api/livekit/token', {
@@ -127,17 +114,6 @@ export const finishTraining = (access: RecordingAccess, body: FinishBody) =>
 
 export const getTraining = (access: RecordingAccess) => request<RecordStatus>(trainingPath(access), {}, access)
 
-// 기록 저장·평가 실패 후 재시도 (JSON 생성 재시도. 통화 재연결과 다르다)
+// 기록 저장·평가 실패 후 재시도
 export const retryTraining = (access: RecordingAccess) =>
   request<RecordStatus>(`${trainingPath(access)}/retry`, { method: 'POST' }, access)
-
-export const getConnection = (access: RecordingAccess) =>
-  request<ConnectionStatus>(`${trainingPath(access)}/connection`, { signal: AbortSignal.timeout(3000) }, access)
-
-// 자동 재연결 실패 후 사용자가 고른 재연결. 202는 접수일 뿐 성공이 아니다.
-export const retryConnection = (access: RecordingAccess, outageId: string, requestId: string) =>
-  request<{ status: 'accepted'; requestId: string }>(
-    `${trainingPath(access)}/connection/retry`,
-    { method: 'POST', body: JSON.stringify({ requestId, outageId }) },
-    access,
-  )

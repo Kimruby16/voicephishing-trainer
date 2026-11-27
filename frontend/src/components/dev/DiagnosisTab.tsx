@@ -2,7 +2,7 @@ import Button from '../ui/Button.tsx'
 import type { EvaluationStatus, TrainingRecord } from '../../types/record.ts'
 import styles from './DiagnosisTab.module.scss'
 
-// 통화 기록 문제 코드 설명 (backend/training_capture.py, record_store.py). 목록에 없으면 코드만 보여준다.
+// 이전 기록의 코드를 포함한 통화 기록 문제 설명. 목록에 없으면 코드만 보여준다.
 const issueLabels: Record<string, string> = {
   client_metadata_missing: '앱 정보 없음 (채점에는 영향 없음)',
   speech_timing_missing: '발화 시각 없음',

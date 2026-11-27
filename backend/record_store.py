@@ -71,7 +71,6 @@ def iso_time(value):
 class RecordStore:
     def __init__(self, settings: Settings, analyzer=None, behavior_analyzer=None):
         self.root = settings.data_dir.resolve()
-        self.wait_seconds = settings.capture_wait_seconds
         self.tasks = {}
         self.locks = {}
         self.evaluation_tasks = {}
@@ -92,13 +91,12 @@ class RecordStore:
         return directory
 
     # scenario: 이 통화의 시나리오 파일. 기록에는 실제 수법·발신 번호가 남는다.
-    # client_capture: 에이전트 대신 앱이 /finish로 보내는 전사를 기록으로 쓴다 (my-agent 통화).
-    async def create(self, request, scenario, client_capture=False):
+    async def create(self, request, scenario):
         training_id, token = str(uuid4()), secrets.token_hex(32)
         session = {"trainingId": training_id, "userId": str(request.userId or uuid4()),
                    "client": request.client.model_dump() if request.client else None,
                    "scenario": scenario_info(scenario), "caller": caller_info(scenario), "tokenHash": digest(token),
-                   "createdAtUnixMs": unix_ms(), "clientCapture": client_capture}
+                   "createdAtUnixMs": unix_ms()}
         await asyncio.to_thread(write_json, self.directory(training_id) / "session.json", session)
         return training_id, token
 
@@ -122,8 +120,7 @@ class RecordStore:
             raise ValueError("통화 종료 시각을 확인해 주세요.")
         if any(event.pressedAtUnixMs < lower for event in request.buttonPressEvents):
             raise ValueError("버튼 입력 시각을 확인해 주세요.")
-        # 자체 에이전트 통화는 앱이 보낸 전사를 무시한다 (에이전트의 capture.json을 덮어쓰지 않는다).
-        capture = request.capture if session.get("clientCapture") else None
+        capture = request.capture
         if capture and not lower <= capture.startedAtUnixMs <= request.endedAtUnixMs:
             raise ValueError("통화 시작 시각을 확인해 주세요.")
         directory = self.directory(training_id)
@@ -132,12 +129,12 @@ class RecordStore:
             existing = await asyncio.to_thread(read_json, directory / "finish.json")
             if existing is not None and existing != payload:
                 raise ValueError("이미 다른 종료 기록이 저장되어 있습니다.")
-            # finish.json보다 먼저 써야 결과 조회가 종료 기록만 보고 전사를 기다리다 실패하지 않는다.
+            # finish.json보다 먼저 써야 finish.json만 본 결과 조회가 capture_missing으로 끝나지 않는다.
             if capture and await asyncio.to_thread(read_json, directory / "capture.json") is None:
                 turns = capture.model_dump(mode="json")["turns"]
                 caller_spoke = any(turn["speaker"] == "C1" for turn in turns)
                 await asyncio.to_thread(write_json, directory / "capture.json", {
-                    # 발신자 말이 없으면 평가할 수 없으므로 기록을 partial로 남긴다 (TrainingCapture와 같은 이름).
+                    # 발신자 말이 없으면 평가할 수 없으므로 기록을 partial로 남긴다.
                     "startedAtUnixMs": capture.startedAtUnixMs, "turns": turns, "source": "client",
                     "issues": [] if caller_spoke else ["caller_transcript_missing"],
                     "callers": [{**session["caller"], "joinedAtMs": 0}] if caller_spoke else []})
@@ -158,14 +155,10 @@ class RecordStore:
                 return
             if await asyncio.to_thread(read_json, directory / "error.json"):
                 return  # A stale poll may have queued this job; only /retry clears errors.
-            deadline = asyncio.get_running_loop().time() + self.wait_seconds
             source = await asyncio.to_thread(read_json, directory / "capture.json")
-            while source is None and asyncio.get_running_loop().time() < deadline:
-                await asyncio.sleep(min(0.25, max(0, deadline - asyncio.get_running_loop().time())))
-                source = await asyncio.to_thread(read_json, directory / "capture.json")
             if source is None:
                 await asyncio.to_thread(write_json, directory / "error.json", {
-                    "code": "capture_missing", "error": "에이전트 기록을 받지 못했습니다. 에이전트와 공유 저장 경로를 확인해 주세요."})
+                    "code": "capture_missing", "error": "통화 전사를 받지 못했습니다. 통화를 다시 진행해 주세요."})
                 return
             session = await asyncio.to_thread(read_json, directory / "session.json")
             finished = await asyncio.to_thread(read_json, directory / "finish.json")
@@ -397,6 +390,7 @@ class RecordStore:
 
 
 # 전사·시각을 어디서 얻었는지. 앱이 보낸 기록(my-agent 통화)은 LiveKit 전사를 받은 시각이다.
+# AGENT_*는 예전 자체 에이전트가 남긴 capture.json을 읽을 때 쓴다.
 AGENT_CAPTURE_LABELS = {"callerTranscript": "gemini-live-output", "traineeTranscript": "gemini-live-input",
                         "callerTiming": "agent-playout", "traineeTiming": "local-vad"}
 CLIENT_CAPTURE_LABELS = {"callerTranscript": "livekit-transcription", "traineeTranscript": "livekit-transcription",
@@ -438,8 +432,8 @@ def build_record(session, source, finished):
             if (finished["endReason"] == "trainee_hangup" and speaker != "trainee"
                     and original.get("playedPrefixVerified") is True and start is not None
                     and start <= duration < end <= latest_plausible_end + AGENT_FINISH_POLL_MS):
-                # The agent sees /finish on its next poll. Keep the verified
-                # transcript, but cap its interval at the trainee's hangup.
+                # 예전 자체 에이전트 capture.json용: 에이전트가 /finish를 늦게 봐서 끊은 뒤까지 잰 말을
+                # 끊은 시각에서 자른다. 앱이 보내는 capture에는 playedPrefixVerified가 없다.
                 end = duration
             if end > latest_plausible_end:
                 issues.append("turn_after_hangup")

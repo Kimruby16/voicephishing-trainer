@@ -16,12 +16,10 @@ from livekit import api
 from livekit.protocol.agent_dispatch import RoomAgentDispatch
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from models import (ConnectionRequest, ConnectionResponse, FinishRequest, RecordStatus,
-                    LiveConnectionStatus, ReconnectRequest, ReconnectAccepted)
-from live_connection import ConnectionConflict, LiveConnectionStore
+from models import ConnectionRequest, ConnectionResponse, FinishRequest, RecordStatus
 from record_store import RecordStore, unix_ms
 from scenario_store import ScenarioStore
-from settings import BACKEND, OWN_AGENT_NAME, Settings
+from settings import BACKEND, Settings
 
 
 logger = logging.getLogger("voicephishing.server")
@@ -48,8 +46,7 @@ class RequestGuard:
             return await JSONResponse({"error": "허용되지 않은 앱 주소입니다."}, status_code=403)(scope, receive, no_cache)
         path = scope["path"]
         if scope["method"] == "POST":
-            json_required = (path == "/api/livekit/token" or path.endswith("/finish")
-                             or path.endswith("/connection/retry"))
+            json_required = path == "/api/livekit/token" or path.endswith("/finish")
             if json_required and not headers.get(b"content-type", b"").lower().startswith(b"application/json"):
                 return await JSONResponse({"error": "JSON 요청이 필요합니다."}, status_code=415)(scope, receive, no_cache)
             limit = 1024 if path == "/api/livekit/token" else 256000
@@ -93,7 +90,6 @@ def create_app(settings: Settings | None = None, *, analyzer=None, behavior_anal
     settings = settings or Settings.from_env()
     store = RecordStore(settings, analyzer=analyzer, behavior_analyzer=behavior_analyzer)
     scenarios = scenarios or ScenarioStore(settings)
-    connections = LiveConnectionStore(store)
     filling = None
 
     def refill_scenarios():
@@ -163,12 +159,12 @@ def create_app(settings: Settings | None = None, *, analyzer=None, behavior_anal
         if scenario is None:
             logger.warning("입장권 요청 거절: 저장된 시나리오가 없음 (%s)", body.scenarioId)
             raise HTTPException(404, "시나리오를 찾을 수 없습니다.")
-        # my-agent로 보내면 전사를 앱이 모아 /finish로 보낸다. 자체 에이전트면 에이전트가 capture.json을 쓴다.
-        training_id, record_token = await store.create(body, scenario, client_capture=settings.agent_name != OWN_AGENT_NAME)
+        # 전사는 앱이 모아 /finish로 보낸다.
+        training_id, record_token = await store.create(body, scenario)
         logger.info("입장권 발급: 시나리오 %s (%s, %s), 통화 기록 %s", scenario["scenarioId"],
                     scenario["caseType"], scenario["callerNumber"], training_id)
         room, participant = f"training-{uuid4()}", f"trainee-{uuid4()}"
-        # my-agent는 prompts·structured_output으로 대화하고, 자체 에이전트는 scenarioId로 파일을 읽는다.
+        # my-agent는 prompts·structured_output으로 대화한다.
         metadata = json.dumps({"scenarioId": body.scenarioId, "trainingId": training_id,
                                "prompts": scenario["prompts"], "structured_output": scenario["structured_output"]})
         try:
@@ -199,18 +195,6 @@ def create_app(settings: Settings | None = None, *, analyzer=None, behavior_anal
     @app.post("/api/training/{training_id}/retry", status_code=202, response_model=RecordStatus)
     async def retry(training_id: UUID, _session: Annotated[dict, Depends(authorized)]):
         return await store.status(str(training_id), retry=True)
-
-    @app.get("/api/training/{training_id}/connection", response_model=LiveConnectionStatus)
-    async def connection_status(training_id: UUID, session: Annotated[dict, Depends(authorized)]):
-        return await connections.status(str(training_id), session)
-
-    @app.post("/api/training/{training_id}/connection/retry", status_code=202, response_model=ReconnectAccepted)
-    async def reconnect(training_id: UUID, body: ReconnectRequest, session: Annotated[dict, Depends(authorized)]):
-        try:
-            await connections.reconnect(str(training_id), session, body)
-        except ConnectionConflict as error:
-            raise HTTPException(409, str(error)) from error
-        return {"status": "accepted", "requestId": body.requestId}
 
     return app
 

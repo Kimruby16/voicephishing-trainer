@@ -1,7 +1,7 @@
 """Scenario instructions: keep a pool of unused instructions on disk.
 
 안 쓴 instruction을 POOL_SIZE개 미리 만들어 두고, /next가 하나를 꺼내며 "나감"(issuedAtUnixMs) 표시를 한다.
-한 번 나간 파일은 다시 나가지 않는다. 통화할 때 agent가 scenarioId로 파일을 꺼내 쓴다.
+한 번 나간 파일은 다시 나가지 않는다. 통화할 때 서버가 scenarioId로 이 파일을 읽어 my-agent에 넘긴다.
 """
 import asyncio
 import json
@@ -73,20 +73,6 @@ async def generate_instruction(settings, prompt):
             last_error = error
             logger.warning("시나리오 생성 모델 %s 실패 (%s: %s), 다음 모델을 시도합니다.", model, type(error).__name__, error)
     raise OSError("모든 모델이 시나리오 생성에 실패했습니다.") from last_error
-
-
-# agent의 instructions: 역할·말투(agent_instructions) + 캐묻는 방식(task_instructions)
-def agent_instructions(scenario):
-    prompts = scenario["prompts"]
-    parts = (prompts["default_agent"]["agent_instructions"], prompts.get("user_data_task", {}).get("task_instructions"))
-    return "\n".join(part for part in parts if part)
-
-
-# 통화가 연결되면 AI가 먼저 하는 첫마디 (질문 없이 진술문으로 끝내라는 규칙 포함)
-def greeting_instructions(scenario):
-    agent = scenario["prompts"]["default_agent"]
-    parts = (f"통화를 시작하며 먼저 이렇게 인사하세요: {agent['greeting_instructions']}", agent.get("no_question_guardrail"))
-    return "\n".join(part for part in parts if part)
 
 
 # my-agent의 UserDataTask가 fields로 도구 스키마를 만든다. Vercel 생성기 시절 파일(structured_output null)이나
