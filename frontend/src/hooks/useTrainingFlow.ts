@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { DisconnectReason, ParticipantEvent, Room, RoomEvent, Track } from 'livekit-client'
+import { DisconnectReason, ParticipantEvent, Room, RoomEvent, Track, type RemoteParticipant } from 'livekit-client'
 import { mockScenario } from '../mocks/scenario.ts'
 import { saveResult } from '../lib/resultStorage.ts'
-import { loadProfile, loadProfileConsent } from '../lib/settingsStorage.ts'
+import { loadProfile, loadProfileConsent, saveCollectedPda } from '../lib/settingsStorage.ts'
 import { loadRingingScenario } from '../lib/callSchedule.ts'
 import { canRetryEvaluation, isEvaluating, toResult } from '../lib/trainingResult.ts'
 import { isNative, onRealCall, releaseLockScreen, stopRinging } from '../lib/native.ts'
@@ -59,6 +59,8 @@ type LiveCall = {
   startedAtUnixMs: number | null
   turns: Map<string, CaptureTurn>
   speaking: { startMs: number; endMs: number | null; used: boolean }[]
+  // 에이전트가 속성으로 내보낸 수집 정보 { 'PDA-006': '수원시' }. 방이 지워지면 읽을 수 없어서 바뀔 때마다 복사해 둔다.
+  collected: Record<string, string>
 }
 
 // 홈에서 navigate('/training', { state: { startTraining: true } })로 들어올 때만 세션을 만든다.
@@ -110,6 +112,8 @@ export function useTrainingFlow() {
       void stopRinging()
       void releaseLockScreen()
       accepting.current = false
+      // 통화 중에 나가도 지금까지 받은 정보는 쌓는다 (동의·허용 항목 확인은 저장 함수가 한다).
+      if (callRef.current) saveCollectedPda(callRef.current.collected)
       void callRef.current?.room.disconnect()
       callRef.current = null
     }
@@ -151,6 +155,8 @@ export function useTrainingFlow() {
     if (!call) return
     // 전사는 call에 다 모였으니 바로 나간다. /finish가 늦어도 상대 음성·마이크가 이어지지 않는다.
     void call.room.disconnect()
+    // 끝까지 보내지 못해도 휴대폰에는 쌓는다. 동의하지 않았거나 허용 항목이 아니면 저장하지 않는다.
+    saveCollectedPda(call.collected)
     if (shouldFinish) {
       setFinishState('sending')
       const body: FinishBody = {
@@ -167,6 +173,9 @@ export function useTrainingFlow() {
             .filter((turn) => turn.text?.trim() && turn.startMs !== null && turn.endMs !== null)
             .sort((a, b) => (a.startMs ?? 0) - (b.startMs ?? 0)),
         }
+        // 서버에는 값 없이 코드만 보낸다. finishBody에 담아 두므로 재시도해도 같은 본문이 간다.
+        const collectedPda = Object.keys(call.collected).sort()
+        if (collectedPda.length > 0) body.capture.collectedPda = collectedPda
       }
       finishBody.current = body
       let sent = false
@@ -317,7 +326,7 @@ export function useTrainingFlow() {
       const room = new Room()
       const call: LiveCall = {
         room, clock, access: token.recording, joined: false, agentReady: false, buttons: [],
-        startedAtUnixMs: null, turns: new Map(), speaking: [],
+        startedAtUnixMs: null, turns: new Map(), speaking: [], collected: {},
       }
       callRef.current = call
       const elapsedMs = () => call.startedAtUnixMs === null
@@ -339,7 +348,23 @@ export function useTrainingFlow() {
         }
         void endCall('interrupted', true)
       })
-      room.on(RoomEvent.ParticipantConnected, () => mark('에이전트 입장'))
+      // 에이전트 속성에는 lk.* 등 다른 값도 있어서 PDA 코드 모양이고 값이 있는 것만 받는다. 같은 코드는 최신 값이 이긴다.
+      const copyCollected = (attributes: Record<string, string>) => {
+        for (const [code, value] of Object.entries(attributes)) {
+          if (/^PDA-\d{3}$/.test(code) && value.trim()) call.collected[code] = value
+        }
+      }
+      // 방 이벤트는 재접속 중 버퍼에 쌓였다가 방이 지워지면 사라지므로, 참가자 이벤트를 직접 듣고 이미 있는 속성도 읽는다.
+      const watch = (participant: RemoteParticipant) => {
+        copyCollected(participant.attributes)
+        participant.on(ParticipantEvent.AttributesChanged, (changed) => {
+          if (callRef.current === call) copyCollected(changed)
+        })
+      }
+      room.on(RoomEvent.ParticipantConnected, (participant) => {
+        mark('에이전트 입장')
+        if (callRef.current === call) watch(participant)
+      })
       room.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
         if (speakers.some((speaker) => !speaker.isLocal)) mark('에이전트 첫 음성')
       })
@@ -406,6 +431,8 @@ export function useTrainingFlow() {
         void room.disconnect()
         return
       }
+      // 접속할 때 이미 방에 있던 참가자는 입장 이벤트가 오지 않는다.
+      room.remoteParticipants.forEach(watch)
       await room.localParticipant.setMicrophoneEnabled(true)
     } catch (error) {
       if (accepting.current) setCallError(error instanceof Error ? error.message : '통화를 연결하지 못했어요.')

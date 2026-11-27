@@ -49,6 +49,8 @@ npm run dev
 
 앱은 my-agent가 발행한 양쪽 전사(`lk.transcription`)를 모아 `/finish`의 `capture`로 보낸다. 서버는 `backend/data/training/<trainingId>/`에 `capture.json`(전사), `finish.json`(종료·버튼 원본), `record.json`(통합 기록)을 저장한다. `schemaVersion=4`는 화자·원문·발화 시각과 겹침을 보존한다.
 
+앱은 구조화된 수집 결과에서 항목 코드만 `capture.collectedPda`로 보내고, 서버는 이를 `record.json`의 `collectedPda`에 저장한다. 구조화된 값은 동의한 사용자의 휴대폰에만 보관한다. 통화 중 훈련자가 말한 내용은 전사(`turns`)에 그대로 남는다.
+
 ## 평가와 결과 연동 계약
 
 | 항목 | 산식 | 상한 |

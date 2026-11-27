@@ -58,6 +58,8 @@ cd android
 결과: `frontend/android/app/build/outputs/apk/user/debug/app-user-debug.apk` → 카톡·드라이브로 전달한다.
 서버 주소가 그대로면, 앱 코드를 고쳤을 때만 다시 빌드해 보낸다.
 
+앱의 서버 요청 형식이 바뀌면(예: PR #53의 `capture.collectedPda`), 새 APK를 전달하기 전에 새 코드로 백엔드를 재시작한다. 이전 백엔드는 알 수 없는 필드가 포함된 `/finish` 요청 전체를 `422`로 거절해 해당 통화 기록이 유실된다.
+
 ### 팀원이 테스트하는 동안
 
 | 구성 | 실행 |
