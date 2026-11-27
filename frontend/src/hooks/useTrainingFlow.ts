@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router'
 import { DisconnectReason, ParticipantEvent, Room, RoomEvent, Track, type RemoteParticipant } from 'livekit-client'
 import { mockScenario } from '../mocks/scenario.ts'
 import { saveResult } from '../lib/resultStorage.ts'
-import { loadProfile, loadProfileConsent, saveCollectedPda } from '../lib/settingsStorage.ts'
+import { loadCollectedPda, loadProfile, loadProfileConsent, saveCollectedPda } from '../lib/settingsStorage.ts'
 import { loadRingingScenario } from '../lib/callSchedule.ts'
 import { canRetryEvaluation, isEvaluating, toResult } from '../lib/trainingResult.ts'
 import { isNative, onRealCall, releaseLockScreen, stopRinging } from '../lib/native.ts'
@@ -126,7 +126,7 @@ export function useTrainingFlow() {
   useEffect(() => {
     if (!incoming) return
     const shownAt = performance.now()
-    const promise = prepareTraining(scenario.id, consentedProfile())
+    const promise = prepareTraining(scenario.id, consentedProfile(), loadCollectedPda())
     prepared.current = promise
     promise.then(
       () => console.info('[timing]', '수신 화면 → 기록 준비', Math.round(performance.now() - shownAt)),
@@ -310,7 +310,7 @@ export function useTrainingFlow() {
       console.info('[scenario] 이번 통화 시나리오', scenario.id, '발신 번호', scenario.callerName)
       // 미리 만들기가 실패했거나 없으면 지금 만든다.
       const prefetched = await pending?.catch(() => null)
-      const recording = prefetched ?? await prepareTraining(scenario.id, consentedProfile())
+      const recording = prefetched ?? await prepareTraining(scenario.id, consentedProfile(), loadCollectedPda())
       mark(prefetched ? '기록 준비 (미리 받음)' : '기록 준비 (지금 받음)')
       if (!accepting.current) {
         void cancelTraining(recording).catch(() => {})

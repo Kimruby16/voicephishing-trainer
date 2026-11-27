@@ -3,12 +3,12 @@ import { cancelCall, isNative, scheduleCall } from './native.ts'
 import { getNextScenario, type NextScenario } from './api.ts'
 import { DEFAULT_CALLER_NUMBER, DEFAULT_SCENARIO_ID } from '../mocks/scenario.ts'
 
-// 앱의 "아무때나 전화오기" 예약. FCM 없이 앱이 시각을 정하고, 시나리오는 예약할 때 서버에 GET으로 묻는다.
+// 앱의 "아무때나 전화오기" 예약. FCM 없이 앱이 시각을 정하고, 시나리오는 예약할 때 서버에 묻는다 (울리기 몇 시간 전이라 생성이 끝나 있다).
 // - 09:00 ~ 21:50 사이 무작위 시각
 // - 며칠에 한 번: 전화가 온 날로부터 1~3일 뒤 중 하루. 처음 켤 때는 오늘(시간이 남았으면)부터 3일 중 하루
 
 const NEXT_CALL_KEY = 'vpt.v1.nextCallAt'
-// 다음 예약 전화의 시나리오 (서버 GET 결과)
+// 다음 예약 전화의 시나리오 (서버 응답)
 const NEXT_SCENARIO_KEY = 'vpt.v1.nextCallScenario'
 // 시각이 지나 새 예약으로 넘어간 전화(= 방금 울린 전화)의 시나리오.
 // 알림을 눌러 앱이 열리면 받기 전에 새 예약이 잡히므로, 울린 전화의 시나리오를 여기로 옮겨 둔다.
@@ -128,8 +128,8 @@ export function syncCallSchedule() {
   saveNextCallAt(next)
   saveScenario(NEXT_SCENARIO_KEY, null)
 
-  // 알람은 기본 시나리오로 먼저 등록한다. GET이 늦거나 그 사이 앱을 닫아도 예약은 남게 하려는 것.
-  // 시각을 위에서 바로 저장했으므로, 동시에 또 불려도 이미 예약이 있는 것으로 보고 GET을 다시 보내지 않는다.
+  // 알람은 기본 시나리오로 먼저 등록한다. 요청이 늦거나 그 사이 앱을 닫아도 예약은 남게 하려는 것.
+  // 시각을 위에서 바로 저장했으므로, 동시에 또 불려도 이미 예약이 있는 것으로 보고 요청을 다시 보내지 않는다.
   registerAlarm(next, FALLBACK_SCENARIO)
 
   // 서버가 정한 시나리오를 받으면 저장하고, 그 발신자로 알람을 다시 등록한다.

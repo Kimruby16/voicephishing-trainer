@@ -1,3 +1,5 @@
+import { ageGroup } from './birth.ts'
+
 const RANDOM_CALL_KEY = 'vpt.v1.randomCall'
 const TUTORIAL_DONE_KEY = 'vpt.v1.tutorialDone'
 const AGE_CONFIRMED_KEY = 'vpt.v1.ageConfirmed'
@@ -10,6 +12,8 @@ const STORABLE_PDA = new Set([
   'PDA-001', 'PDA-002', 'PDA-003', 'PDA-004', 'PDA-005', 'PDA-006', 'PDA-009',
   'PDA-012', 'PDA-014', 'PDA-022', 'PDA-024', 'PDA-027', 'PDA-028', 'PDA-030',
 ])
+// 통화 준비 요청(1회 4KB 제한)에 모두 실리도록 긴 값은 보관하지 않는다. 서버는 100자까지 받는다.
+const MAX_VALUE_CHARS = 50
 
 function loadFlag(key: string): boolean {
   try {
@@ -91,6 +95,7 @@ function storable(values: object): Record<string, string> {
         STORABLE_PDA.has(code) &&
         typeof value === 'string' &&
         value.trim() !== '' &&
+        value.length <= MAX_VALUE_CHARS &&
         !(code === 'PDA-001' && profile?.name) &&
         !(code === 'PDA-003' && profile?.birth),
     ),
@@ -106,6 +111,16 @@ export function saveCollectedPda(collected: Record<string, string>) {
   // 새 값을 먼저 걸러야 공백뿐인 값이 기존 값을 덮은 채 사라지지 않는다.
   const merged = storable({ ...readCollected(), ...storable(collected) })
   if (Object.keys(merged).length > 0) saveText(COLLECTED_PDA_KEY, JSON.stringify(merged))
+}
+
+// 사용자별 시나리오 요청(#41). 동의했으면 나이대와 이미 아는 항목의 코드만 보낸다. 실제 값은 통화를 준비할 때 보낸다.
+export function scenarioRequest(): { ageGroup?: string; knownPda?: string[] } {
+  if (!loadProfileConsent()) return {}
+  const profile = loadProfile()
+  const codes = new Set(Object.keys(loadCollectedPda()))
+  if (profile) ['PDA-001', 'PDA-003'].forEach((code) => codes.add(code))
+  const age = profile ? ageGroup(profile.birth) : null
+  return { ...(age ? { ageGroup: age } : {}), ...(codes.size > 0 ? { knownPda: [...codes].sort() } : {}) }
 }
 
 // 내 정보 지우기: 이름·생년월일, 통화에서 알아낸 정보, 동의 날짜를 함께 지운다.

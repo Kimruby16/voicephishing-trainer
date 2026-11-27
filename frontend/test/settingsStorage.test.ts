@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
+import { ageGroup } from '../src/lib/birth.ts'
 import {
   clearProfile,
   loadCollectedPda,
   saveCollectedPda,
   saveProfile,
   saveProfileConsent,
+  scenarioRequest,
 } from '../src/lib/settingsStorage.ts'
 
 // 브라우저 localStorage 대신 쓰는 메모리 저장소
@@ -91,4 +93,31 @@ test('내 정보를 지우면 수집 정보와 v1 동의 날짜도 사라진다'
   assert.equal(store.has(COLLECTED_KEY), false)
   assert.equal(store.has('vpt.v1.profileConsentAt'), false)
   assert.deepEqual(loadCollectedPda(), {})
+})
+
+test('50자가 넘는 값은 통화 준비 요청에 실리지 않도록 보관하지 않는다', () => {
+  saveProfileConsent()
+  saveCollectedPda({ 'PDA-006': '수'.repeat(51), 'PDA-009': '여성' })
+  assert.deepEqual(loadCollectedPda(), { 'PDA-009': '여성' })
+})
+
+test('나이대는 생일이 지났는지까지 보고 만 나이로 센다', () => {
+  const today = new Date(2026, 2, 11)
+  assert.equal(ageGroup('1966.03.12', today), '50대')
+  assert.equal(ageGroup('1966.03.11', today), '60대')
+  assert.equal(ageGroup('2020.01.01', today), null)
+})
+
+test('시나리오 요청에는 동의했을 때만 나이대와 아는 항목의 코드를 담고 값은 담지 않는다', () => {
+  saveProfile({ name: '홍길동', birth: '1965.03.12' })
+  saveCollectedPda({ 'PDA-006': '수원시' })
+  assert.deepEqual(scenarioRequest(), {})
+  saveProfileConsent()
+  saveCollectedPda({ 'PDA-006': '수원시' })
+  const request = scenarioRequest()
+  assert.deepEqual(request.knownPda, ['PDA-001', 'PDA-003', 'PDA-006'])
+  assert.match(request.ageGroup ?? '', /^[1-9]0대$/)
+  assert.equal(JSON.stringify(request).includes('수원시'), false)
+  clearProfile()
+  assert.deepEqual(scenarioRequest(), {})
 })
