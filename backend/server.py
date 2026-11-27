@@ -15,12 +15,10 @@ from livekit import api
 from livekit.protocol.agent_dispatch import RoomAgentDispatch
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from models import (ConnectionRequest, ConnectionResponse, FinishRequest, RecordingAccess, RecordStatus,
-                    LiveConnectionStatus, ReconnectRequest, ReconnectAccepted)
-from live_connection import ConnectionConflict, LiveConnectionStore
+from models import ConnectionRequest, ConnectionResponse, FinishRequest, RecordingAccess, RecordStatus
 from record_store import RecordStore, read_json, unix_ms, write_json
-from scenario_store import ScenarioStore
-from settings import BACKEND, OWN_AGENT_NAME, Settings
+from scenario_store import ScenarioStore, with_profile
+from settings import BACKEND, Settings
 
 
 logger = logging.getLogger("voicephishing.server")
@@ -48,8 +46,7 @@ class RequestGuard:
         path = scope["path"]
         if scope["method"] == "POST":
             preparation = path in ("/api/livekit/token", "/api/training")
-            json_required = (preparation or path.endswith("/finish")
-                             or path.endswith("/connection/retry"))
+            json_required = preparation or path.endswith("/finish")
             if json_required and not headers.get(b"content-type", b"").lower().startswith(b"application/json"):
                 return await JSONResponse({"error": "JSON 요청이 필요합니다."}, status_code=415)(scope, receive, no_cache)
             limit = 1024 if preparation else 256000
@@ -93,7 +90,6 @@ def create_app(settings: Settings | None = None, *, analyzer=None, behavior_anal
     settings = settings or Settings.from_env()
     store = RecordStore(settings, analyzer=analyzer, behavior_analyzer=behavior_analyzer)
     scenarios = scenarios or ScenarioStore(settings)
-    connections = LiveConnectionStore(store)
     filling = None
 
     def refill_scenarios():
@@ -164,8 +160,8 @@ def create_app(settings: Settings | None = None, *, analyzer=None, behavior_anal
         if scenario is None:
             logger.warning("입장권 요청 거절: 저장된 시나리오가 없음 (%s)", body.scenarioId)
             raise HTTPException(404, "시나리오를 찾을 수 없습니다.")
-        # my-agent로 보내면 전사를 앱이 모아 /finish로 보낸다. 자체 에이전트면 에이전트가 capture.json을 쓴다.
-        return await store.create(body, scenario, client_capture=settings.agent_name != OWN_AGENT_NAME)
+        # my-agent는 prompts·structured_output으로 대화한다. 이름·생년월일은 지시문 맨 앞에 붙여 넘긴다.
+        return await store.create(body, scenario, with_profile(scenario, body.profile))
 
     async def issue(training_id, record_token):
         directory = store.directory(training_id)
@@ -185,7 +181,7 @@ def create_app(settings: Settings | None = None, *, analyzer=None, behavior_anal
             except Exception as error:
                 logger.warning("LiveKit 방 만들기 실패 (%s: %s), 통화 기록 %s", type(error).__name__, error, training_id)
                 raise HTTPException(503, "통화 방을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.") from error
-            await asyncio.to_thread(write_json, room_path, {"roomName": room, "createdAtUnixMs": unix_ms()})
+            await asyncio.to_thread(write_json, room_path, {"roomName": room})
             token = (api.AccessToken(settings.livekit_api_key, settings.livekit_api_secret)
                      .with_identity(participant).with_ttl(timedelta(minutes=5))
                      .with_grants(api.VideoGrants(room_join=True, room=room, can_publish=True,
@@ -237,18 +233,6 @@ def create_app(settings: Settings | None = None, *, analyzer=None, behavior_anal
     @app.post("/api/training/{training_id}/retry", status_code=202, response_model=RecordStatus)
     async def retry(training_id: UUID, _session: Annotated[dict, Depends(authorized)]):
         return await store.status(str(training_id), retry=True)
-
-    @app.get("/api/training/{training_id}/connection", response_model=LiveConnectionStatus)
-    async def connection_status(training_id: UUID, session: Annotated[dict, Depends(authorized)]):
-        return await connections.status(str(training_id), session)
-
-    @app.post("/api/training/{training_id}/connection/retry", status_code=202, response_model=ReconnectAccepted)
-    async def reconnect(training_id: UUID, body: ReconnectRequest, session: Annotated[dict, Depends(authorized)]):
-        try:
-            await connections.reconnect(str(training_id), session, body)
-        except ConnectionConflict as error:
-            raise HTTPException(409, str(error)) from error
-        return {"status": "accepted", "requestId": body.requestId}
 
     return app
 

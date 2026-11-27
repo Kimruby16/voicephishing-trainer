@@ -3,13 +3,13 @@ import { useLocation, useNavigate } from 'react-router'
 import { DisconnectReason, ParticipantEvent, Room, RoomEvent, Track } from 'livekit-client'
 import { mockScenario } from '../mocks/scenario.ts'
 import { saveResult } from '../lib/resultStorage.ts'
+import { loadProfile, loadProfileConsent } from '../lib/settingsStorage.ts'
 import { loadRingingScenario } from '../lib/callSchedule.ts'
 import { canRetryEvaluation, isEvaluating, toResult } from '../lib/trainingResult.ts'
 import { isNative, onRealCall, releaseLockScreen, stopRinging } from '../lib/native.ts'
 import {
   cancelTraining,
   finishTraining,
-  getConnection,
   getTraining,
   prepareTraining,
   requestToken,
@@ -17,7 +17,6 @@ import {
   serverNow,
   type ButtonPress,
   type CaptureTurn,
-  type ConnectionStatus,
   type FinishBody,
   type NextScenario,
   type RecordingAccess,
@@ -33,7 +32,6 @@ const CALL_NOTICE_SRC = '/assets/audio/call-notice.mp3'
 const CALL_NOTICE_DELAY_MS = 3000
 // 재생을 시작한 뒤 끝났다는 신호가 오지 않아도 이 시간이 지나면 넘어간다 (음성 약 3.2초)
 const CALL_NOTICE_MAX_MS = 8000
-const CONNECTION_POLL_MS = 1000
 const RESULT_POLL_MS = 2000
 // 결과 조회가 연속으로 이만큼(약 30초) 실패하면 기다리지 않고 다시 시도할 수 있게 한다.
 const RESULT_POLL_FAILURES = 15
@@ -42,11 +40,12 @@ const FINISH_RETRY_MS = 1000
 const MAX_CALL_MS = 7.5 * 60_000
 const MAX_CAPTURE_TURNS = 500
 const MAX_TURN_CHARS = 4000
-// AI가 통화를 끝냈다는 신호의 topic (backend/agent.py CALL_END_TOPIC)
-const CALL_END_TOPIC = 'call-end'
 
 // scenario: 홈에서 시작할 때 서버에서 받아 온 시나리오. 없으면(알림으로 연 예약 전화) 예약할 때 받아 둔 시나리오.
 export type TrainingStartState = { startTraining: true; scenario?: NextScenario }
+
+// 동의하고 입력한 이름·생년월일. 동의하지 않았으면 서버에 보내지 않는다.
+const consentedProfile = () => (loadProfileConsent() ? loadProfile() : null)
 
 // 실제 통화(LiveKit 방)와 기록에 필요한 값. 화면에 그리지 않으므로 ref에 둔다.
 type LiveCall = {
@@ -54,7 +53,7 @@ type LiveCall = {
   clock: ServerClock
   access: RecordingAccess
   joined: boolean
-  // 에이전트 음성이 구독되거나 연결 상태가 connected가 된 뒤에만 버튼 입력을 받는다.
+  // 상대 음성 트랙을 구독한 뒤에만 버튼 입력을 받는다.
   agentReady: boolean
   buttons: ButtonPress[]
   startedAtUnixMs: number | null
@@ -87,7 +86,6 @@ export function useTrainingFlow() {
   // 끊을 때 보낸 종료 정보(/finish)가 서버에 저장됐는지. 저장돼야 결과를 기다릴 수 있다.
   const [finishState, setFinishState] = useState<'sending' | 'sent' | 'failed' | null>(null)
   const [access, setAccess] = useState<RecordingAccess | null>(null)
-  const [connection, setConnection] = useState<ConnectionStatus | null>(null)
   const [callError, setCallError] = useState<string | null>(null)
   const callRef = useRef<LiveCall | null>(null)
   const accepting = useRef(false)
@@ -121,7 +119,7 @@ export function useTrainingFlow() {
   useEffect(() => {
     if (!incoming) return
     const shownAt = performance.now()
-    const promise = prepareTraining(scenario.id)
+    const promise = prepareTraining(scenario.id, consentedProfile())
     prepared.current = promise
     promise.then(
       () => console.info('[timing]', '수신 화면 → 기록 준비', Math.round(performance.now() - shownAt)),
@@ -138,7 +136,7 @@ export function useTrainingFlow() {
     setSession((prev) => (prev ? { ...prev, phase: next } : prev))
   }, [])
 
-  // 앱에서 받은 전사를 종료 정보에 담아 저장한다. 자체 에이전트는 종료 파일을 보고 전사를 따로 저장한다.
+  // 앱에서 받은 전사를 종료 정보에 담아 저장한다.
   const endCall = useCallback(async (endReason: EndReason, showNotice: boolean) => {
     const call = callRef.current
     if (!call && !accepting.current) return
@@ -148,6 +146,8 @@ export function useTrainingFlow() {
     const shouldFinish = call && (call.joined || call.agentReady || endReason === 'completed')
     setPhase(showNotice && shouldFinish ? 'ended' : 'paused')
     if (!call) return
+    // 전사는 call에 다 모였으니 바로 나간다. /finish가 늦어도 상대 음성·마이크가 이어지지 않는다.
+    void call.room.disconnect()
     if (shouldFinish) {
       setFinishState('sending')
       const body: FinishBody = {
@@ -179,35 +179,7 @@ export function useTrainingFlow() {
       }
       setFinishState(sent ? 'sent' : 'failed')
     }
-    void call.room.disconnect()
   }, [setPhase])
-
-  // 통화 중: 에이전트·Gemini 연결 상태를 약 1초마다 확인한다.
-  useEffect(() => {
-    if (phase !== 'calling' || !access) return
-    let stopped = false
-    const poll = async () => {
-      try {
-        const status = await getConnection(access)
-        const call = callRef.current
-        if (stopped || call?.access !== access) return
-        if (status.status === 'ended') {
-          void endCall(status.endReason ?? 'interrupted', true)
-          return
-        }
-        if (status.status === 'connected') call.agentReady = true
-        setConnection(status)
-      } catch {
-        // 한 번 실패는 넘기고 다음 조회에서 다시 확인한다.
-      }
-    }
-    void poll()
-    const timer = setInterval(poll, CONNECTION_POLL_MS)
-    return () => {
-      stopped = true
-      clearInterval(timer)
-    }
-  }, [phase, access, endCall])
 
   // 종료 안내가 끝나면 분석 화면으로 넘어간다.
   useEffect(() => {
@@ -326,7 +298,7 @@ export function useTrainingFlow() {
       console.info('[scenario] 이번 통화 시나리오', scenario.id, '발신 번호', scenario.callerName)
       // 미리 만들기가 실패했거나 없으면 지금 만든다.
       const prefetched = await pending?.catch(() => null)
-      const recording = prefetched ?? await prepareTraining(scenario.id)
+      const recording = prefetched ?? await prepareTraining(scenario.id, consentedProfile())
       mark(prefetched ? '기록 준비 (미리 받음)' : '기록 준비 (지금 받음)')
       if (!accepting.current) {
         void cancelTraining(recording).catch(() => {})
@@ -352,16 +324,13 @@ export function useTrainingFlow() {
         // 접속한 때부터 잰다. 그사이 끝났거나 화면을 떠났으면 callRef가 바뀌어 아무것도 하지 않는다.
         setTimeout(() => { if (callRef.current === call) void endCall('completed', true) }, MAX_CALL_MS)
       })
-      room.on(RoomEvent.Disconnected, async (reason) => {
+      room.on(RoomEvent.Disconnected, (reason) => {
         if (callRef.current !== call || !call.joined) return
         if (reason === DisconnectReason.ROOM_DELETED) {
           void endCall('completed', true)
           return
         }
-        const status = await getConnection(call.access).catch(() => null)
-        if (callRef.current === call) {
-          void endCall(status?.endReason === 'completed' ? 'completed' : 'interrupted', true)
-        }
+        void endCall('interrupted', true)
       })
       room.on(RoomEvent.ParticipantConnected, () => mark('에이전트 입장'))
       room.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
@@ -374,10 +343,6 @@ export function useTrainingFlow() {
         }
       })
       room.on(RoomEvent.TrackUnsubscribed, (track) => track.detach().forEach((element) => element.remove()))
-      room.on(RoomEvent.DataReceived, (_payload, _participant, _kind, topic) => {
-        console.info('[call-end] 방에서 데이터 받음 topic=', topic)
-        if (topic === CALL_END_TOPIC && callRef.current === call) void endCall('completed', true)
-      })
       // shortcut: 말하기 감지는 서버 음량 기준이라 VAD보다 거칠다. 평가 시각이 어긋나면 my-agent 쪽 VAD로 올린다.
       room.localParticipant.on(ParticipantEvent.IsSpeakingChanged, (isSpeaking) => {
         const atMs = elapsedMs()
@@ -444,7 +409,7 @@ export function useTrainingFlow() {
 
   const hangUp = () => { void endCall('trainee_hangup', true) }
 
-  // 훈련 그만두기(뒤로가기 확인 창·재연결 실패 창·실제 전화 수신)는 중단 화면으로 간다.
+  // 훈련 그만두기(뒤로가기 확인 창·실제 전화 수신)는 중단 화면으로 간다.
   const quit = useCallback(() => { void endCall('interrupted', false) }, [endCall])
 
   // 앱: 훈련 통화 중에 실제 전화가 오면 훈련을 그만둔다.
@@ -496,7 +461,6 @@ export function useTrainingFlow() {
     endedAt,
     result,
     retryable,
-    connection,
     callError,
     accept,
     hangUp,

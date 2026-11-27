@@ -2,7 +2,7 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, StrictBool, StrictInt, computed_field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, StrictBool, StrictInt, model_validator
 
 EndReason = Literal["completed", "trainee_hangup", "interrupted", "error"]
 Milliseconds = Annotated[StrictInt, Field(ge=0)]
@@ -18,11 +18,19 @@ class ClientInfo(InputModel):
     platform: Literal["android", "web"]
 
 
+# 동의한 훈련자의 이름·생년월일. 앱의 formatBirth 모양(1965.03.12)으로 온다.
+class Profile(InputModel):
+    name: str = Field(min_length=1, max_length=20)
+    birth: str = Field(pattern=r"^\d{4}\.(0[1-9]|1[0-2])\.(0[1-9]|[12]\d|3[01])$")
+
+
 class ConnectionRequest(InputModel):
     # 예약할 때 받은 시나리오 ID. 저장된 instruction이 있는지는 서버가 확인한다.
     scenarioId: str = Field(pattern=r"^[a-z0-9-]{1,64}$")
     userId: UUID | None = None
     client: ClientInfo | None = None
+    # 동의하지 않았거나 입력하지 않았으면 없다. 있으면 통화 지시문에 넣는다.
+    profile: Profile | None = None
 
 
 class RecordingAccess(BaseModel):
@@ -361,6 +369,8 @@ class TrainingRecord(BaseModel):
     redFlagEvents: list[RedFlagEvent] = Field(default_factory=list)
     capture: CaptureInfo
     evaluation: Evaluation | None = None
+    # 생년월일을 캐내는 시나리오에서 훈련자가 진짜 생년월일을 말했는지. 비교하지 않았으면 None.
+    birthDisclosed: bool | None = None
 
 
 class LegacyRecord(BaseModel):
@@ -374,47 +384,3 @@ class RecordStatus(BaseModel):
     record: TrainingRecord | LegacyRecord | None = None
     error: str | None = None
     code: str | None = None
-
-
-class LiveConnectionStatus(BaseModel):
-    status: Literal["connecting", "connected", "reconnecting", "retry_exhausted", "unavailable", "ended"]
-    endReason: EndReason | None = None
-    attempt: Annotated[StrictInt, Field(ge=0, le=3)] = 0
-    retryMode: Literal["automatic", "manual"] = "automatic"
-    maxAttempts: Literal[1, 3] = 3
-    outageId: UUID | None = None
-    updatedAtUnixMs: Milliseconds
-    heartbeatAtUnixMs: Milliseconds
-    nextRetryAtUnixMs: Milliseconds | None = None
-    canRetry: bool = False
-    code: str | None = None
-    lastCommandId: UUID | None = None
-
-    @model_validator(mode="after")
-    def check_retry_budget(self):
-        expected = 1 if self.retryMode == "manual" else 3
-        if self.maxAttempts != expected or self.attempt > self.maxAttempts:
-            raise ValueError("Retry mode and attempt budget do not match")
-        return self
-
-    @computed_field
-    @property
-    def failureSource(self) -> Literal["gemini_connection", "agent"] | None:
-        if self.status in ("reconnecting", "retry_exhausted"):
-            return "gemini_connection"
-        return "agent" if self.status == "unavailable" else None
-
-    @computed_field
-    @property
-    def retryTarget(self) -> Literal["gemini"] | None:
-        return "gemini" if self.status in ("reconnecting", "retry_exhausted") else None
-
-
-class ReconnectRequest(InputModel):
-    requestId: UUID
-    outageId: UUID
-
-
-class ReconnectAccepted(BaseModel):
-    status: Literal["accepted"] = "accepted"
-    requestId: UUID
