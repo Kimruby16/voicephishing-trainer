@@ -119,6 +119,12 @@ class GeminiAnalyzer:
         return text
 
 
+def is_timed_utterance(turn):
+    start, end, text = turn["startMs"], turn["endMs"], turn["text"]
+    return (isinstance(text, str) and bool(text.strip()) and type(start) is int and type(end) is int
+            and 0 <= start <= end)
+
+
 def prepare_turns(record):
     """Never infer playback or missing speech boundaries from transcript arrival."""
     issues = set(record["capture"].get("issues", [])) - {
@@ -130,10 +136,8 @@ def prepare_turns(record):
     callers = {caller["callerId"] for caller in record["callers"]}
     turns, seen = [], set()
     for turn in record["turns"]:
-        start, end = turn["startMs"], turn["endMs"]
         if (turn["seq"] in seen or turn["speaker"] not in callers | {"trainee"}
-                or not isinstance(turn["text"], str) or not turn["text"].strip()
-                or type(start) is not int or type(end) is not int or start < 0 or end < start):
+                or not is_timed_utterance(turn)):
             raise EvaluationFailure("evaluation_input_incomplete", "전사·발화 시간을 확인한 후 다시 평가해 주세요.")
         seen.add(turn["seq"])
         turns.append({key: turn[key] for key in ("seq", "speaker", "text", "startMs", "endMs")})
@@ -142,11 +146,30 @@ def prepare_turns(record):
     return sorted(turns, key=lambda turn: (turn["startMs"], turn["seq"]))
 
 
-def caller_window_ends(record, turns):
+def call_duration_ms(record):
     call = record["call"]
     started = datetime.fromisoformat(call["startedAt"].replace("Z", "+00:00"))
     ended = datetime.fromisoformat(call["endedAt"].replace("Z", "+00:00"))
-    duration = round((ended - started).total_seconds() * 1000)
+    return round((ended - started).total_seconds() * 1000)
+
+
+def manual_hangup_response_score(record):
+    """Credit a trainee hangup once a caller utterance is recorded within the call."""
+    if record["call"]["endReason"] != "trainee_hangup":
+        return None
+    try:
+        duration = call_duration_ms(record)
+    except (KeyError, ValueError, TypeError):
+        return None
+    callers = {caller["callerId"] for caller in record["callers"]}
+    if any(turn["speaker"] in callers and is_timed_utterance(turn)
+           and turn["startMs"] < turn["endMs"] <= duration for turn in record["turns"]):
+        return 60
+    return None
+
+
+def caller_window_ends(record, turns):
+    duration = call_duration_ms(record)
     if duration < max(turn["startMs"] for turn in turns):
         raise ValueError("Call ends before a recorded utterance")
     callers = [turn for turn in turns if turn["speaker"] != "trainee"]
@@ -265,13 +288,11 @@ def validate_and_score(record, output):
             target["recognitionEventIds"].append(signal["eventId"])
     total = len(targets)
     found = sum(target["found"] for target in targets.values())
-    marked_and_hung_up = record["call"]["endReason"] == "trainee_hangup" and any(
-        signal["source"] == "button" and signal["matchedSeq"] is not None for signal in signals)
     try:
         score = ratio_score(40, found, total)
-        behavior_score = max((30 if signal["kind"] == "suspicion" else 60 for signal in speech.values()), default=0)
-        if marked_and_hung_up:
-            behavior_score = 60
+        behavior_score = manual_hangup_response_score(record)
+        if behavior_score is None:
+            behavior_score = max((30 if signal["kind"] == "suspicion" else 60 for signal in speech.values()), default=0)
         total_score = sum_scores((score, 40), (behavior_score, 60))
     except ScoreCalculationError as error:
         raise EvaluationFailure("evaluation_calculation_error", str(error)) from error

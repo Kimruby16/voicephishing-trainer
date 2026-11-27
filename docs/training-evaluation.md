@@ -35,12 +35,15 @@ npm run dev
 | 요청 | 용도 |
 |---|---|
 | `GET /api/health` | API 응답 확인 |
-| `POST /api/livekit/token` | 방 접속 토큰과 기록 접근 정보 발급 |
+| `POST /api/training` | 수신 화면에서 기록과 에이전트에 넘길 값을 미리 만들고 기록 접근 정보 발급 |
+| `POST /api/training/{id}/token` | 받기 뒤 방을 만들고 에이전트를 부른 뒤 방 접속 토큰 발급 |
+| `POST /api/training/{id}/cancel` | 받지 않은 전화의 준비 기록 삭제 |
+| `POST /api/livekit/token` | 이전 앱용. 준비와 토큰 발급을 한 요청으로 처리 |
 | `POST /api/training/{id}/finish` | 종료 시각·사유·버튼 원본·전사 저장 |
 | `GET /api/training/{id}` | 기록·평가 상태와 JSON 조회 |
 | `POST /api/training/{id}/retry` | 기록·평가 처리 재시도 |
 
-기록 API에는 토큰 응답의 `recording.recordToken`을 `Authorization: Bearer ...`로 전달한다. 전체 요청·응답 스키마는 `/openapi.json`에서 확인한다.
+기록 API에는 준비 응답(또는 토큰 응답의 `recording`)의 `recordToken`을 `Authorization: Bearer ...`로 전달한다. 전체 요청·응답 스키마는 `/openapi.json`에서 확인한다.
 
 버튼 원본은 `{eventId, pressedAtUnixMs}`이며, 기기 시계는 토큰 응답의 `serverTimeUnixMs`로 보정하고 `clockUncertaintyMs`를 남긴다. `/finish`의 재전송 본문은 최초 요청과 같아야 한다.
 
@@ -57,8 +60,8 @@ npm run dev
 비율 점수는 소수점 한 자리로 반올림한다. 성공 수는 전체 수를 초과할 수 없으며 잘못된 건수·범위 밖 점수는 계산 오류다. 모델은 근거를 추출하고 서버가 점수를 계산한다.
 
 - 실행 RF 기준은 [rf_rules.md](../backend/rf_rules.md)에 있다. `rf-v4`는 위험 발언 시작부터 다음 발신자 발언이 시작되기 직전까지 버튼과 음성 반응을 인정한다. 마지막 발언은 통화 종료 시각까지 인정한다. 한 발언에 위험 신호가 여러 개여도 탐지 1건이고, 반응은 가장 최근에 시작한 위험 발언 하나에 연결한다. 같은 요구의 반복과 중복 반응은 추가 가산하지 않는다. 오탐은 기록하고 별도 감점하지 않는다.
-- 위험 요구를 명확히 거절하거나, 공식 경로로 직접 확인하겠다고 말하거나, 의심 상황에서 통화를 끊겠다고 말하면 안전 행동으로 인정한다. 위험 발언을 버튼으로 표시한 뒤 직접 전화를 끊어도 인정한다. 통화 전체에서 가장 높은 대응 점수 하나를 적용한다.
-- 탐지 대상이 0건이면 `scoreStatus=no_targets`이고 탐지 점수와 총점은 `null`이다. 산정된 대응행동 점수는 `responseBehaviorScore`에 남는다. 기록이나 평가 오류의 미확인 점수는 `null`이며, 일시 오류에는 다시 평가하기를 제공한다.
+- 위험 요구를 명확히 거절하거나, 공식 경로로 직접 확인하겠다고 말하거나, 의심 상황에서 통화를 끊겠다고 말하면 안전 행동으로 인정한다. 훈련자가 직접 전화를 끊은 경우, 첫 인사를 포함해 통화 종료까지 발신자 발언이 한 단위 이상 전사와 시각으로 확인되면 의심 버튼 사용과 관계없이 대응행동 60점을 준다. 통화 전체에서 가장 높은 대응 점수 하나를 적용한다.
+- 탐지 대상이 0건이면 `scoreStatus=no_targets`이고 탐지 점수와 총점은 `null`이다. 산정된 대응행동 점수는 `responseBehaviorScore`에 남는다. 직접 종료로 확정된 대응행동 점수는 탐지 분석에 실패해도 보존한다. 기록이나 평가 오류의 미확인 점수는 `null`이며, 일시 오류에는 다시 평가하기를 제공한다.
 
 `evaluation.status`는 평가 진행 상태다. `score`는 탐지 40점, `responseBehaviorScore`는 대응행동 60점, `totalScore`는 100점 합계다. 이전 버전 기록에서는 `responseBehavior`에 별도 평가 세부 결과가 저장된다. 완료된 과거 기록은 조회 시 기존 결과를 반환한다.
 

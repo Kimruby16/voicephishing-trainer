@@ -12,7 +12,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from models import Evaluation, FinishRequest, ResponseBehaviorEvaluation, TrainingRecord
-from evaluation import EvaluationFailure, GeminiAnalyzer, prepare_turns, validate_and_score
+from evaluation import EvaluationFailure, GeminiAnalyzer, manual_hangup_response_score, prepare_turns, validate_and_score
 from response_behavior import (GeminiBehaviorAnalyzer, combine_behavior, component_error,
                                evaluate_behavior_components, prepare_behavior_input, total_score)
 from scoring import ScoreCalculationError
@@ -92,16 +92,44 @@ class RecordStore:
         return directory
 
     # scenario: 이 통화의 시나리오 파일. 기록에는 실제 수법·발신 번호가 남는다.
-    async def create(self, request, scenario):
+    # prompts: with_profile로 이름·생년월일을 붙인 지시문.
+    async def create(self, request, scenario, prompts):
         training_id, token = str(uuid4()), secrets.token_hex(32)
         # profile·birthUse: 생년월일을 캐내는 시나리오에서 훈련자가 진짜 생년월일을 말했는지 비교할 때 쓴다.
+        # jobMetadata: 받기 뒤 방을 만들 때 에이전트에 넘길 값. 수신 화면에서 미리 만들어 둔다.
         session = {"trainingId": training_id, "userId": str(request.userId or uuid4()),
                    "client": request.client.model_dump() if request.client else None,
                    "scenario": scenario_info(scenario), "caller": caller_info(scenario), "tokenHash": digest(token),
                    "profile": request.profile.model_dump() if request.profile else None,
-                   "birthUse": scenario.get("birthUse", "target"), "createdAtUnixMs": unix_ms()}
+                   "birthUse": scenario.get("birthUse", "target"), "createdAtUnixMs": unix_ms(),
+                   "jobMetadata": json.dumps({"scenarioId": request.scenarioId, "trainingId": training_id,
+                                              "prompts": prompts, "structured_output": scenario["structured_output"]})}
         await asyncio.to_thread(write_json, self.directory(training_id) / "session.json", session)
         return training_id, token
+
+    async def cancel(self, training_id):
+        directory = self.directory(training_id)
+        path = directory / "session.json"
+
+        def remove_record():
+            session = read_json(path)
+            if session is None:
+                raise FileNotFoundError(path)
+            # 이전 버전은 입장권을 발급할 때 room.json을 남기지 않았다.
+            if ("jobMetadata" not in session or (directory / "room.json").exists()
+                    or (directory / "finish.json").exists()):
+                raise ValueError("이미 시작한 훈련입니다.")
+            remove_json(path)
+            try:
+                _sharing_retry(directory.rmdir)
+            except OSError:
+                write_json(path, session)
+                raise
+
+        async with self.locks.setdefault(training_id, asyncio.Lock()):
+            await asyncio.to_thread(remove_record)
+        # 지운 기록은 다시 쓰이지 않으므로 받지 않은 전화마다 잠금이 쌓이지 않게 뺀다.
+        self.locks.pop(training_id, None)
 
     async def authorize(self, training_id, authorization):
         if not authorization or not authorization.startswith("Bearer "):
@@ -129,6 +157,9 @@ class RecordStore:
         directory = self.directory(training_id)
         payload = request.model_dump(mode="json", exclude={"capture"})
         async with self.locks.setdefault(training_id, asyncio.Lock()):
+            # 인증 직후 취소된 훈련의 디렉터리를 다시 만들지 않는다.
+            if not await asyncio.to_thread((directory / "session.json").exists):
+                raise FileNotFoundError(directory / "session.json")
             existing = await asyncio.to_thread(read_json, directory / "finish.json")
             if existing is not None and existing != payload:
                 raise ValueError("이미 다른 종료 기록이 저장되어 있습니다.")
@@ -166,9 +197,12 @@ class RecordStore:
             session = await asyncio.to_thread(read_json, directory / "session.json")
             finished = await asyncio.to_thread(read_json, directory / "finish.json")
             result = build_record(session, source, finished)
+            response_score = manual_hangup_response_score(result)
+            result["evaluation"]["responseBehaviorScore"] = response_score
             if not self.analyzer.configured:
                 result["evaluation"] = Evaluation(status="not_configured", scoreStatus="unavailable",
-                    code="evaluation_not_configured", error="서버의 평가 모델 설정을 확인해 주세요.").model_dump(mode="json")
+                    code="evaluation_not_configured", error="서버의 평가 모델 설정을 확인해 주세요.",
+                    responseBehaviorScore=response_score).model_dump(mode="json")
             await asyncio.to_thread(write_json, directory / "record.json", result)
             if result["evaluation"]["status"] == "not_started":
                 self.schedule_evaluation(training_id)
@@ -268,9 +302,12 @@ class RecordStore:
             return  # Duplicate finish/retry/poll never spends another analysis call.
         started, clock = unix_ms(), time.monotonic()
         previous = record["evaluation"]
+        response_score = manual_hangup_response_score(record)
+        if response_score is None:
+            response_score = previous.get("responseBehaviorScore")
         state = Evaluation(status="processing", model=self.settings.evaluation_model,
                            startedAt=iso_time(started), responseBehavior=previous.get("responseBehavior"),
-                           responseBehaviorScore=previous.get("responseBehaviorScore")).model_dump(mode="json")
+                           responseBehaviorScore=response_score).model_dump(mode="json")
         record["evaluation"] = state
         await asyncio.to_thread(write_json, path, record)
         try:
