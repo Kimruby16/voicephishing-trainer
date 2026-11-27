@@ -14,6 +14,10 @@ from livekit.agents.vad import VADEventType
 from record_store import read_json, write_json
 
 
+def finite(value):
+    return value if type(value) in (int, float) and math.isfinite(value) else None
+
+
 class TrainingCapture:
     def __init__(self, directory, room, participant, vad):
         self.directory, self.room, self.participant, self.vad = directory, room, participant, vad
@@ -27,6 +31,8 @@ class TrainingCapture:
         self.audio_streams, self.readers, self.monitors = [], [], []
         self.track_ids = set()
         self.caller_spoke = False
+        self.caller_playout = None
+        self.interrupted_playout_text = None
         self.finishing, self.closed, self.dirty = False, False, False
         self.flush_stop = asyncio.Event()
         self.flush_task = asyncio.create_task(self._flush_loop())
@@ -69,12 +75,21 @@ class TrainingCapture:
                 return
             if getattr(item, "role", None) == "user":
                 self.accept_input(item.id, item.text_content, True)
+                entry = self.inputs.get(item.id)
+                if entry is not None:
+                    for field in ("started_speaking_at", "stopped_speaking_at"):
+                        value = finite(item.metrics.get(field))
+                        if value is not None:
+                            entry[field] = value
+                            self.dirty = True
             elif getattr(item, "role", None) == "assistant":
-                def finite(value):
-                    return value if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) else None
+                text = item.text_content
+                played_prefix = bool(item.interrupted and text and text == self.interrupted_playout_text)
                 self.outputs[item.id] = {"id": item.id, "text": item.text_content,
                     "start": finite(item.metrics.get("started_speaking_at")),
-                    "end": finite(item.metrics.get("stopped_speaking_at")), "interrupted": item.interrupted}
+                    "end": finite(item.metrics.get("stopped_speaking_at")), "interrupted": item.interrupted,
+                    "playedPrefixVerified": played_prefix}
+                self.interrupted_playout_text = None
                 self.dirty = True
 
         @session.on("agent_state_changed")
@@ -86,6 +101,17 @@ class TrainingCapture:
         def on_error(_event):
             self.issues.add("live_session_error")
             self.dirty = True
+
+    def attach_caller_playout(self, audio):
+        if audio is not None:
+            self.caller_playout = audio
+            audio.on("playback_finished", self.on_caller_playout)
+
+    def on_caller_playout(self, event):
+        # Compare the SDK chat item to the actual synchronized playout prefix.
+        # An interrupted chat item can otherwise contain text that never played.
+        self.interrupted_playout_text = (
+            event.synchronized_transcript if event.interrupted and event.playback_position > 0 else None)
 
     def accept_input(self, item_id, transcript, final):
         if self.closed or not transcript:
@@ -99,7 +125,7 @@ class TrainingCapture:
         now = self.now_ms()
         # SDK events contain cumulative text; replace by item ID instead of
         # concatenating chunks and duplicating the person's words.
-        self.inputs[item_id] = {"id": item_id, "text": transcript, "final": bool(final),
+        self.inputs[item_id] = {**(existing or {}), "id": item_id, "text": transcript, "final": bool(final),
                                "firstSeenMs": existing["firstSeenMs"] if existing else now, "lastSeenMs": now}
         self.dirty = True
 
@@ -168,18 +194,46 @@ class TrainingCapture:
         assignments = [None] * len(items)
         valid = lambda span: (type(span["startMs"]) is int and span["startMs"] >= 0 and
                               (span["endMs"] is None or span["endMs"] >= span["startMs"]))
-        if len(items) == len(spans) and all(valid(span) for span in spans):
-            # Chronological one-to-one association only. A span occurring after
-            # its transcript is evidence against that association.
-            if all(span["startMs"] <= item["lastSeenMs"] for item, span in zip(items, spans)):
-                assignments = spans
-            else:
-                self.issues.add("trainee_alignment_ambiguous")
-        elif len(items) == 1 and len(spans) > 1 and all(valid(span) for span in spans):
-            if all(span["startMs"] <= items[0]["lastSeenMs"] for span in spans):
-                assignments = [{"startMs": spans[0]["startMs"], "endMs": spans[-1]["endMs"]}]
+        reserved = set()
+        for index, item in enumerate(items):
+            start = self._relative_ms(item.get("started_speaking_at"))
+            end = self._relative_ms(item.get("stopped_speaking_at"))
+            if start is None or end is None or end < start:
+                continue
+            assignments[index] = {"startMs": start, "endMs": end}
+            reserved.update(n for n, span in enumerate(spans) if valid(span)
+                            and span["startMs"] <= end and (span["endMs"] is None or span["endMs"] >= start))
+
+        pending = [(index, item) for index, item in enumerate(items) if assignments[index] is None]
+        if any(previous["lastSeenMs"] >= current["firstSeenMs"]
+               for (_, previous), (_, current) in zip(pending, pending[1:])):
             self.issues.add("trainee_alignment_ambiguous")
-        elif items:
+        elif pending and all(valid(span) for span in spans):
+            # Receipt times delimit candidate groups, never the speech itself.
+            # Leave spans starting after the final receipt in the raw journal.
+            cursor = 0
+            for index, item in pending:
+                cutoff = item["lastSeenMs"]
+                first = cursor
+                while cursor < len(spans) and spans[cursor]["startMs"] <= cutoff:
+                    cursor += 1
+                group = [spans[n] for n in range(first, cursor) if n not in reserved]
+                if len(group) == 1 and group[0]["startMs"] <= item["firstSeenMs"]:
+                    # A start-only Gemini metric can be stamped during response
+                    # processing. It cannot establish a speech boundary by itself.
+                    marker = self._relative_ms(item.get("started_speaking_at"))
+                    conflicts = marker is not None and any(
+                        span is not group[0] and span["endMs"] is not None
+                        and span["startMs"] <= marker <= span["endMs"] for span in spans)
+                    if conflicts:
+                        self.issues.add("trainee_alignment_ambiguous")
+                    else:
+                        assignments[index] = group[0]
+                elif group:
+                    self.issues.add("trainee_alignment_ambiguous")
+                else:
+                    self.issues.add("trainee_timing_missing")
+        elif pending:
             self.issues.add("trainee_timing_missing")
         turns = []
         for item, interval in zip(items, assignments):
@@ -195,21 +249,27 @@ class TrainingCapture:
                           "endMs": span["endMs"] if valid(span) else None} for span in spans)
         return turns
 
+    def _relative_ms(self, value):
+        if finite(value) is None:
+            return None
+        relative = round(value * 1000 - self.started_at_ms)
+        return relative if relative >= 0 else None
+
     def captured_record(self):
         turns = self._input_turns()
         for item in self.outputs.values():
-            timing = []
-            for value in (item["start"], item["end"]):
-                valid = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
-                relative = round(value * 1000 - self.started_at_ms) if valid else None
-                timing.append(relative if relative is not None and relative >= 0 else None)
+            timing = [self._relative_ms(item[field]) for field in ("start", "end")]
             if timing[0] is not None and timing[1] is not None and timing[1] < timing[0]:
                 timing = [None, None]
             if None in timing:
                 self.issues.add("caller_timing_missing")
             if item["interrupted"]:
-                self.issues.add("caller_interrupted_transcript_requires_review")
-            turns.append({"speaker": "C1", "text": item["text"], "startMs": timing[0], "endMs": timing[1]})
+                self.issues.add("caller_interrupted_transcript_synced" if item.get("playedPrefixVerified")
+                                else "caller_interrupted_transcript_requires_review")
+            turn = {"speaker": "C1", "text": item["text"], "startMs": timing[0], "endMs": timing[1]}
+            if item.get("playedPrefixVerified"):
+                turn["playedPrefixVerified"] = True
+            turns.append(turn)
         if self.caller_spoke and not self.outputs:
             self.issues.add("caller_transcript_missing")
         if not self.caller_spoke and not self.outputs:
@@ -249,6 +309,8 @@ class TrainingCapture:
                     monitor.cancel()
                 await asyncio.gather(monitor, return_exceptions=True)
         self.closed = True
+        if self.caller_playout is not None:
+            self.caller_playout.off("playback_finished", self.on_caller_playout)
         self.flush_stop.set()
         await asyncio.gather(self.flush_task, return_exceptions=True)
         try:

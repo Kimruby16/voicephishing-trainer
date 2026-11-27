@@ -19,7 +19,8 @@ class ClientInfo(InputModel):
 
 
 class ConnectionRequest(InputModel):
-    scenarioId: Literal["scenario-prosecutor-01"]
+    # 예약할 때 받은 시나리오 ID. 저장된 instruction이 있는지는 서버가 확인한다.
+    scenarioId: str = Field(pattern=r"^[a-z0-9-]{1,64}$")
     userId: UUID | None = None
     client: ClientInfo | None = None
 
@@ -43,11 +44,32 @@ class RawButton(InputModel):
     pressedAtUnixMs: Milliseconds
 
 
+# my-agent 통화의 전사: 앱이 LiveKit 전사(lk.transcription)를 모아 보낸다. 시각은 startedAtUnixMs 기준 ms.
+class ClientTurn(InputModel):
+    speaker: Literal["C1", "trainee"]
+    text: str | None = Field(max_length=4000)
+    startMs: Milliseconds | None
+    endMs: Milliseconds | None
+
+    @model_validator(mode="after")
+    def check_interval(self):
+        # 저장 후 기록을 만들 때 실패하지 않도록 받을 때 거른다.
+        if self.startMs is not None and self.endMs is not None and self.endMs < self.startMs:
+            raise ValueError("발화 종료 시각이 시작보다 빠릅니다.")
+        return self
+
+
+class ClientCapture(InputModel):
+    startedAtUnixMs: Milliseconds
+    turns: list[ClientTurn] = Field(max_length=500)
+
+
 class FinishRequest(InputModel):
     endReason: EndReason
     endedAtUnixMs: Milliseconds
     buttonPressEvents: list[RawButton] = Field(max_length=2000)
     clockUncertaintyMs: Annotated[FiniteFloat, Field(strict=True, ge=0, le=60000)]
+    capture: ClientCapture | None = None
 
     @model_validator(mode="after")
     def check_buttons(self):
@@ -103,10 +125,10 @@ class ButtonPress(BaseModel):
 class CaptureInfo(BaseModel):
     status: Literal["complete", "partial"]
     issues: list[str]
-    callerTranscript: Literal["gemini-live-output"] = "gemini-live-output"
-    traineeTranscript: Literal["gemini-live-input"] = "gemini-live-input"
-    callerTiming: Literal["agent-playout"] = "agent-playout"
-    traineeTiming: Literal["local-vad"] = "local-vad"
+    callerTranscript: Literal["gemini-live-output", "livekit-transcription"] = "gemini-live-output"
+    traineeTranscript: Literal["gemini-live-input", "livekit-transcription"] = "gemini-live-input"
+    callerTiming: Literal["agent-playout", "client-transcription"] = "agent-playout"
+    traineeTiming: Literal["local-vad", "client-speaking"] = "local-vad"
     buttonClockUncertaintyMs: float
     devicePlaybackVerified: Literal[False] = False
 
@@ -127,10 +149,13 @@ class RedFlagProposal(InputModel):
     evidence: list[Evidence] = Field(min_length=1, max_length=100)
 
 
+RecognitionKind = Literal["suspicion", "verification", "refusal", "termination"]
+
+
 class RecognitionProposal(InputModel):
     seq: Sequence
     quote: str = Field(min_length=1, max_length=20000)
-    kind: Literal["suspicion", "verification", "refusal"]
+    kind: RecognitionKind
 
 
 class AnalysisProposal(InputModel):
@@ -153,7 +178,7 @@ class RecognitionEvent(BaseModel):
     atMs: Milliseconds
     traineeSeq: Sequence | None = None
     quote: str | None = None
-    kind: Literal["suspicion", "verification", "refusal"] | None = None
+    kind: RecognitionKind | None = None
     matchedSeq: Sequence | None = None
     matchedOccurrenceSeq: Sequence | None = None
     outcome: Literal["found", "duplicate", "false_positive"]
@@ -302,14 +327,14 @@ class ResponseBehaviorEvaluation(BaseModel):
 class Evaluation(BaseModel):
     status: Literal["not_started", "processing", "complete", "input_incomplete", "not_configured", "error"] = "not_started"
     scoreStatus: Literal["pending", "scored", "no_targets", "unavailable"] = "pending"
-    ruleVersion: Literal["rf-v1", "rf-v2", "rf-v3"] = "rf-v3"
+    ruleVersion: Literal["rf-v1", "rf-v2", "rf-v3", "rf-v4"] = "rf-v4"
     model: str | None = None
     code: str | None = None
     error: str | None = None
     startedAt: str | None = None
     completedAt: str | None = None
     latencyMs: Milliseconds | None = None
-    recognitionWindowMs: Literal[10000] = 10000
+    recognitionWindowMs: Literal[10000] | None = None
     maxScore: Literal[40] = 40
     score: Annotated[FiniteFloat, Field(ge=0, le=40)] | None = None
     responseBehaviorScore: Annotated[float, Field(ge=0, le=60)] | None = None
@@ -353,6 +378,7 @@ class RecordStatus(BaseModel):
 
 class LiveConnectionStatus(BaseModel):
     status: Literal["connecting", "connected", "reconnecting", "retry_exhausted", "unavailable", "ended"]
+    endReason: EndReason | None = None
     attempt: Annotated[StrictInt, Field(ge=0, le=3)] = 0
     retryMode: Literal["automatic", "manual"] = "automatic"
     maxAttempts: Literal[1, 3] = 3

@@ -32,8 +32,8 @@ Copy-Item .env.example .env                  # .env가 없을 때만; 기존 파
 .\.venv\Scripts\python.exe agent.py dev
 ```
 
-`.env`의 LiveKit URL·API Key·Secret은 같은 프로젝트 값이며, `GOOGLE_API_KEY`도 필요하다.
-API와 에이전트의 `LIVEKIT_AGENT_NAME`을 맞춘다. 둘은 **같은 저장 경로와 호스트 시계**를 사용해야 한다.
+`.env`의 LiveKit URL·API Key·Secret은 같은 프로젝트 값을 쓴다. 자체 음성 에이전트의 Gemini Live에 `GEMINI_API_KEY`를 전달한다. 백엔드의 시나리오 생성과 텍스트 평가는 LiteLLM을 사용하며 모델별 공급자 키를 읽는다.
+`LIVEKIT_AGENT_NAME`이 기본값(`assistant-capstone-2026`, LiveKit Cloud의 my-agent)이면 `agent.py`는 실행하지 않아도 되고, 전사는 앱이 `/finish`의 `capture`로 보낸다. `voicephishing-trainer`로 바꾸면 자체 에이전트로 통화하므로 그때만 `agent.py`를 실행하며, API와 에이전트는 **같은 저장 경로와 호스트 시계**를 사용해야 한다.
 기본 API는 `http://127.0.0.1:3001`, 저장 위치는 `backend/data/training/<trainingId>/record.json`이다.
 **공유 저장 경로당 API 인스턴스 1개·worker 1개로만 운영한다.** `server.py`는 기본 단일 worker이며 직접 Uvicorn을 실행할 때도 `--workers 1`을 사용한다. 같은 저장 경로를 쓰는 API 복제본을 추가하지 않는다.
 LiveKit 에이전트는 위와 같이 별도 프로세스로 실행한다. 통화별 잠금은 API 인스턴스 내부에서만 공유하므로 다중 API 프로세스·서버 간 동시 요청 제어는 지원하지 않는다.
@@ -58,6 +58,22 @@ LiveKit 에이전트는 위와 같이 별도 프로세스로 실행한다. 통�
 버튼 항목은 `eventId`, `pressedAtUnixMs`다. 토큰 응답 `serverTimeUnixMs`와 요청 왕복 중간점으로 시계 차이를 추정하고 절반 RTT를 불확실성으로 남긴다.
 종료 요청은 먼저 디스크에 저장되며, 앱이 방에서 나간 뒤 에이전트의 마지막 전사를 기다려 JSON을 완성한다.
 전체 요청·응답 형식은 실행 중인 서버의 `/openapi.json`에서 확인한다. 별도 Swagger UI는 제공하지 않는다.
+
+## AI 통화 종료
+
+AI가 통화를 마치면 에이전트가 종료 상태를 저장하고 앱에 알린다. 앱은 `/finish`로 종료 시각과 위험 신호 버튼을 전송한 뒤 방을 나간다.
+
+| AI가 끊는 경우 | 방법 (`backend/agent.py`) |
+| --- | --- |
+| Gemini가 끊기로 판단 | LiveKit `EndCallTool`(도구 이름 `end_call`). 생성된 시나리오의 `prompts.default_agent.end_call_tool`(`extra_description`, `end_instructions`)을 적용한다. 마무리 발화 뒤 세션이 닫히면 종료를 기록한다. 세션이 닫히지 않으면 도구 호출 20초 뒤 종료한다. `delete_room=False`, 첫인사 중에는 부를 수 없음(`ignore_on_enter=True`) |
+| AI 말이 작별 인사로 끝남 | Gemini가 인사만 하고 `end_call`을 빠뜨릴 때가 많아서 둔 대비책. AI(`assistant`) 말이 다 재생된 뒤 마지막 문장을 본다 (`is_farewell`) |
+| 7분이 지남 | AI에게 한두 문장으로 마무리하게 하고 끊는다. 마무리 말이 20초 안에 끝나지 않아도 끊는다 |
+
+작별 인사 판단(`is_farewell`): 마지막 문장에 작별 표현(`FAREWELLS`: "통화 감사합니다", "연락드리겠습니다", "수고하십시오" 등)이 있거나, 마지막 문장이 "감사합니다/고맙습니다"로 끝나고 말 전체에 질문(`?`)이 없으면 끊는다. 사용자 말과 사용자에게 끊긴 AI 말은 보지 않는다. 2026-11-21 기록의 AI 말 76개로 확인했을 때 작별로 본 4개가 모두 각 통화의 마지막 말이었다.
+
+에이전트는 `connection.json`에 `status: ended`, `endReason: completed`를 저장하고 LiveKit 데이터 메시지(topic `call-end`)를 보낸 뒤 연결을 닫는다. 앱은 데이터 메시지나 `/api/training/{id}/connection` 조회로 종료를 확인하고 `endReason: completed`를 한 번만 전송한다.
+
+디버깅 로그: 에이전트 터미널의 `[통화 종료]`, 앱 로그(`adb logcat`)의 `[call-end]`·`[notice]`(종료 안내 음성).
 
 ## 재연결 및 프런트 화면 계약
 

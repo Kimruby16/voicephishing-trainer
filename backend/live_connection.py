@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from models import LiveConnectionStatus
 from record_store import read_json, unix_ms, write_json
+from settings import AGENT_FINISH_POLL_MS
 
 STALE_AFTER_MS = 20000
 AGENT_START_TIMEOUT_MS = 30000
@@ -26,8 +27,9 @@ class LiveConnectionStore:
 
     async def status(self, training_id, session):
         directory = self.records.directory(training_id)
-        if await asyncio.to_thread(read_json, directory / "finish.json"):
-            return live_state("ended")
+        finished = await asyncio.to_thread(read_json, directory / "finish.json")
+        if finished:
+            return live_state("ended", endReason=finished.get("endReason"))
         state = await asyncio.to_thread(read_json, directory / "connection.json")
         if state is None:
             waiting = unix_ms() - session["createdAtUnixMs"] <= AGENT_START_TIMEOUT_MS
@@ -64,7 +66,7 @@ class LiveConnectionStore:
 
 class LiveConnectionControl:
     """One controller per job; finishing always takes priority over reconnecting."""
-    def __init__(self, directory, on_end=None, *, poll_seconds=0.25, heartbeat_seconds=5):
+    def __init__(self, directory, on_end=None, *, poll_seconds=AGENT_FINISH_POLL_MS / 1000, heartbeat_seconds=5):
         self.directory, self.on_end = directory, on_end
         self.poll_seconds, self.heartbeat_seconds = poll_seconds, heartbeat_seconds
         self.state = live_state("connecting")
@@ -92,6 +94,14 @@ class LiveConnectionControl:
     async def ended(self):
         return self.stopped.is_set() or await asyncio.to_thread(
             lambda: (self.directory / "finish.json").exists())
+
+    async def complete(self):
+        if await self.ended():
+            return False
+        self.stopped.set()
+        self.retry_requested.set()
+        await self.update("ended", endReason="completed")
+        return True
 
     async def delay(self, seconds):
         try:

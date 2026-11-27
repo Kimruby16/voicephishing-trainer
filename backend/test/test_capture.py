@@ -72,12 +72,72 @@ class CaptureTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(result["turns"][0]["endMs"])
         self.assertIn("trainee_timing_missing", result["issues"])
 
-    async def test_ambiguous_multiple_intervals_remain_explicit(self):
+    async def test_multiple_intervals_before_delayed_receipt_are_ambiguous(self):
         self.capture.accept_input("U1", "입력 전사", True)
+        self.session.emit("conversation_item_added", SimpleNamespace(item=llm.ChatMessage(
+            id="U1", role="user", content=["입력 전사"], metrics={"started_speaking_at": 1003.5})))
+        self.capture.now_ms.return_value = 5500
+        self.capture.accept_input("U2", "두 번째 전사", True)
+        self.output()
         self.capture.speech = [{"startMs": 1000, "endMs": 2000}, {"startMs": 3000, "endMs": 4000}]
         result = self.capture.captured_record()
         self.assertIn("trainee_alignment_ambiguous", result["issues"])
-        self.assertEqual((result["turns"][0]["startMs"], result["turns"][0]["endMs"]), (1000, 4000))
+        self.assertEqual([(t["text"], t["startMs"], t["endMs"]) for t in result["turns"][:2]],
+                         [("입력 전사", None, None), ("두 번째 전사", None, None)])
+
+    async def test_delayed_item_metrics_survive_duplicate_text_and_overlapping_caller(self):
+        self.capture.speech = [{"startMs": 1200, "endMs": 1800}, {"startMs": 2200, "endMs": 2600}]
+        self.output()
+        for item_id, metrics in [
+            ("U2", {"started_speaking_at": 1002.3}),
+            ("U1", {"started_speaking_at": 1001.25, "stopped_speaking_at": 1001.75}),
+        ]:
+            self.capture.accept_input(item_id, item_id, True)
+            self.session.emit("conversation_item_added", SimpleNamespace(item=llm.ChatMessage(
+                id=item_id, role="user", content=[item_id], metrics=metrics)))
+        await self.capture.finish(self.session)
+        result = read_json(self.path / "capture.json")
+        self.assertEqual(result["issues"], [])
+        actual = {t["text"]: (t["speaker"], t["startMs"], t["endMs"]) for t in result["turns"]}
+        self.assertEqual(actual, {"U1": ("trainee", 1250, 1750), "U2": ("trainee", 2200, 2600),
+                                  "발신자 원문": ("C1", 1000, 2000)})
+
+    async def test_two_items_claiming_one_vad_interval_keep_nullable_times(self):
+        self.capture.speech = [{"startMs": 1000, "endMs": 2000}]
+        for item_id in ("U1", "U2"):
+            self.session.emit("conversation_item_added", SimpleNamespace(item=llm.ChatMessage(
+                id=item_id, role="user", content=[item_id], metrics={"started_speaking_at": 1001.5})))
+        turns = self.capture._input_turns()
+        self.assertEqual([(t["startMs"], t["endMs"]) for t in turns], [(None, None), (None, None)])
+        self.assertIn("trainee_alignment_ambiguous", self.capture.issues)
+
+    async def test_nine_transcripts_and_untranscribed_speech_at_hangup(self):
+        expected = []
+        for index in range(9):
+            start = 2000 + index * 20000
+            self.capture.now_ms.return_value = start + 1500
+            self.capture.accept_input(f"U{index}", f"응답 {index}", True)
+            self.capture.speech.append({"startMs": start, "endMs": start + 1000})
+            expected.append((start, start + 1000))
+        self.capture.speech.append({"startMs": 201800, "endMs": 203200})
+        self.output()
+        await self.capture.finish(self.session)
+        result = read_json(self.path / "capture.json")
+        turns = [turn for turn in result["turns"] if turn["speaker"] == "trainee"]
+        self.assertEqual([(turn["startMs"], turn["endMs"]) for turn in turns], expected)
+        self.assertEqual(result["issues"], [])
+        journal = read_json(self.path / "transcript-events.json")
+        self.assertEqual(journal["speechIntervals"], self.capture.speech)
+
+    async def test_empty_window_keeps_other_turns_measured(self):
+        self.capture.now_ms.side_effect = [2000, 4000, 6000]
+        for index in range(3):
+            self.capture.accept_input(f"U{index}", f"응답 {index}", True)
+        self.capture.speech = [{"startMs": 1000, "endMs": 1500}, {"startMs": 4500, "endMs": 6100}]
+        turns = self.capture._input_turns()
+        self.assertEqual([(turn["startMs"], turn["endMs"]) for turn in turns],
+                         [(1000, 1500), (None, None), (4500, 6100)])
+        self.assertIn("trainee_timing_missing", self.capture.issues)
 
     async def test_missing_input_transcript_retains_observed_speech(self):
         self.capture.speech = [{"startMs": 1000, "endMs": 2000}]
@@ -131,6 +191,21 @@ class CaptureTests(unittest.IsolatedAsyncioTestCase):
         self.capture.accept_input("U1", "확인하고", False)
         self.assertEqual(self.capture.inputs["U1"]["text"], "확인하고 끊겠습니다.")
         self.assertTrue(self.capture.inputs["U1"]["final"])
+
+    async def test_interrupted_caller_quote_is_verified_against_synchronized_playout(self):
+        speaker = SimpleNamespace(on=Mock(), off=Mock())
+        self.capture.attach_caller_playout(speaker)
+        speaker.on.call_args.args[1](SimpleNamespace(interrupted=True, playback_position=1.5,
+                                                    synchronized_transcript="발신자 원문"))
+        for text in ("발신자 원문", "재생을 확인하지 못한 원문"):
+            self.session.emit("conversation_item_added", SimpleNamespace(item=llm.ChatMessage(
+                role="assistant", content=[text], interrupted=True,
+                metrics={"started_speaking_at": 1001, "stopped_speaking_at": 1002})))
+        await self.capture.finish(self.session)
+        raw = read_json(self.path / "transcript-events.json")
+        self.assertEqual([item["playedPrefixVerified"] for item in raw["assistantItems"]], [True, False])
+        self.assertEqual(read_json(self.path / "capture.json")["issues"],
+                         ["caller_interrupted_transcript_requires_review", "caller_interrupted_transcript_synced"])
 
     async def test_vad_close_failure_still_writes_captured_transcripts(self):
         self.output()

@@ -27,7 +27,10 @@ type FakeCallPlugin = {
   openFullScreenIntentSettings(): Promise<void>
   openAppSettings(): Promise<void>
   getBuildInfo(): Promise<{ dev: boolean }>
+  setRedFlagListening(options: { listening: boolean }): Promise<void>
+  setRealCallListening(options: { listening: boolean }): Promise<void>
   addListener(event: 'incomingCall', listener: (call: CallEvent) => void): Promise<{ remove: () => Promise<void> }>
+  addListener(event: 'redFlag' | 'realCall', listener: () => void): Promise<{ remove: () => Promise<void> }>
 }
 
 const FakeCall = registerPlugin<FakeCallPlugin>('FakeCall')
@@ -54,6 +57,26 @@ export const openAppSettings = () => FakeCall.openAppSettings()
 
 // 개발자 앱(Android dev flavor)인지
 export const getBuildInfo = () => FakeCall.getBuildInfo()
+
+// 소리 버튼 두 개 동시 누름(위험 신호)을 받는다. 받는 동안은 볼륨이 바뀌지 않는다 (MainActivity.dispatchKeyEvent)
+export function onRedFlagButtons(handler: () => void) {
+  void FakeCall.setRedFlagListening({ listening: true })
+  const listener = FakeCall.addListener('redFlag', handler)
+  return () => {
+    void FakeCall.setRedFlagListening({ listening: false })
+    void listener.then((l) => l.remove())
+  }
+}
+
+// 훈련 통화 중에 실제 전화가 오면 한 번 알린다.
+export function onRealCall(handler: () => void) {
+  const listener = FakeCall.addListener('realCall', handler)
+  void FakeCall.setRealCallListening({ listening: true })
+  return () => {
+    void FakeCall.setRealCallListening({ listening: false })
+    void listener.then((l) => l.remove())
+  }
+}
 
 // 홈 토글: 알림 권한을 받고, 잠금화면 수신에 필요한 전체 화면 알림이 꺼져 있으면 설정 화면을 바로 연다.
 export async function requestCallPermissions() {

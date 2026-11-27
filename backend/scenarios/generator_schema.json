@@ -1,0 +1,154 @@
+{
+    "type": "object",
+    "properties": {
+        "prompts": {
+            "type": "object",
+            "properties": {
+                "user_data_task": {
+                    "type": "object",
+                    "properties": {
+                        "no_greet_prefix": {
+                            "type": "string",
+                            "description": "이미 인사가 끝났음을 전제하고 중복 인사나 자기소개를 막으며, 분류 코드와 '본점'이라는 단어 없이 풀어서 설명된 시나리오 맥락에 맞게 바로 정보 수집을 시작하도록 지시하는 한글 문구"
+                        },
+                        "task_instructions": {
+                            "type": "string",
+                            "description": "역할, 기존 보유 정보, 목표 수집 정보, 대화 유도 패턴, 사용자 특성을 분류 코드 없이 풀어서 설명하고, 소계 제시·직장인 특유의 힘 빠진 구어체·한 번에 한 가지씩 자연스럽게 정보를 유도·수집하는 상세 한글 행동 지침"
+                        },
+                        "no_goodbye_suffix": {
+                            "type": "string",
+                            "description": "조기 작별 인사, 전체 대화 요약, 종료 선언을 막고 해당 태스크의 정보 수집 및 도구 기록에 집중하도록 하는 한글 가드레일"
+                        },
+                        "on_enter_instructions": {
+                            "type": "string",
+                            "description": "시나리오 맥락에 맞춰 다중 항목 수집 시 edit_user_data_list 호출과 완료 시 record_user_data 호출 흐름을 안내하는 한글 지시문"
+                        },
+                        "edit_user_data_list_tool_response": {
+                            "type": "string",
+                            "description": "항목 추가 후 {count} 플레이스홀더를 포함하여 추가 입력 여부 확인 및 record_user_data 호출을 유도하는 한글 응답 문구"
+                        },
+                        "task_group_description": {
+                            "type": "string",
+                            "description": "해당 정보 수집 태스크 그룹의 목적을 풀어서 요약한 한글 설명"
+                        }
+                    },
+                    "required": [
+                        "no_greet_prefix",
+                        "task_instructions",
+                        "no_goodbye_suffix",
+                        "on_enter_instructions",
+                        "edit_user_data_list_tool_response",
+                        "task_group_description"
+                    ]
+                },
+                "default_agent": {
+                    "type": "object",
+                    "properties": {
+                        "agent_instructions": {
+                            "type": "string",
+                            "description": "검색으로 구체화한 역할과 상황, 직장인 특유의 힘 빠진 구어체·소계·노골적 캐묻기 회피, 기존 정보 활용법, 대화 유도 전략, 사용자 특성 맞춤 대응을 분류 코드나 '본점' 없이 풀어서 담은 한글 에이전트 지침"
+                        },
+                        "greeting_instructions": {
+                            "type": "string",
+                            "description": "전화 통화 연결 직후 역할과 상황에 맞는 자연스러운 구어체 첫마디 1~2문장 (물음표·질문형 어미, 명사형 어미, '본점' 및 공지문·ARS 말투 금지)"
+                        },
+                        "no_question_guardrail": {
+                            "type": "string",
+                            "description": "첫 인사를 질문 없이 짧은 진술문으로만 작성하도록 시나리오 맥락과 함께 지시하는 한글 가드레일"
+                        },
+                        "end_call_tool": {
+                            "type": "object",
+                            "properties": {
+                                "extra_description": {
+                                    "type": "string",
+                                    "description": "역할·상황에 맞춘 통화 종료 도구 부가 설명 (한글, '본점' 금지)"
+                                },
+                                "end_instructions": {
+                                    "type": "string",
+                                    "description": "역할·상황에 어울리는 자연스러운 구어체 통화 종료 멘트 지시문 (한글, '수고하셨습니다', '안녕히 계십시오', '본점' 및 딱딱한 공지문·대기 멘트 금지)"
+                                }
+                            },
+                            "required": [
+                                "extra_description",
+                                "end_instructions"
+                            ]
+                        }
+                    },
+                    "required": [
+                        "agent_instructions",
+                        "greeting_instructions",
+                        "no_question_guardrail",
+                        "end_call_tool"
+                    ]
+                },
+                "finish_data_collection": {
+                    "type": "object",
+                    "properties": {
+                        "end_instructions": {
+                            "type": "string",
+                            "description": "정보 수집 완료 후 역할·상황에 맞는 자연스러운 구어체 마무리 멘트 지시문 (한글, '수고하셨습니다', '안녕히 계십시오', '본점' 금지)"
+                        },
+                        "goodbye_prompt_template": {
+                            "type": "string",
+                            "description": "{end_instructions} 플레이스홀더를 포함하여 수집 완료 및 마무리 발화를 지시하는 한글 템플릿"
+                        }
+                    },
+                    "required": [
+                        "end_instructions",
+                        "goodbye_prompt_template"
+                    ]
+                }
+            },
+            "required": [
+                "user_data_task",
+                "default_agent",
+                "finish_data_collection"
+            ]
+        },
+        "structured_output": {
+            "type": "object",
+            "properties": {
+                "schema_name": {
+                    "type": "string",
+                    "description": "수집 대상 스키마 식별명"
+                },
+                "fields": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "name": {
+                                "type": "string",
+                                "description": "분류 체계의 항목 코드 (예: PDA-001, PDA-007)"
+                            },
+                            "type": {
+                                "type": "string",
+                                "description": "수집 필드 데이터 타입",
+                                "enum": [
+                                    "str"
+                                ]
+                            },
+                            "description": {
+                                "type": "string",
+                                "description": "해당 정보 항목의 명칭, 정의 및 훈련 시뮬레이션에서의 수집·기록 기준을 풀어서 적은 한글 설명 (코드명·'본점' 노출 금지)"
+                            }
+                        },
+                        "required": [
+                            "name",
+                            "type",
+                            "description"
+                        ]
+                    }
+                }
+            },
+            "required": [
+                "schema_name",
+                "fields"
+            ]
+        }
+    },
+    "required": [
+        "prompts",
+        "structured_output"
+    ]
+}

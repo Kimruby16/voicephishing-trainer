@@ -1,14 +1,15 @@
-"""One post-call Gemini analysis; evidence, grouping and all scoring stay local."""
+"""One post-call model analysis with local evidence validation, grouping and scoring."""
 import asyncio
 import json
+from datetime import datetime
 from pathlib import Path
 
-from google import genai
-from google.genai import types
 from pydantic import ValidationError
 
 from models import AnalysisProposal, Evaluation
-from scoring import ScoreCalculationError, ratio_score
+from scoring import ScoreCalculationError, ratio_score, sum_scores
+from text_models import (completion_finished, completion_model, completion_token_limit, litellm, model_api_key,
+                         model_configured)
 
 
 class EvaluationFailure(Exception):
@@ -39,16 +40,41 @@ occurrenceSeqs에는 최초 확정 발화와 같은 위험 행동을 다시 요�
 넣는다. 최초 완성 이전의 근거 발화는 의심 표시의 인정 구간으로 만들지 않는다.
 quote는 해당 seq의 원문에서 그대로 복사한 비어 있지 않은 연속 부분 문자열이다.
 줄임표를 추가하거나 맞춤법/띄어쓰기를 고치지 않는다.
-recognitionExpressions에는 훈련자의 사기/신분/요구에 대한 의심, 공식 경로 확인,
-정보 제공·송금 등 위험한 요구의 거절을 기록한다. 예: 보이스피싱 아니에요?,
-진짜 검찰 맞아요?, 공식 번호로 확인할게요, 신분증은 못 보내요.
-단순 맞장구/일정 조율/과거 사실 답변/지시 수락/의심 없이 인용한 말은 제외한다.
-부정/반어/조건부 표현과 문맥을 해석하라. '보이스피싱은 아닌 것 같아요'는
-의심으로 확정하지 않는다. 한 발화에 같은 의심 표시를 중복 생성하지 않는다.
-이 목록은 RF가 없는 구간의 의심 표시도 반환한다. 시간 매칭은 서버가 수행한다.
-RF나 의심 표현이 없으면 각각 빈 배열이다. 타임스탬프, ID, 점수는 생성하지 않는다.
-이벤트 순서, 발화 구간 묶기, 점수는 서버가 결정한다.
+recognitionExpressions에는 훈련자가 실제로 표현한 반응을 발화마다 최대 하나 기록한다.
+위험 요구를 명확히 거절하면 refusal(신분증은 못 보내요), 공식 경로로 직접 확인하겠다고
+하면 verification(공식 번호로 확인할게요), 의심 상황에서 통화를 끊겠다고 명확히 말하면
+termination(일단 끊고 확인할게요)이다. 구체적 대응 없이 사기, 신분, 요구를 의심하면
+suspicion(보이스피싱 같아요, 정말 그 기관 맞아요?)이다. 같은 발화에 의심과 구체적 대응이
+함께 있으면 구체적 대응과 그 인용문을 반환한다. 상대가 준 번호로 전화하는 것은 공식 확인이
+아니다. 단순 인사·맞장구·일정 조율·과거 답변·수락·의심 없이 인용한 말은 제외한다.
+부정과 문맥을 고려한다. '보이스피싱은 아닌 것 같아요'는 의심이 아니다.
+RF가 없는 구간에서도 위 반응을 기록한다. 시간 매칭과 점수는 서버가 결정한다.
+RF나 반응이 없으면 각각 빈 배열이다. 타임스탬프, ID, 점수는 생성하지 않는다.
 """
+
+
+def gemini_response_schema(proposal_model):
+    schema = proposal_model.model_json_schema()
+    # Gemini compiles nested length bounds into an oversized grammar.
+    # The proposal models still enforce these limits on returned responses.
+    def remove_length_bounds(node):
+        if isinstance(node, dict):
+            for key in ("maxItems", "maxLength", "minItems", "minLength"):
+                node.pop(key, None)
+            for child in node.values():
+                remove_length_bounds(child)
+        elif isinstance(node, list):
+            for child in node:
+                remove_length_bounds(child)
+
+    remove_length_bounds(schema)
+    return schema
+
+
+def evaluation_thinking(model, legacy_budget):
+    if model.rsplit("/", 1)[-1].startswith(("gemini-3", "gemini-4")):
+        return {"reasoning_effort": "low"}
+    return {"thinking": {"type": "enabled", "budget_tokens": legacy_budget}}
 
 
 class GeminiAnalyzer:
@@ -57,43 +83,48 @@ class GeminiAnalyzer:
 
     @property
     def configured(self):
-        return bool(self.settings.google_api_key and self.settings.evaluation_model)
+        return model_configured(self.settings.evaluation_model, self.settings)
 
     async def analyze(self, turns):
         settings = self.settings
-        config = types.GenerateContentConfig(
-            system_instruction=SYSTEM_INSTRUCTION + "\n" + Path(__file__).with_name("rf_rules.md").read_text(encoding="utf-8"),
-            response_mime_type="application/json",
-            response_json_schema=AnalysisProposal.model_json_schema(),
-            candidate_count=1,
-            max_output_tokens=16384,
-            thinking_config=types.ThinkingConfig(thinking_budget=settings.evaluation_thinking_budget),
-            automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
-            automatic_continuation=False,
-        )
-        # One request per attempt: no SDK retries or automatic continuations.
-        client = genai.Client(api_key=settings.google_api_key, http_options=types.HttpOptions(
-            timeout=round(settings.evaluation_timeout_seconds * 1000),
-            retry_options=types.HttpRetryOptions(attempts=1))).aio
-        try:
-            async with asyncio.timeout(settings.evaluation_timeout_seconds):
-                response = await client.models.generate_content(
-                    model=settings.evaluation_model,
-                    contents=json.dumps({"turns": turns}, ensure_ascii=False), config=config)
-            candidates = response.candidates or []
-            if len(candidates) != 1 or candidates[0].finish_reason != types.FinishReason.STOP:
-                raise EvaluationFailure("evaluation_invalid_output", "분석 결과가 완전하지 않습니다. 다시 시도해 주세요.")
-            text = response.text
-            if not text or len(text) > 2_000_000:
-                raise EvaluationFailure("evaluation_invalid_output", "분석 결과 형식을 확인하지 못했습니다.")
-            return text
-        finally:
-            await client.aclose()
+        model = completion_model(settings.evaluation_model)
+        system = SYSTEM_INSTRUCTION + "\n" + Path(__file__).with_name("rf_rules.md").read_text(encoding="utf-8")
+        messages = [{"role": "system", "content": system},
+                    {"role": "user", "content": json.dumps({"turns": turns}, ensure_ascii=False)}]
+        response_format = {"type": "json_schema", "json_schema": {
+            "name": "AnalysisProposal", "schema": gemini_response_schema(AnalysisProposal)}}
+        # Retry an explicit service-unavailable response once within the original deadline.
+        async with asyncio.timeout(settings.evaluation_timeout_seconds):
+            for attempt in range(2):
+                try:
+                    response = await litellm.acompletion(
+                        model=model, api_key=model_api_key(model, settings), messages=messages,
+                        response_format=response_format,
+                        timeout=settings.evaluation_timeout_seconds, num_retries=0, drop_params=True,
+                        **completion_token_limit(model, 8192),
+                        **evaluation_thinking(model, settings.evaluation_thinking_budget),
+                    )
+                except Exception as error:
+                    if getattr(error, "status_code", None) != 503 or attempt == 1:
+                        raise
+                    await asyncio.sleep(1.5)
+                else:
+                    break
+        choices = response.choices
+        if not completion_finished(model, choices):
+            raise EvaluationFailure("evaluation_invalid_output", "분석 결과가 완전하지 않습니다. 다시 시도해 주세요.")
+        text = choices[0].message.content
+        if not text or not text.strip() or len(text) > 2_000_000:
+            raise EvaluationFailure("evaluation_invalid_output", "분석 결과 형식을 확인하지 못했습니다.")
+        return text
 
 
 def prepare_turns(record):
     """Never infer playback or missing speech boundaries from transcript arrival."""
-    issues = set(record["capture"].get("issues", [])) - {"client_metadata_missing"}
+    issues = set(record["capture"].get("issues", [])) - {
+        "client_metadata_missing", "raw_transcript_save_failed", "speech_timing_close_failed",
+        "caller_interrupted_transcript_synced",
+    }
     if issues or not record["turns"]:
         raise EvaluationFailure("evaluation_input_incomplete", "전사·재생·발화 시간 기록이 불완전해 평가할 수 없습니다.")
     callers = {caller["callerId"] for caller in record["callers"]}
@@ -111,24 +142,17 @@ def prepare_turns(record):
     return sorted(turns, key=lambda turn: (turn["startMs"], turn["seq"]))
 
 
-def caller_segments(turns):
-    """Retain turns; only merge caller runs uninterrupted by a trainee's floor."""
-    trainees = [turn for turn in turns if turn["speaker"] == "trainee"]
-    segments = []
-    for turn in turns:
-        if turn["speaker"] == "trainee":
-            continue
-        last = segments[-1] if segments else None
-        took_floor = last and any(
-            item["startMs"] < turn["startMs"] and item["endMs"] > last["endMs"]
-            for item in trainees)
-        if last and last["speaker"] == turn["speaker"] and not took_floor:
-            last["seqs"].append(turn["seq"])
-            last["endMs"] = max(last["endMs"], turn["endMs"])
-        else:
-            segments.append({"speaker": turn["speaker"], "seqs": [turn["seq"]],
-                             "startMs": turn["startMs"], "endMs": turn["endMs"]})
-    return segments
+def caller_window_ends(record, turns):
+    call = record["call"]
+    started = datetime.fromisoformat(call["startedAt"].replace("Z", "+00:00"))
+    ended = datetime.fromisoformat(call["endedAt"].replace("Z", "+00:00"))
+    duration = round((ended - started).total_seconds() * 1000)
+    if duration < max(turn["startMs"] for turn in turns):
+        raise ValueError("Call ends before a recorded utterance")
+    callers = [turn for turn in turns if turn["speaker"] != "trainee"]
+    ends = dict(zip((turn["seq"] for turn in callers),
+                    [turn["startMs"] for turn in callers[1:]] + [duration]))
+    return duration, ends
 
 
 def validate_and_score(record, output):
@@ -140,8 +164,11 @@ def validate_and_score(record, output):
     except (ValueError, ValidationError, TypeError) as error:
         raise EvaluationFailure("evaluation_invalid_output", "분석 결과의 JSON 형식이나 RF 코드를 확인하지 못했습니다.") from error
     lookup = {turn["seq"]: turn for turn in turns}
-    segments = caller_segments(turns)
-    by_seq = {seq: segment for segment in segments for seq in segment["seqs"]}
+    try:
+        _, window_ends = caller_window_ends(record, turns)
+    except (KeyError, ValueError, TypeError) as error:
+        raise EvaluationFailure("evaluation_input_incomplete", "통화 종료 시각을 확인하지 못했습니다.") from error
+    last_caller_seq = next(reversed(window_ends))
 
     def evidence(seq, quote, trainee=False):
         turn = lookup.get(seq)
@@ -166,8 +193,7 @@ def validate_and_score(record, output):
         if (item.countAtSeq not in occurrences or occurrences[0] != item.countAtSeq
                 or not set(occurrences).issubset({entry["seq"] for entry in entries})):
             raise EvaluationFailure("evaluation_invalid_evidence", "최초·반복 발생 구간의 근거를 확인하지 못했습니다.")
-        segment = by_seq[item.countAtSeq]
-        identity = (item.rfCode, segment["seqs"][0], tuple((entry["seq"], entry["quote"]) for entry in entries))
+        identity = (item.rfCode, item.countAtSeq, tuple((entry["seq"], entry["quote"]) for entry in entries))
         if identity in seen:
             # Equivalent proposals cannot increase the denominator; preserve every
             # separately validated repeat window they contributed.
@@ -177,7 +203,7 @@ def validate_and_score(record, output):
             prior["confirmedAtSeq"] = prior["occurrenceSeqs"][0]
             continue
         seen.add(identity)
-        events.append({"rfCode": item.rfCode, "countAtSeq": segment["seqs"][0],
+        events.append({"rfCode": item.rfCode, "countAtSeq": item.countAtSeq,
                        "confirmedAtSeq": item.countAtSeq, "evidence": entries,
                        "occurrenceSeqs": occurrences, "_identity": identity})
     # A duplicate general document-check action must not survive its specific
@@ -194,16 +220,15 @@ def validate_and_score(record, output):
     targets = {}
     for event in events:
         seq = event["countAtSeq"]
-        target = targets.setdefault(seq, {"countAtSeq": seq, "seqs": by_seq[seq]["seqs"],
+        target = targets.setdefault(seq, {"countAtSeq": seq, "seqs": [seq],
             "rfEventIds": [], "found": False, "recognitionEventIds": [], "recognitionWindows": []})
         target["rfEventIds"].append(event["eventId"])
         for occurrence_seq in event["occurrenceSeqs"]:
-            occurrence = by_seq[occurrence_seq]
-            representative = occurrence["seqs"][0]
-            window = next((value for value in target["recognitionWindows"] if value["seq"] == representative), None)
+            occurrence = lookup[occurrence_seq]
+            window = next((value for value in target["recognitionWindows"] if value["seq"] == occurrence_seq), None)
             if window is None:
-                window = {"seq": representative, "startMs": occurrence["startMs"], "endMs": occurrence["endMs"],
-                          "recognitionEndMs": occurrence["endMs"] + 10000, "rfEventIds": []}
+                window = {"seq": occurrence_seq, "startMs": occurrence["startMs"], "endMs": occurrence["endMs"],
+                          "recognitionEndMs": window_ends[occurrence_seq], "rfEventIds": []}
                 target["recognitionWindows"].append(window)
             window["rfEventIds"].append(event["eventId"])
     for target in targets.values():
@@ -211,21 +236,22 @@ def validate_and_score(record, output):
 
     signals = [{"eventId": button["eventId"], "source": "button", "atMs": button["pressedAtMs"]}
                for button in record["buttonPressEvents"]]
-    seen_speech = set()
+    speech = {}
     for item in proposal.recognitionExpressions:
         turn = evidence(item.seq, item.quote, trainee=True)
-        # A trainee turn is one recognition, even if it contains multiple phrases.
-        if item.seq in seen_speech:
-            continue
-        seen_speech.add(item.seq)
-        signals.append({"eventId": f"speech-{item.seq}", "source": "speech", "atMs": turn["startMs"],
-                        "traineeSeq": item.seq, "quote": item.quote, "kind": item.kind})
+        existing = speech.get(item.seq)
+        if existing is None or (existing["kind"] == "suspicion" and item.kind != "suspicion"):
+            speech[item.seq] = {"eventId": f"speech-{item.seq}", "source": "speech", "atMs": turn["startMs"],
+                                "traineeSeq": item.seq, "quote": item.quote, "kind": item.kind}
+    signals.extend(speech.values())
     signals.sort(key=lambda signal: (signal["atMs"], signal["eventId"]))
     for signal in signals:
-        # Keep repeat windows separate: the silent gap between them is not a
-        # recognition window. A signal chooses one target, never every candidate.
+        # A new caller utterance closes the previous window even when it has no RF.
+        # The last window includes a reaction recorded in the same millisecond as hangup.
         candidates = [(target, window) for target in targets.values() for window in target["recognitionWindows"]
-                      if window["startMs"] <= signal["atMs"] <= window["recognitionEndMs"]]
+                      if window["startMs"] <= signal["atMs"] and (
+                          signal["atMs"] < window["recognitionEndMs"]
+                          or (window["seq"] == last_caller_seq and signal["atMs"] == window["recognitionEndMs"]))]
         if candidates:
             target, window = max(candidates, key=lambda pair: (pair[1]["startMs"], pair[1]["seq"],
                 lookup[pair[0]["countAtSeq"]]["startMs"], pair[0]["countAtSeq"]))
@@ -239,12 +265,19 @@ def validate_and_score(record, output):
             target["recognitionEventIds"].append(signal["eventId"])
     total = len(targets)
     found = sum(target["found"] for target in targets.values())
+    marked_and_hung_up = record["call"]["endReason"] == "trainee_hangup" and any(
+        signal["source"] == "button" and signal["matchedSeq"] is not None for signal in signals)
     try:
         score = ratio_score(40, found, total)
+        behavior_score = max((30 if signal["kind"] == "suspicion" else 60 for signal in speech.values()), default=0)
+        if marked_and_hung_up:
+            behavior_score = 60
+        total_score = sum_scores((score, 40), (behavior_score, 60))
     except ScoreCalculationError as error:
         raise EvaluationFailure("evaluation_calculation_error", str(error)) from error
     evaluation = Evaluation(status="complete", scoreStatus="scored" if total else "no_targets",
-        score=score, totalSegments=total, foundSegments=found,
+        score=score, responseBehaviorScore=behavior_score, totalScore=total_score,
+        totalSegments=total, foundSegments=found,
         missedSeqs=[seq for seq, target in targets.items() if not target["found"]],
         falsePositiveCount=sum(signal["outcome"] == "false_positive" for signal in signals),
         segments=list(targets.values()), recognitionEvents=signals)

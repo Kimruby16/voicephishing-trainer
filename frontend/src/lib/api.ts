@@ -39,11 +39,19 @@ export type ServerClock = {
 
 export type ButtonPress = { eventId: string; pressedAtUnixMs: number }
 
+export type CaptureTurn = {
+  speaker: 'C1' | 'trainee'
+  text: string | null
+  startMs: number | null
+  endMs: number | null
+}
+
 export type FinishBody = {
   endReason: EndReason
   endedAtUnixMs: number
   buttonPressEvents: ButtonPress[]
   clockUncertaintyMs: number
+  capture?: { startedAtUnixMs: number; turns: CaptureTurn[] }
 }
 
 export type RecordStatus = {
@@ -55,6 +63,7 @@ export type RecordStatus = {
 
 export type ConnectionStatus = {
   status: 'connecting' | 'connected' | 'reconnecting' | 'retry_exhausted' | 'unavailable' | 'ended'
+  endReason?: EndReason | null
   attempt: number
   retryMode: 'automatic' | 'manual'
   maxAttempts: 1 | 3
@@ -77,12 +86,25 @@ async function request<T>(path: string, init: RequestInit = {}, access?: Recordi
 
 const trainingPath = (access: RecordingAccess) => `/api/training/${access.trainingId}`
 
-export async function requestToken() {
+// 다음 "아무때나 전화"의 시나리오 (FCM 대신 앱이 예약할 때 서버에 묻는다)
+// scenarioId는 받기 버튼에서 토큰 요청에 보내고, 번호는 수신 화면에 띄운다.
+// 모르는 번호로 오는 전화라 이름은 없다. 화면의 이름 자리에 번호가 뜬다.
+export type NextScenario = {
+  scenarioId: string
+  callerNumber: string
+}
+
+// 서버가 꺼져 있거나 닿지 않을 때 오래 붙잡혀 있지 않도록 5초에서 끊는다.
+export const getNextScenario = () =>
+  request<NextScenario>('/api/scenarios/next', { signal: AbortSignal.timeout(5000) })
+
+// scenarioId: 이 통화에 쓸 시나리오. agent가 이 ID로 instruction을 고른다.
+export async function requestToken(scenarioId: string) {
   const startedAt = Date.now()
   const token = await request<TokenResponse>('/api/livekit/token', {
     method: 'POST',
     body: JSON.stringify({
-      scenarioId: 'scenario-prosecutor-01',
+      scenarioId,
       client: { appVersion: APP_VERSION, buildType: isDevMode() ? 'dev' : 'release', platform: isNative ? 'android' : 'web' },
     }),
   })
@@ -99,7 +121,9 @@ export const serverNow = (clock: ServerClock) => Math.round(Date.now() + clock.o
 
 // 다시 보낼 때는 처음과 같은 본문이어야 한다 (다르면 400).
 export const finishTraining = (access: RecordingAccess, body: FinishBody) =>
-  request<RecordStatus>(`${trainingPath(access)}/finish`, { method: 'POST', body: JSON.stringify(body) }, access)
+  request<RecordStatus>(`${trainingPath(access)}/finish`, {
+    method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(10000),
+  }, access)
 
 export const getTraining = (access: RecordingAccess) => request<RecordStatus>(trainingPath(access), {}, access)
 
@@ -108,7 +132,7 @@ export const retryTraining = (access: RecordingAccess) =>
   request<RecordStatus>(`${trainingPath(access)}/retry`, { method: 'POST' }, access)
 
 export const getConnection = (access: RecordingAccess) =>
-  request<ConnectionStatus>(`${trainingPath(access)}/connection`, {}, access)
+  request<ConnectionStatus>(`${trainingPath(access)}/connection`, { signal: AbortSignal.timeout(3000) }, access)
 
 // 자동 재연결 실패 후 사용자가 고른 재연결. 202는 접수일 뿐 성공이 아니다.
 export const retryConnection = (access: RecordingAccess, outageId: string, requestId: string) =>

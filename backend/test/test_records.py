@@ -52,6 +52,26 @@ def test_preserves_multiple_explicit_callers():
     assert record["callers"][1]["joinedAtMs"] == 5000
 
 
+@pytest.mark.parametrize("offset,issue", [(100, False), (1000, True)])
+def test_ai_hangup_reconciles_only_plausible_clock_skew(offset, issue):
+    capture = source([{"speaker": "C1", "startMs": 9000, "endMs": 10000 + offset, "text": "안녕히 계세요."}])
+    record = build_record(SESSION, capture, finished("completed"))
+    assert ("turn_after_hangup" in record["capture"]["issues"]) is issue
+    assert record["call"]["endedAt"] == ("2026-11-14T16:00:10.000Z" if issue else "2026-11-14T16:00:10.100Z")
+
+
+@pytest.mark.parametrize("verified,end,expected,issue", [
+    (True, 10274, 10000, False), (False, 10274, 10274, True), (True, 10501, 10501, True),
+])
+def test_manual_hangup_caps_only_verified_playout_within_agent_stop_poll(verified, end, expected, issue):
+    capture = source([{"speaker": "C1", "startMs": 9000, "endMs": end, "text": "다음 안내입니다.",
+                       "playedPrefixVerified": verified}])
+    record = build_record(SESSION, capture, finished())
+    assert record["turns"][0]["endMs"] == expected
+    assert record["call"]["endedAt"] == "2026-11-14T16:00:10.000Z"
+    assert ("turn_after_hangup" in record["capture"]["issues"]) is issue
+
+
 def test_no_record_without_observed_origin_and_no_invented_negative_interval():
     with pytest.raises(ValueError):
         build_record(SESSION, {"turns": []}, finished())

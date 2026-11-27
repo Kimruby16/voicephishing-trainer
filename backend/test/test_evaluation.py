@@ -48,17 +48,18 @@ def test_button_speech_duplicates_two_targets_and_preserves_original():
     assert record == before
     assert [event["eventId"] for event in events] == ["rf-1", "rf-2"]
     assert result["score"] == 40
-    assert result["totalScore"] is result["responseBehaviorScore"] is None
+    assert result["totalScore"] == 100 and result["responseBehaviorScore"] == 60
     assert result["totalSegments"] == result["foundSegments"] == 2
-    assert [event["outcome"] for event in result["recognitionEvents"]] == ["found", "duplicate", "found", "duplicate"]
-    assert result["falsePositiveCount"] == 0
-    assert result["recognitionEvents"][-1]["matchedSeq"] == 3
-    assert result["ruleVersion"] == "rf-v3"
+    assert [event["outcome"] for event in result["recognitionEvents"]] == ["found", "duplicate", "found", "false_positive"]
+    assert result["falsePositiveCount"] == 1
+    assert result["recognitionEvents"][-1]["matchedSeq"] is None
+    assert result["ruleVersion"] == "rf-v4"
+    assert result["recognitionWindowMs"] is None
     TrainingRecord.model_validate({**record, "redFlagEvents": events, "evaluation": result})
 
 
-@pytest.mark.parametrize("at_ms,matched_seq", [(3500, 1), (8500, 3), (16000, 3), (16001, None), (19000, None)])
-def test_button_matches_recent_rf_through_ordinary_speech_until_window_expires(at_ms, matched_seq):
+@pytest.mark.parametrize("at_ms,matched_seq", [(3999, 1), (4000, 3), (7999, 3), (8000, None), (8500, None)])
+def test_button_matches_until_next_caller_utterance(at_ms, matched_seq):
     record, output = sample(), proposal()
     record["buttonPressEvents"] = [{"eventId": "P1", "pressedAtMs": at_ms}]
     output["recognitionExpressions"] = []
@@ -70,19 +71,21 @@ def test_button_matches_recent_rf_through_ordinary_speech_until_window_expires(a
     assert result["missedSeqs"] == [seq for seq in (1, 3) if seq != matched_seq]
 
 
-def test_speech_after_ordinary_statement_matches_recent_rf():
+@pytest.mark.parametrize("at_ms,matched_seq", [(7999, 3), (8000, None), (10000, None)])
+def test_suspicion_uses_same_next_caller_boundary_as_button(at_ms, matched_seq):
     record, output = sample(), proposal()
-    record["turns"][3].update(startMs=10000, endMs=11000)
+    record["turns"][3].update(startMs=at_ms, endMs=at_ms + 1000, text="보이스피싱 같아요.")
     output["recognitionExpressions"] = output["recognitionExpressions"][1:]
+    output["recognitionExpressions"][0].update(quote="보이스피싱 같아요.", kind="suspicion")
     _, result = validate_and_score(record, output)
-    assert result["recognitionEvents"][0]["matchedSeq"] == 3
-    assert result["recognitionEvents"][0]["outcome"] == "found"
-    assert result["score"] == 20
+    assert result["recognitionEvents"][0]["matchedSeq"] == matched_seq
+    assert result["recognitionEvents"][0]["outcome"] == ("found" if matched_seq else "false_positive")
+    assert result["score"] == (20 if matched_seq else 0)
 
 
 def test_repeated_press_does_not_backfill_older_unfound_rf():
     record, output = sample(), proposal()
-    record["buttonPressEvents"] = [{"eventId": "P1", "pressedAtMs": 6500}, {"eventId": "P2", "pressedAtMs": 8500}]
+    record["buttonPressEvents"] = [{"eventId": "P1", "pressedAtMs": 6500}, {"eventId": "P2", "pressedAtMs": 7500}]
     output["recognitionExpressions"] = []
     _, result = validate_and_score(record, output)
     assert [signal["matchedSeq"] for signal in result["recognitionEvents"]] == [3, 3]
@@ -103,10 +106,10 @@ def repeated_action():
 
 
 @pytest.mark.parametrize("at_ms,occurrence", [
-    (0, 1), (2000, 1), (12000, 1), (12001, None), (14999, None),
-    (15000, 3), (17000, 3), (27000, 3), (27001, None),
+    (0, 1), (2000, 1), (12000, 1), (14999, 1),
+    (15000, 3), (17000, 3), (29999, 3), (30000, 3), (30001, None),
 ])
-def test_repeat_windows_include_both_boundaries_and_do_not_bridge_gap(at_ms, occurrence):
+def test_repeat_windows_open_at_each_occurrence_and_stop_at_hangup(at_ms, occurrence):
     record, output = repeated_action()
     record["buttonPressEvents"] = [{"eventId": "P1", "pressedAtMs": at_ms}]
     events, result = validate_and_score(record, output)
@@ -119,7 +122,7 @@ def test_repeat_windows_include_both_boundaries_and_do_not_bridge_gap(at_ms, occ
     assert signal["matchedOccurrenceSeq"] == occurrence
     assert signal["outcome"] == ("found" if occurrence else "false_positive")
     assert [(window["seq"], window["startMs"], window["endMs"], window["recognitionEndMs"])
-            for window in result["segments"][0]["recognitionWindows"]] == [(1, 0, 2000, 12000), (3, 15000, 17000, 27000)]
+            for window in result["segments"][0]["recognitionWindows"]] == [(1, 0, 2000, 15000), (3, 15000, 17000, 30000)]
 
 
 def test_presses_across_repeated_windows_award_one_discovery():
@@ -227,8 +230,8 @@ def test_duplicate_proposals_preserve_repeat_windows_without_extra_targets():
     assert result["score"] == 40
 
 
-@pytest.mark.parametrize("at_ms,found", [(0, True), (2000, True), (12000, True), (12001, False)])
-def test_ten_second_window_includes_boundary(at_ms, found):
+@pytest.mark.parametrize("at_ms,found", [(0, True), (2000, True), (12001, True), (30000, True), (30001, False)])
+def test_last_utterance_window_runs_until_hangup(at_ms, found):
     record, output = sample(), proposal()
     record["turns"] = record["turns"][:1]
     record["buttonPressEvents"] = [{"eventId": "P1", "pressedAtMs": at_ms}]
@@ -248,15 +251,36 @@ def test_speech_uses_start_time_not_receipt_or_end_time():
     assert result["score"] == 40
 
 
-def test_overlapping_acknowledgement_merges_caller_turns_and_counts_actions_once():
+def test_two_caller_turns_are_two_targets_even_with_an_overlapping_acknowledgement():
     record, output = sample(), proposal()
     record["turns"] = record["turns"][:3]
     record["turns"][1].update(startMs=1000, endMs=1500)
     events, result = validate_and_score(record, output | {"recognitionExpressions": []})
-    assert [event["countAtSeq"] for event in events] == [1, 1]
-    assert result["totalSegments"] == 1
-    assert result["segments"][0]["seqs"] == [1, 3]
+    assert [event["countAtSeq"] for event in events] == [1, 3]
+    assert result["totalSegments"] == 2
+    assert [segment["seqs"] for segment in result["segments"]] == [[1], [3]]
     assert record["turns"][1]["startMs"] == 1000
+
+
+def test_overlapping_risk_utterances_credit_the_later_start_once():
+    record, output = sample(), proposal()
+    record["turns"][0]["endMs"] = 4500
+    record["buttonPressEvents"] = [{"eventId": "P1", "pressedAtMs": 4100}]
+    output["recognitionExpressions"] = []
+    _, result = validate_and_score(record, output)
+    assert result["foundSegments"] == 1
+    assert result["recognitionEvents"][0]["matchedSeq"] == 3
+
+
+def test_ordinary_utterance_closes_window_without_a_trainee_turn_between():
+    record, output = sample(), proposal()
+    record["turns"] = [record["turns"][0], record["turns"][4]]
+    output["redFlagEvents"] = output["redFlagEvents"][:1]
+    output["recognitionExpressions"] = []
+    record["buttonPressEvents"] = [{"eventId": "P1", "pressedAtMs": 8000}]
+    _, result = validate_and_score(record, output)
+    assert result["segments"][0]["seqs"] == [1]
+    assert result["recognitionEvents"][0]["outcome"] == "false_positive"
 
 
 def test_condition_completed_after_trainee_turn_counts_at_completion():
@@ -288,6 +312,8 @@ def test_no_targets_is_completed_and_unscored_with_false_positives():
     assert result["status"] == "complete"
     assert result["scoreStatus"] == "no_targets"
     assert result["score"] is None
+    assert result["responseBehaviorScore"] == 0
+    assert result["totalScore"] is None
     assert result["totalSegments"] == result["foundSegments"] == 0
     assert result["falsePositiveCount"] == 1
     assert result["recognitionEvents"][0]["matchedSeq"] is None
@@ -313,10 +339,40 @@ def test_score_is_rounded_to_one_decimal_without_false_positive_penalty():
         "evidence": [{"seq": 5, "quote": record["turns"][4]["text"]}]})
     # The semantic accuracy of this proposal is deliberately outside server validation.
     output["recognitionExpressions"] = output["recognitionExpressions"][:1]
-    record["buttonPressEvents"] = [{"eventId": "P1", "pressedAtMs": 29000}]
+    record["buttonPressEvents"] = [{"eventId": "P1", "pressedAtMs": 30001}]
     _, result = validate_and_score(record, output)
     assert result["score"] == 13.3
     assert result["falsePositiveCount"] == 1
+
+
+@pytest.mark.parametrize("kind,score", [(None, 0), ("suspicion", 30), ("refusal", 60),
+                                       ("verification", 60), ("termination", 60)])
+def test_behavior_uses_one_safe_action_without_a_second_proposal(kind, score):
+    record, output = sample(), proposal()
+    record["call"]["endReason"] = "completed"
+    action_quotes = {"refusal": "신분증은 못 보내요.", "verification": "공식 번호로 확인할게요.",
+                     "termination": "이 통화는 끊을게요."}
+    record["turns"][1]["text"] = f"보이스피싱 같아요. {action_quotes.get(kind, '')}".strip()
+    output["recognitionExpressions"] = []
+    if kind is not None:
+        output["recognitionExpressions"].append({"seq": 2, "quote": "보이스피싱 같아요.", "kind": "suspicion"})
+        if kind != "suspicion":
+            output["recognitionExpressions"].append({"seq": 2, "quote": action_quotes[kind], "kind": kind})
+    _, result = validate_and_score(record, output)
+    assert len(result["recognitionEvents"]) == int(kind is not None)
+    assert result["responseBehaviorScore"] == score
+    assert result["totalScore"] == score + (20 if kind else 0)
+
+
+@pytest.mark.parametrize("reason,score", [("trainee_hangup", 60), ("completed", 0)])
+def test_marked_risk_then_manual_hangup_is_a_safe_action(reason, score):
+    record, output = sample(), proposal()
+    record["call"]["endReason"] = reason
+    record["buttonPressEvents"] = [{"eventId": "P1", "pressedAtMs": 1000}]
+    output["recognitionExpressions"] = []
+    _, result = validate_and_score(record, output)
+    assert result["responseBehaviorScore"] == score
+    assert result["totalScore"] == 20 + score
 
 
 @pytest.mark.parametrize("change", [
@@ -350,6 +406,14 @@ def test_incomplete_playback_or_transcript_never_scored(issue):
     record["capture"]["issues"] = [issue]
     with pytest.raises(EvaluationFailure, match="불완전"):
         validate_and_score(record, proposal())
+
+
+@pytest.mark.parametrize("issue", ["raw_transcript_save_failed", "speech_timing_close_failed", "caller_interrupted_transcript_synced"])
+def test_complete_turns_can_be_scored_after_cleanup_issue(issue):
+    record = sample()
+    record["capture"]["issues"] = [issue]
+    _, result = validate_and_score(record, proposal())
+    assert result["score"] == 40
 
 
 class Analyzer:
@@ -458,13 +522,13 @@ def test_simultaneous_polls_share_one_job_and_restart_resumes_processing(tmp_pat
     asyncio.run(check())
 
 
-@pytest.mark.parametrize("version", ["rf-v1", "rf-v2"])
+@pytest.mark.parametrize("version", ["rf-v1", "rf-v2", "rf-v3"])
 def test_completed_older_evaluation_stays_readable_and_is_not_rewritten(tmp_path, version):
     async def check():
         analyzer = Analyzer()
         store = RecordStore(Settings(data_dir=tmp_path), analyzer=analyzer)
         record = sample()
-        record["evaluation"].update(status="complete", scoreStatus="scored", ruleVersion=version,
+        record["evaluation"].update(status="complete", scoreStatus="scored", ruleVersion=version, recognitionWindowMs=10000,
             totalSegments=1, foundSegments=0, falsePositiveCount=0, score=0)
         record["redFlagEvents"] = [{"eventId": "rf-1", "rfCode": "RF25", "countAtSeq": 1, "confirmedAtSeq": 1,
             "evidence": [{"seq": 1, "quote": record["turns"][0]["text"]}]}]
@@ -475,6 +539,7 @@ def test_completed_older_evaluation_stays_readable_and_is_not_rewritten(tmp_path
             status = await store.status(record["trainingId"], retry=True)
             parsed = TrainingRecord.model_validate(status["record"])
             assert parsed.evaluation.ruleVersion == version
+            assert parsed.evaluation.recognitionWindowMs == 10000
             assert parsed.redFlagEvents[0].occurrenceSeqs == []
             assert path.read_bytes() == original
             assert analyzer.calls == 0

@@ -7,7 +7,8 @@ const isPending = (status: EvaluationStatus) => status === 'not_started' || stat
 // input_incomplete·error·not_configured는 다시 바뀌지 않는 최종 상태라 기다리지 않는다.
 export function isEvaluating(record: TrainingRecord) {
   const evaluation = record.evaluation
-  if (!evaluation || isPending(evaluation.status)) return true
+  if (!evaluation) return false
+  if (isPending(evaluation.status)) return true
   return evaluation.responseBehavior != null && isPending(evaluation.responseBehavior.status)
 }
 

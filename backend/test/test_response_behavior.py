@@ -82,10 +82,12 @@ def test_behavior_requires_completed_existing_rf_and_complete_capture():
         prepare_behavior_input(record)
 
 
-def test_new_analyzer_is_not_configured_without_key_or_when_disabled():
+def test_new_analyzer_is_not_configured_without_provider_key_or_when_disabled(monkeypatch):
     assert not GeminiBehaviorAnalyzer(Settings()).configured
-    assert not GeminiBehaviorAnalyzer(Settings(google_api_key="local-only", behavior_evaluation_enabled=False)).configured
-    assert GeminiBehaviorAnalyzer(Settings(google_api_key="local-only")).configured
+    assert not GeminiBehaviorAnalyzer(Settings(gemini_api_key="local-only", behavior_evaluation_enabled=False)).configured
+    assert GeminiBehaviorAnalyzer(Settings(gemini_api_key="local-only")).configured
+    monkeypatch.setenv("OPENAI_API_KEY", "local-only")
+    assert GeminiBehaviorAnalyzer(Settings(behavior_evaluation_model="openai/gpt-5")).configured
 
 
 def test_full_sixty_and_total_hundred_preserve_existing_rf_and_capture():
@@ -260,15 +262,15 @@ def test_later_acceptance_does_not_cancel_first_refusal_or_suspicion():
     assert result["score"] == 60
 
 
-def test_refusal_has_no_inherited_ten_second_deadline():
+def test_legacy_refusal_still_accepts_late_response_to_last_utterance():
     record = record_with([("C1", 0, 1000, "OTP를 알려주세요."),
         ("trainee", 20000, 21000, "OTP는 못 알려줘요.")], [("RF25", [1])], recognized=[2])
     output = behavior_proposal(record)
     refuse(output, record, 2, 1)
     result = validate_and_score_behavior(record, output)
-    assert record["evaluation"]["score"] == 0
+    assert record["evaluation"]["score"] == 40
     assert result["refusalEvaluation"]["score"] == 40
-    assert total_score(record["evaluation"], result) == 40
+    assert total_score(record["evaluation"], result) == 80
 
 
 def test_button_only_does_not_award_suspicion_or_refusal():

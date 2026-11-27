@@ -44,7 +44,7 @@ function TrainingPage() {
   const seconds = useCallTimer(calling ? connectedAt : null)
 
   // 통화 중에 브라우저 뒤로가기를 누르면 이동을 막고 중단 확인 창을 띄운다.
-  const blocker = useBlocker(calling)
+  const blocker = useBlocker(calling && !callError)
 
   // 기록된 입력만 안내 문구를 띄운다 (통화가 연결되기 전 입력은 버린다).
   useRedFlagKeys(calling, () => {

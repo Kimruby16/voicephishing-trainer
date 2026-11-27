@@ -1,5 +1,7 @@
 """Python HTTP API. Run from backend: python server.py"""
+import asyncio
 import json
+import logging
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from typing import Annotated
@@ -12,14 +14,17 @@ from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from livekit import api
 from livekit.protocol.agent_dispatch import RoomAgentDispatch
-from livekit.protocol.room import RoomConfiguration
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from models import (ConnectionRequest, ConnectionResponse, FinishRequest, RecordStatus,
                     LiveConnectionStatus, ReconnectRequest, ReconnectAccepted)
 from live_connection import ConnectionConflict, LiveConnectionStore
 from record_store import RecordStore, unix_ms
-from settings import BACKEND, Settings
+from scenario_store import ScenarioStore
+from settings import BACKEND, OWN_AGENT_NAME, Settings
+
+
+logger = logging.getLogger("voicephishing.server")
 
 
 class RequestGuard:
@@ -76,15 +81,36 @@ class RequestGuard:
         await self.app(scope, receive, no_cache)
 
 
-def create_app(settings: Settings | None = None, *, analyzer=None, behavior_analyzer=None):
+async def create_room(settings, room, metadata):
+    """에이전트 지정과 시나리오 대본(metadata)은 서버에서 방을 만들 때만 넘긴다. 토큰에 넣으면 훈련자가 디코딩해 볼 수 있다."""
+    async with api.LiveKitAPI(settings.livekit_url, settings.livekit_api_key, settings.livekit_api_secret) as livekit:
+        await livekit.room.create_room(api.CreateRoomRequest(
+            name=room, max_participants=2, empty_timeout=60, departure_timeout=20,
+            agents=[RoomAgentDispatch(agent_name=settings.agent_name, metadata=metadata)]))
+
+
+def create_app(settings: Settings | None = None, *, analyzer=None, behavior_analyzer=None, scenarios=None):
     settings = settings or Settings.from_env()
     store = RecordStore(settings, analyzer=analyzer, behavior_analyzer=behavior_analyzer)
+    scenarios = scenarios or ScenarioStore(settings)
     connections = LiveConnectionStore(store)
+    filling = None
+
+    def refill_scenarios():
+        nonlocal filling
+        if filling is None or filling.done():
+            filling = asyncio.create_task(scenarios.fill())
 
     @asynccontextmanager
     async def lifespan(_app):
-        yield
-        await store.close()
+        refill_scenarios()
+        try:
+            yield
+        finally:
+            if filling is not None:
+                filling.cancel()
+                await asyncio.gather(filling, return_exceptions=True)
+            await store.close()
 
     app = FastAPI(title="Training call API", version="2.0.0", lifespan=lifespan,
                   docs_url=None, redoc_url=None)
@@ -118,20 +144,42 @@ def create_app(settings: Settings | None = None, *, analyzer=None, behavior_anal
     async def health():
         return {"ok": True}
 
+    # 앱이 "아무때나 전화"를 예약할 때·홈에서 훈련하기를 누를 때 어떤 시나리오로 걸지 묻는다 (FCM 대신).
+    # 미리 만들어 둔 안 쓴 instruction 하나를 바로 주고, 수신 화면에 띄울 발신 번호를 준다.
+    # (모르는 번호처럼 이름 없이 번호만. 안 쓴 게 없으면 기본 시나리오)
+    # 부족한 instruction은 백그라운드에서 채운다.
+    @app.get("/api/scenarios/next")
+    async def next_scenario():
+        scenario = await scenarios.next()
+        refill_scenarios()
+        return {"scenarioId": scenario["scenarioId"], "callerNumber": scenario["callerNumber"]}
+
     @app.post("/api/livekit/token", response_model=ConnectionResponse)
     async def connection(body: ConnectionRequest):
         values = [settings.livekit_url, settings.livekit_api_key, settings.livekit_api_secret]
         if not settings.livekit_url.startswith(("ws://", "wss://")) or any(not value or "your-" in value for value in values):
             raise HTTPException(503, "서버의 LiveKit URL과 API 키 설정을 확인해 주세요.")
-        training_id, record_token = await store.create(body)
+        scenario = scenarios.get(body.scenarioId)
+        if scenario is None:
+            logger.warning("입장권 요청 거절: 저장된 시나리오가 없음 (%s)", body.scenarioId)
+            raise HTTPException(404, "시나리오를 찾을 수 없습니다.")
+        # my-agent로 보내면 전사를 앱이 모아 /finish로 보낸다. 자체 에이전트면 에이전트가 capture.json을 쓴다.
+        training_id, record_token = await store.create(body, scenario, client_capture=settings.agent_name != OWN_AGENT_NAME)
+        logger.info("입장권 발급: 시나리오 %s (%s, %s), 통화 기록 %s", scenario["scenarioId"],
+                    scenario["caseType"], scenario["callerNumber"], training_id)
         room, participant = f"training-{uuid4()}", f"trainee-{uuid4()}"
+        # my-agent는 prompts·structured_output으로 대화하고, 자체 에이전트는 scenarioId로 파일을 읽는다.
+        metadata = json.dumps({"scenarioId": body.scenarioId, "trainingId": training_id,
+                               "prompts": scenario["prompts"], "structured_output": scenario["structured_output"]})
+        try:
+            await create_room(settings, room, metadata)
+        except Exception as error:
+            logger.warning("LiveKit 방 만들기 실패 (%s: %s), 통화 기록 %s", type(error).__name__, error, training_id)
+            raise HTTPException(503, "통화 방을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.") from error
         token = (api.AccessToken(settings.livekit_api_key, settings.livekit_api_secret)
                  .with_identity(participant).with_ttl(timedelta(minutes=5))
                  .with_grants(api.VideoGrants(room_join=True, room=room, can_publish=True,
-                    can_subscribe=True, can_publish_data=False, can_publish_sources=["microphone"]))
-                 .with_room_config(RoomConfiguration(max_participants=2, empty_timeout=60, departure_timeout=20,
-                    agents=[RoomAgentDispatch(agent_name=settings.agent_name,
-                        metadata=json.dumps({"scenarioId": body.scenarioId, "trainingId": training_id}))])))
+                    can_subscribe=True, can_publish_data=False, can_publish_sources=["microphone"])))
         return {"serverUrl": settings.livekit_url, "participantToken": token.to_jwt(),
                 "roomName": room, "participantIdentity": participant,
                 "recording": {"trainingId": training_id, "recordToken": record_token, "serverTimeUnixMs": unix_ms()}}
@@ -171,5 +219,7 @@ if __name__ == "__main__":
     import uvicorn
     from dotenv import load_dotenv
     load_dotenv(BACKEND / ".env")
+    # 시나리오 생성·입장권 발급 같은 디버깅 로그를 터미널에 보여준다.
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     config = Settings.from_env()
     uvicorn.run(create_app(config), host=config.host, port=config.port)

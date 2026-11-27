@@ -50,9 +50,16 @@ npx cap sync android   # 빌드 결과를 안드로이드 프로젝트로 복사
 | 브라우저 | `npm run dev` → http://localhost:5173 (항상 개발자 모드) |
 | 에뮬레이터 (Android Studio) | `frontend/android`를 열고 왼쪽 아래 **Build Variants**에서 `devDebug` 또는 `userDebug` 선택 → ▶ 실행 |
 | 에뮬레이터 (명령어) | `npx cap run android --flavor dev` / `npx cap run android --flavor user` |
-| 실제 폰 | `android` 폴더에서 `./gradlew assembleUserDebug assembleDevDebug` → `app/build/outputs/apk/user/debug/app-user-debug.apk`, `app/build/outputs/apk/dev/debug/app-dev-debug.apk`를 폰에 설치 |
+| 실제 폰 (무선 디버깅) | 아래 "실제 폰에서 훈련 통화하기"로 연결한 뒤 `npx cap run android --flavor user` |
+| 실제 폰 (APK 파일) | `android` 폴더에서 `./gradlew assembleUserDebug assembleDevDebug` → `app/build/outputs/apk/user/debug/app-user-debug.apk`, `app/build/outputs/apk/dev/debug/app-dev-debug.apk`를 폰에 설치. 이 APK는 PC 서버에 닿지 않아 훈련 통화는 안 된다 (`127.0.0.1`이 폰 자신) |
 
-웹 코드를 고쳤으면 `npm run build` → `npx cap sync android`를 다시 해야 앱에 반영된다.
+### 고친 코드를 앱에 반영하기
+
+| 고친 곳 | 할 일 |
+| --- | --- |
+| 웹 코드 (`frontend/src`, `public`) | `npm run build` → `npx cap sync android` → `npx cap run android --flavor user`. `cap run`만 하면 예전 빌드가 설치된다 |
+| Kotlin·Android 설정 (`frontend/android`) | `npx cap run android --flavor user`만 |
+| 에이전트 (`backend/agent.py`) | `agent.py dev`를 껐다 다시 켠다. 앱은 다시 설치하지 않아도 된다 |
 
 ### 에뮬레이터에서 훈련 통화하기
 
@@ -66,7 +73,45 @@ npx cap sync android   # 빌드 결과를 안드로이드 프로젝트로 복사
 ```
 
 - 마이크: 에뮬레이터 `⋯`(Extended controls) → Microphone → "Virtual microphone uses host audio input"을 켠다. 실행할 때마다 꺼질 수 있다.
-- AI는 먼저 말하지 않는다. 받은 뒤 먼저 말을 건다.
+
+### 실제 폰에서 훈련 통화하기 (무선 디버깅)
+
+케이블 없이 USB 디버깅처럼 쓴다. 안드로이드 11 이상이고 PC와 같은 Wi-Fi여야 한다. 충전 전용 케이블은 데이터가 안 가서 USB로는 폰이 잡히지 않는다.
+
+1. 폰: 설정 → 개발자 옵션 → **무선 디버깅** 켜기 (개발자 옵션은 휴대전화 정보 → 소프트웨어 정보 → 빌드번호 7번 누르기)
+2. 처음 한 번만 페어링: 무선 디버깅 → **페어링 코드로 기기 페어링** → 화면의 `IP:포트`와 6자리 코드로
+   ```powershell
+   & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" pair 폰IP:페어링포트
+   ```
+   "페어링된 기기"에 PC 이름(`사용자@컴퓨터`)이 보이면 이미 된 것이다.
+3. 연결: 무선 디버깅 첫 화면의 **IP 주소 및 포트**(페어링 포트와 다름)로
+   ```powershell
+   & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" connect 폰IP:포트
+   & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" reverse tcp:3001 tcp:3001
+   ```
+4. `frontend` 폴더에서 `npx cap run android --flavor user` → 기기 목록에서 폰 선택
+
+폰이 잠기거나 Wi-Fi가 끊기면 포트가 바뀐다. 3번(`connect`, `reverse`)부터 다시 한다.
+
+**PC 서버(http)에 닿게 한 설정:** 안드로이드 9 이상을 목표로 한 앱은 `http` 요청을 기본으로 막는다 (`Failed to fetch`). `res/xml/network_security_config.xml`에서 `127.0.0.1`·`localhost`로 가는 http만 허용했다. 다른 주소는 계속 https만 된다.
+
+### 통화 종료
+
+- AI가 대화를 마무리하거나(작별 인사), 통화가 7분을 넘으면 AI 쪽에서 끊는다. 종료 조건은 [agent.py](../backend/agent.py)에서 확인한다.
+- 끊기면 통화 종료 화면에 "해당 전화는 AI로 생성된 모의 전화였습니다" 문구가 보이고, 3초 뒤 같은 안내 음성(`public/assets/audio/call-notice.mp3`, 약 3.2초)이 나온 다음 분석 중 화면으로 넘어간다. 끊긴 직후에 바로 틀면 폰이 통화용 소리 설정에서 돌아오는 중이라 음성이 잘려서 기다린다.
+- 안내 음성은 튜토리얼 통화 음성과 같은 ElevenLabs 목소리(Jaewon)로 만들었다. 만든 스크립트: `etc/additional-development/tutorial-audio/generate_notice.py` (`etc`는 git에 없음).
+
+### 소리 버튼 두 개 (위험 신호)
+
+훈련 통화 중과 튜토리얼 소리 버튼 단계에서만 `MainActivity.dispatchKeyEvent`가 볼륨 키를 직접 처리한다. 다른 화면에서는 평소대로 볼륨이 바뀐다.
+
+| 누르는 방법 | 동작 |
+| --- | --- |
+| 하나만 누름 | 0.3초 기다린 뒤 볼륨 한 칸 조절 |
+| 길게 누름 | 평소처럼 계속 조절 |
+| 올림·내림을 0.3초 안에 함께 | 위험 신호만 보내고 볼륨은 그대로 (손을 뗄 때까지) |
+
+0.3초는 "함께 누름"으로 인정하는 간격이자 하나만 눌렀을 때 볼륨이 늦게 반응하는 시간이다. 브라우저는 키보드 A+D(0.5초)로 대신한다 (`hooks/useRedFlagKeys.ts`).
 
 ## 주의
 

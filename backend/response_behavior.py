@@ -1,17 +1,16 @@
-"""Additional 20+40 evaluation. Existing RF extraction/matching is unchanged."""
+"""Legacy 20+40 evaluation for records with a separate behavior job."""
 import asyncio
 import json
-from datetime import datetime
 from pathlib import Path
 
-from google import genai
-from google.genai import types
 from pydantic import ValidationError
 
-from evaluation import EvaluationFailure, prepare_turns
+from evaluation import EvaluationFailure, caller_window_ends, evaluation_thinking, gemini_response_schema, prepare_turns
 from models import (BehaviorAnalysisProposal, ExplicitSuspicionProposal, ExplicitSuspicionResult,
                     RefusalAnalysisProposal, RefusalResult, ResponseBehaviorEvaluation)
 from scoring import ScoreCalculationError, checked_score, ratio_score, sum_scores, suspicion_score
+from text_models import (completion_finished, completion_model, completion_token_limit, litellm, model_api_key,
+                         model_configured)
 
 
 RULES = json.loads(Path(__file__).with_name("response_rules.json").read_text(encoding="utf-8"))
@@ -160,16 +159,13 @@ def validate_refusal(record, output):
         if response.terminationQuote is not None:
             checked_evidence(lookup, response.traineeSeq, response.terminationQuote, trainee=True)
 
-    callers, owners = response_owners(turns)
+    _, owners = response_owners(turns)
     try:
-        duration = round((datetime.fromisoformat(record["call"]["endedAt"].replace("Z", "+00:00"))
-            - datetime.fromisoformat(record["call"]["startedAt"].replace("Z", "+00:00"))).total_seconds() * 1000)
+        duration, next_starts = caller_window_ends(record, turns)
         if duration < max(turn["endMs"] for turn in turns):
             raise ValueError("Invalid call duration")
     except (KeyError, ValueError, TypeError) as error:
         raise behavior_failure("behavior_input_incomplete", "응답 구간을 계산할 통화 종료 시각을 확인하지 못했습니다.") from error
-    next_starts = {turn["seq"]: callers[index+1]["startMs"] if index+1 < len(callers) else duration
-                   for index, turn in enumerate(callers)}
     items = []
     for seq in sorted(requirements, key=lambda number: (lookup[number]["startMs"], number)):
         actions = requirements[seq]
@@ -348,32 +344,26 @@ class GeminiBehaviorAnalyzer:
 
     @property
     def configured(self):
-        return bool(self.settings.behavior_evaluation_enabled and self.settings.google_api_key and self.model)
+        return self.settings.behavior_evaluation_enabled and model_configured(self.model, self.settings)
 
     async def analyze(self, turns, candidates):
         settings = self.settings
-        config = types.GenerateContentConfig(
-            system_instruction=SYSTEM_INSTRUCTION + "\n" + json.dumps(RULES, ensure_ascii=False),
-            response_mime_type="application/json",
-            response_json_schema=BehaviorAnalysisProposal.model_json_schema(),
-            candidate_count=1, max_output_tokens=32768,
-            thinking_config=types.ThinkingConfig(thinking_budget=settings.evaluation_thinking_budget),
-            automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
-            automatic_continuation=False,
-        )
-        client = genai.Client(api_key=settings.google_api_key, http_options=types.HttpOptions(
-            timeout=round(settings.behavior_evaluation_timeout_seconds * 1000),
-            retry_options=types.HttpRetryOptions(attempts=1))).aio
-        try:
-            async with asyncio.timeout(settings.behavior_evaluation_timeout_seconds):
-                response = await client.models.generate_content(model=self.model,
-                    contents=json.dumps({"turns": turns, "candidateRequests": candidates}, ensure_ascii=False), config=config)
-            choices = response.candidates or []
-            if len(choices) != 1 or choices[0].finish_reason != types.FinishReason.STOP:
-                raise behavior_failure("behavior_invalid_output", "대응행동 분석 응답이 완전하지 않습니다.")
-            output = response.text
-            if not output or len(output) > 2_000_000:
-                raise behavior_failure("behavior_invalid_output", "대응행동 분석 형식을 확인하지 못했습니다.")
-            return output
-        finally:
-            await client.aclose()
+        model = completion_model(self.model)
+        system = SYSTEM_INSTRUCTION + "\n" + json.dumps(RULES, ensure_ascii=False)
+        contents = json.dumps({"turns": turns, "candidateRequests": candidates}, ensure_ascii=False)
+        async with asyncio.timeout(settings.behavior_evaluation_timeout_seconds):
+            response = await litellm.acompletion(
+                model=model, api_key=model_api_key(model, settings),
+                messages=[{"role": "system", "content": system}, {"role": "user", "content": contents}],
+                response_format={"type": "json_schema", "json_schema": {
+                    "name": "BehaviorAnalysisProposal", "schema": gemini_response_schema(BehaviorAnalysisProposal)}},
+                timeout=settings.behavior_evaluation_timeout_seconds, **completion_token_limit(model, 32768),
+                num_retries=0, drop_params=True, **evaluation_thinking(model, settings.evaluation_thinking_budget),
+            )
+        choices = response.choices
+        if not completion_finished(model, choices):
+            raise behavior_failure("behavior_invalid_output", "대응행동 분석 응답이 완전하지 않습니다.")
+        output = choices[0].message.content
+        if not output or not output.strip() or len(output) > 2_000_000:
+            raise behavior_failure("behavior_invalid_output", "대응행동 분석 형식을 확인하지 못했습니다.")
+        return output

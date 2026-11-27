@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import Button from '../components/ui/Button.tsx'
 import { useFitScale } from '../hooks/useFitScale.ts'
@@ -7,6 +7,8 @@ import { loadResults } from '../lib/resultStorage.ts'
 import { loadRandomCall, saveRandomCall } from '../lib/settingsStorage.ts'
 import { requestNotificationPermission } from '../lib/notification.ts'
 import { syncCallSchedule } from '../lib/callSchedule.ts'
+import { getNextScenario } from '../lib/api.ts'
+import { DEFAULT_CALLER_NUMBER, DEFAULT_SCENARIO_ID } from '../mocks/scenario.ts'
 import styles from './HomePage.module.scss'
 
 const SCENE_HEIGHT = 400
@@ -40,7 +42,28 @@ function HomePage() {
   const [sceneRef, scale] = useFitScale<HTMLDivElement>(SCENE_HEIGHT)
   const [weeklyCount] = useState(countThisWeek)
   const [randomCall, setRandomCall] = useState(loadRandomCall)
-  const startState: TrainingStartState = { startTraining: true }
+  // 시나리오를 받는 동안 버튼을 막아, 연타로 서버에서 두 개를 꺼내지 않게 한다.
+  const [starting, setStarting] = useState(false)
+  // 시나리오를 받는 사이 홈을 떠났으면(화면 이동·예약 전화 수신) 훈련 화면으로 보내지 않는다.
+  const onHome = useRef(true)
+  useEffect(() => {
+    onHome.current = true
+    return () => {
+      onHome.current = false
+    }
+  }, [])
+
+  // 서버에서 안 쓴 시나리오를 하나 받아 훈련을 시작한다. 받지 못하면(서버 꺼짐 등) 기본 시나리오.
+  const startTraining = async () => {
+    setStarting(true)
+    const scenario = await getNextScenario().catch((error) => {
+      console.warn('[scenario] 훈련 시나리오를 받지 못해 기본 시나리오로 시작', error)
+      return { scenarioId: DEFAULT_SCENARIO_ID, callerNumber: DEFAULT_CALLER_NUMBER }
+    })
+    if (!onHome.current) return
+    const startState: TrainingStartState = { startTraining: true, scenario }
+    navigate('/training', { state: startState })
+  }
 
   const toggleRandomCall = () => {
     // 다른 탭에 있을 때 전화를 알리려면 알림 권한이 필요하다.
@@ -107,7 +130,7 @@ function HomePage() {
       </div>
 
       <div className={styles.footer}>
-        <Button icon="/assets/icons/phone.svg" onClick={() => navigate('/training', { state: startState })}>
+        <Button icon="/assets/icons/phone.svg" onClick={startTraining} disabled={starting}>
           보이스피싱 훈련하기
         </Button>
       </div>

@@ -15,7 +15,8 @@ from evaluation import EvaluationFailure, GeminiAnalyzer, prepare_turns, validat
 from response_behavior import (GeminiBehaviorAnalyzer, combine_behavior, component_error,
                                evaluate_behavior_components, prepare_behavior_input, total_score)
 from scoring import ScoreCalculationError
-from settings import CALLER, SCENARIO, Settings
+from settings import AGENT_FINISH_POLL_MS, Settings, caller_info, scenario_info
+from text_models import litellm
 
 
 def unix_ms():
@@ -90,12 +91,14 @@ class RecordStore:
             raise ValueError("Invalid record path")
         return directory
 
-    async def create(self, request):
+    # scenario: 이 통화의 시나리오 파일. 기록에는 실제 수법·발신 번호가 남는다.
+    # client_capture: 에이전트 대신 앱이 /finish로 보내는 전사를 기록으로 쓴다 (my-agent 통화).
+    async def create(self, request, scenario, client_capture=False):
         training_id, token = str(uuid4()), secrets.token_hex(32)
         session = {"trainingId": training_id, "userId": str(request.userId or uuid4()),
                    "client": request.client.model_dump() if request.client else None,
-                   "scenario": SCENARIO, "caller": CALLER, "tokenHash": digest(token),
-                   "createdAtUnixMs": unix_ms()}
+                   "scenario": scenario_info(scenario), "caller": caller_info(scenario), "tokenHash": digest(token),
+                   "createdAtUnixMs": unix_ms(), "clientCapture": client_capture}
         await asyncio.to_thread(write_json, self.directory(training_id) / "session.json", session)
         return training_id, token
 
@@ -119,12 +122,25 @@ class RecordStore:
             raise ValueError("통화 종료 시각을 확인해 주세요.")
         if any(event.pressedAtUnixMs < lower for event in request.buttonPressEvents):
             raise ValueError("버튼 입력 시각을 확인해 주세요.")
+        # 자체 에이전트 통화는 앱이 보낸 전사를 무시한다 (에이전트의 capture.json을 덮어쓰지 않는다).
+        capture = request.capture if session.get("clientCapture") else None
+        if capture and not lower <= capture.startedAtUnixMs <= request.endedAtUnixMs:
+            raise ValueError("통화 시작 시각을 확인해 주세요.")
         directory = self.directory(training_id)
-        payload = request.model_dump(mode="json")
+        payload = request.model_dump(mode="json", exclude={"capture"})
         async with self.locks.setdefault(training_id, asyncio.Lock()):
             existing = await asyncio.to_thread(read_json, directory / "finish.json")
             if existing is not None and existing != payload:
                 raise ValueError("이미 다른 종료 기록이 저장되어 있습니다.")
+            # finish.json보다 먼저 써야 결과 조회가 종료 기록만 보고 전사를 기다리다 실패하지 않는다.
+            if capture and await asyncio.to_thread(read_json, directory / "capture.json") is None:
+                turns = capture.model_dump(mode="json")["turns"]
+                caller_spoke = any(turn["speaker"] == "C1" for turn in turns)
+                await asyncio.to_thread(write_json, directory / "capture.json", {
+                    # 발신자 말이 없으면 평가할 수 없으므로 기록을 partial로 남긴다 (TrainingCapture와 같은 이름).
+                    "startedAtUnixMs": capture.startedAtUnixMs, "turns": turns, "source": "client",
+                    "issues": [] if caller_spoke else ["caller_transcript_missing"],
+                    "callers": [{**session["caller"], "joinedAtMs": 0}] if caller_spoke else []})
             if existing is None:
                 await asyncio.to_thread(write_json, directory / "finish.json", payload)
         self.schedule(training_id)
@@ -154,16 +170,11 @@ class RecordStore:
             session = await asyncio.to_thread(read_json, directory / "session.json")
             finished = await asyncio.to_thread(read_json, directory / "finish.json")
             result = build_record(session, source, finished)
-            if self.settings.behavior_evaluation_enabled:
-                result["evaluation"]["responseBehavior"] = ResponseBehaviorEvaluation().model_dump(mode="json")
             if not self.analyzer.configured:
                 result["evaluation"] = Evaluation(status="not_configured", scoreStatus="unavailable",
-                    code="evaluation_not_configured", error="서버의 Gemini 평가 설정을 확인해 주세요.").model_dump(mode="json")
-                if self.settings.behavior_evaluation_enabled:
-                    result["evaluation"]["responseBehavior"] = self.behavior_error_state(
-                        "not_configured", "behavior_rf_not_ready", "기존 RF 평가 설정을 확인해 주세요.")
+                    code="evaluation_not_configured", error="서버의 평가 모델 설정을 확인해 주세요.").model_dump(mode="json")
             await asyncio.to_thread(write_json, directory / "record.json", result)
-            if self.analyzer.configured:
+            if result["evaluation"]["status"] == "not_started":
                 self.schedule_evaluation(training_id)
         except asyncio.CancelledError:
             raise
@@ -193,14 +204,15 @@ class RecordStore:
                         # already completed while this request was reading the file.
                         record = await asyncio.to_thread(read_json, directory / "record.json")
                         if record["evaluation"]["status"] != "complete" and training_id not in self.evaluation_tasks:
-                            behavior = record["evaluation"].get("responseBehavior")
-                            record["evaluation"] = Evaluation(
-                                responseBehavior=self.behavior_pending_state(behavior) if behavior is not None else None).model_dump(mode="json")
+                            previous = record["evaluation"]
+                            record["evaluation"] = Evaluation(responseBehavior=previous.get("responseBehavior"),
+                                responseBehaviorScore=previous.get("responseBehaviorScore")).model_dump(mode="json")
                             await asyncio.to_thread(write_json, directory / "record.json", record)
                             self.schedule_evaluation(training_id)
                 elif state in ("not_started", "processing"):
                     self.schedule_evaluation(training_id)
                 elif state == "complete" and evaluation.get("responseBehavior") is not None:
+                    # Resume separate behavior jobs saved by older releases.
                     if training_id in self.behavior_errors:
                         evaluation["responseBehavior"] = self.behavior_error_state(
                             "error", "behavior_processing_failed", "대응행동 평가 결과를 저장하지 못했습니다. 다시 시도해 주세요.",
@@ -259,23 +271,21 @@ class RecordStore:
         if record["evaluation"]["status"] == "complete":
             return  # Duplicate finish/retry/poll never spends another analysis call.
         started, clock = unix_ms(), time.monotonic()
-        behavior = record["evaluation"].get("responseBehavior")
+        previous = record["evaluation"]
         state = Evaluation(status="processing", model=self.settings.evaluation_model,
-                           startedAt=iso_time(started), responseBehavior=behavior,
-                           responseBehaviorScore=behavior.get("score") if behavior else None).model_dump(mode="json")
+                           startedAt=iso_time(started), responseBehavior=previous.get("responseBehavior"),
+                           responseBehaviorScore=previous.get("responseBehaviorScore")).model_dump(mode="json")
         record["evaluation"] = state
         await asyncio.to_thread(write_json, path, record)
         try:
             turns = prepare_turns(record)
             if not self.analyzer.configured:
-                raise EvaluationFailure("evaluation_not_configured", "서버의 Gemini 평가 설정을 확인해 주세요.")
+                raise EvaluationFailure("evaluation_not_configured", "서버의 평가 모델 설정을 확인해 주세요.")
             async with asyncio.timeout(self.settings.evaluation_timeout_seconds):
                 output = await self.analyzer.analyze(turns)
             events, result = validate_and_score(record, output)
             record["redFlagEvents"] = events
             state.update(result)
-            state["responseBehavior"] = behavior
-            state["responseBehaviorScore"] = behavior.get("score") if behavior else None
         except asyncio.CancelledError:
             # A process shutdown leaves a resumable job, not a fake zero result.
             state.update(status="not_started", scoreStatus="pending")
@@ -286,25 +296,21 @@ class RecordStore:
             status = {"evaluation_input_incomplete": "input_incomplete",
                       "evaluation_not_configured": "not_configured"}.get(error.code, "error")
             state.update(status=status, scoreStatus="unavailable", code=error.code, error=error.message)
-        except TimeoutError:
+        except (TimeoutError, litellm.Timeout):
             state.update(status="error", scoreStatus="unavailable", code="evaluation_timeout",
                          error="평가 제한 시간을 초과했습니다. 다시 시도해 주세요.")
-        except Exception:
+        except Exception as error:
             # Provider bodies can include transcript fragments and credentials.
-            state.update(status="error", scoreStatus="unavailable", code="evaluation_provider_error",
-                         error="Gemini 평가 요청에 실패했습니다. 다시 시도해 주세요.")
+            code, message = {
+                429: ("evaluation_provider_rate_limited", "평가 모델의 요청 한도에 도달했습니다. 잠시 뒤 다시 평가해 주세요."),
+                503: ("evaluation_provider_unavailable", "평가 서비스가 일시적으로 응답하지 못했습니다."),
+            }.get(getattr(error, "status_code", None), ("evaluation_provider_error", "평가 요청에 실패했습니다. 다시 시도해 주세요."))
+            state.update(status="error", scoreStatus="unavailable", code=code, error=message)
         state.update(model=self.settings.evaluation_model, startedAt=iso_time(started),
                      completedAt=iso_time(unix_ms()), latencyMs=round((time.monotonic() - clock) * 1000))
         record["evaluation"] = state
-        if state["status"] not in ("complete", "not_started", "processing") and behavior is not None:
-            state["responseBehavior"] = self.behavior_error_state(
-                "input_incomplete" if state["status"] == "input_incomplete" else "error",
-                "behavior_rf_not_ready", "기존 RF 평가를 완료한 뒤 대응행동을 평가할 수 있습니다.", previous=behavior)
-            state["responseBehaviorScore"] = state["responseBehavior"]["score"]
         validated = TrainingRecord.model_validate(record).model_dump(mode="json")
         await asyncio.to_thread(write_json, path, validated)
-        if state["status"] == "complete" and behavior is not None:
-            self.schedule_behavior(training_id)
 
     @staticmethod
     def behavior_error_state(status, code, message, previous=None):
@@ -373,7 +379,7 @@ class RecordStore:
             status = ("input_incomplete" if error.code in ("evaluation_input_incomplete", "behavior_input_incomplete")
                       else "not_configured" if error.code == "behavior_not_configured" else "error")
             state = self.behavior_error_state(status, error.code, error.message, previous=state)
-        except TimeoutError:
+        except (TimeoutError, litellm.Timeout):
             state = self.behavior_error_state("error", "behavior_timeout", "대응행동 평가 제한 시간을 초과했습니다. 다시 시도해 주세요.", previous=state)
         except Exception:
             state = self.behavior_error_state("error", "behavior_provider_error", "대응행동 평가 요청에 실패했습니다. 다시 시도해 주세요.", previous=state)
@@ -390,11 +396,20 @@ class RecordStore:
         await asyncio.to_thread(write_json, path, validated)
 
 
+# 전사·시각을 어디서 얻었는지. 앱이 보낸 기록(my-agent 통화)은 LiveKit 전사를 받은 시각이다.
+AGENT_CAPTURE_LABELS = {"callerTranscript": "gemini-live-output", "traineeTranscript": "gemini-live-input",
+                        "callerTiming": "agent-playout", "traineeTiming": "local-vad"}
+CLIENT_CAPTURE_LABELS = {"callerTranscript": "livekit-transcription", "traineeTranscript": "livekit-transcription",
+                         "callerTiming": "client-transcription", "traineeTiming": "client-speaking"}
+
+
 def build_record(session, source, finished):
     if not source or not finished or type(source.get("startedAtUnixMs")) is not int:
         raise ValueError("Missing captured timestamps")
     origin = source["startedAtUnixMs"]
-    duration = finished["endedAtUnixMs"] - origin
+    ended_at = finished["endedAtUnixMs"]
+    duration = ended_at - origin
+    latest_plausible_end = duration + finished["clockUncertaintyMs"] + 250
     if duration < 0:
         raise ValueError("Invalid call clock")
     issues = list(source.get("issues", []))
@@ -419,8 +434,19 @@ def build_record(session, source, finished):
             raise ValueError("Invalid speech interval")
         if start is None or end is None:
             issues.append("speech_timing_missing")
-        if end is not None and end > duration + finished["clockUncertaintyMs"] + 250:
-            issues.append("turn_after_hangup")
+        if end is not None:
+            if (finished["endReason"] == "trainee_hangup" and speaker != "trainee"
+                    and original.get("playedPrefixVerified") is True and start is not None
+                    and start <= duration < end <= latest_plausible_end + AGENT_FINISH_POLL_MS):
+                # The agent sees /finish on its next poll. Keep the verified
+                # transcript, but cap its interval at the trainee's hangup.
+                end = duration
+            if end > latest_plausible_end:
+                issues.append("turn_after_hangup")
+            elif finished["endReason"] == "completed" and speaker != "trainee":
+                # Agent playout completes before its end notification. A slightly
+                # early client clock cannot put a played farewell after the call.
+                ended_at = max(ended_at, origin + end)
         if text is None or not text.strip():
             issues.append("transcript_missing")
         turns.append({"speaker": speaker, "startMs": start, "endMs": end, "text": text})
@@ -435,13 +461,12 @@ def build_record(session, source, finished):
             issues.append("button_outside_call")
     result = {"schemaVersion": 4, "trainingId": session["trainingId"], "userId": session["userId"],
               "client": session.get("client"), "scenario": session["scenario"], "callers": callers,
-              "call": {"startedAt": iso_time(origin), "endedAt": iso_time(finished["endedAtUnixMs"]),
+              "call": {"startedAt": iso_time(origin), "endedAt": iso_time(ended_at),
                        "localDate": datetime.fromtimestamp(origin / 1000, timezone(timedelta(hours=9))).date().isoformat(),
                        "endReason": finished["endReason"]},
               "turns": [{"seq": index, **turn} for index, turn in enumerate(turns, 1)],
               "buttonPressEvents": buttons, "redFlagEvents": [], "evaluation": Evaluation().model_dump(mode="json"),
               "capture": {"status": "partial" if issues else "complete", "issues": sorted(set(issues)),
-                          "callerTranscript": "gemini-live-output", "traineeTranscript": "gemini-live-input",
-                          "callerTiming": "agent-playout", "traineeTiming": "local-vad",
+                          **(CLIENT_CAPTURE_LABELS if source.get("source") == "client" else AGENT_CAPTURE_LABELS),
                           "buttonClockUncertaintyMs": finished["clockUncertaintyMs"], "devicePlaybackVerified": False}}
     return TrainingRecord.model_validate(result).model_dump(mode="json")

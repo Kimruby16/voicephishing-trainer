@@ -1,15 +1,22 @@
+import asyncio
 import json
+import re
 import time
 from pathlib import Path
 from uuid import uuid4
 
+import httpx
 import jwt
 import pytest
 from fastapi.testclient import TestClient
 
 from record_store import read_json, write_json
+from scenario_store import (GENERATOR_INSTRUCTIONS_PATH, GENERATOR_MODELS, GENERATOR_SCHEMA_PATH, PROMPTS_PATH,
+                            ScenarioStore, agent_instructions, caller_number, generate_instruction,
+                            greeting_instructions)
 from server import create_app
-from settings import CALLER, SCENARIO, Settings
+from settings import CALLER, DEFAULT_SCENARIO, OWN_AGENT_NAME, SCENARIO, Settings
+from test_evaluation_http import provider
 
 SECRET = "test-secret-with-at-least-thirty-two-characters"
 CLIENT = {"appVersion": "test", "buildType": "dev", "platform": "web"}
@@ -33,8 +40,233 @@ def connect(client):
     return data, headers, f"/api/training/{access['trainingId']}"
 
 
-def finish_payload(origin):
-    return {"endReason": "trainee_hangup", "endedAtUnixMs": origin + 2000,
+# 다음 전화 시나리오: 시나리오 생성이 꺼져 있으면 기본 시나리오의 ID와 발신 번호를 준다.
+def test_next_scenario_without_generator_gives_default(service):
+    client, _root = service
+    response = client.get("/api/scenarios/next")
+    assert response.status_code == 200
+    assert response.json() == {"scenarioId": SCENARIO["scenarioId"], "callerNumber": CALLER["displayNumber"]}
+
+
+INSTRUCTION = {"prompts": {"default_agent": {"agent_instructions": "역할", "greeting_instructions": "첫마디"},
+                           "user_data_task": {"task_instructions": "캐묻기"}},
+               "structured_output": {"fields": []}}
+
+
+async def successful_fetch(_settings, _prompt):
+    return INSTRUCTION
+
+
+def scenario_settings(tmp_path, **values):
+    return Settings(data_dir=tmp_path / "training", scenario_dir=tmp_path / "scenarios",
+                    gemini_api_key="local-test-key", scenario_generation_enabled=True, **values)
+
+
+def unused_count(store):
+    return len(store.unused())
+
+
+# 안 쓴 instruction이 2개면 3개만 만들어 5개를 채우고, 5개면 더 만들지 않는다.
+def test_fill_makes_only_missing_instructions(tmp_path):
+    sent = []
+
+    async def fetch(_settings, prompt):
+        sent.append(prompt)
+        return INSTRUCTION
+
+    store = ScenarioStore(scenario_settings(tmp_path), fetch=fetch)
+    for index in range(2):
+        write_json(tmp_path / "scenarios" / f"old-{index}.json",
+                   {"scenarioId": f"old-{index}", "createdAtUnixMs": index, **INSTRUCTION})
+
+    async def run():
+        await store.fill()
+        await store.fill()
+    asyncio.run(run())
+
+    assert len(sent) == 3 and unused_count(store) == 5
+    # 새로 만든 파일: 보낸 수법 문장, 수법에 맞는 모양의 발신 번호
+    prompts = {prompt["id"]: prompt for prompt in read_json(PROMPTS_PATH)["prompts"]}
+    created = [scenario for scenario in store.unused() if not scenario["scenarioId"].startswith("old-")]
+    assert sorted(sent) == sorted(prompts[s["promptId"]]["prompt"] for s in created)
+    for saved in created:
+        prompt = prompts[saved["promptId"]]
+        assert saved["prompts"] == INSTRUCTION["prompts"] and saved["persona"] == prompt["label"]
+        assert saved["caseType"] == prompt["id"].rsplit("-", 1)[0]
+        pattern = r"^15\d\d-\d{4}$" if saved["caseType"] in ("bank", "card") else r"^02-\d{4}-\d{4}$"
+        assert re.match(pattern, saved["callerNumber"])
+
+
+# 한 번 나간 instruction은 다시 나가지 않고, 안 쓴 게 없으면 기본 시나리오를 준다.
+def test_next_never_gives_same_instruction_twice(tmp_path):
+    store = ScenarioStore(scenario_settings(tmp_path), fetch=successful_fetch)
+
+    async def run():
+        await store.fill()
+        return [await store.next() for _ in range(6)]
+    given = asyncio.run(run())
+
+    ids = [scenario["scenarioId"] for scenario in given[:5]]
+    assert len(set(ids)) == 5 and DEFAULT_SCENARIO["scenarioId"] not in ids
+    for scenario_id in ids:
+        assert "issuedAtUnixMs" in read_json(tmp_path / "scenarios" / f"{scenario_id}.json")
+    assert given[5] is DEFAULT_SCENARIO and unused_count(store) == 0
+
+
+# 생성이 실패하면 파일을 남기지 않고, /next는 기본 시나리오를 준다.
+@pytest.mark.parametrize("error", [OSError("모든 Gemini 모델 실패"), ValueError("Empty instruction"), KeyError("prompts")])
+def test_failed_generation_leaves_no_file(tmp_path, error):
+    async def fetch(_settings, _prompt):
+        raise error
+
+    with TestClient(create_app(scenario_settings(tmp_path), scenarios=ScenarioStore(scenario_settings(tmp_path), fetch=fetch))) as client:
+        data = client.get("/api/scenarios/next").json()
+    assert data == {"scenarioId": SCENARIO["scenarioId"], "callerNumber": CALLER["displayNumber"]}
+    assert not list((tmp_path / "scenarios").glob("*.json"))
+
+
+# LiteLLM이 로컬 Gemini 대역에 요청한다. 첫 모델이 503이면 목록의 다음 모델에 지침·스키마를 보낸다.
+def test_generate_instruction_falls_back_to_next_model(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "local-test-key")
+    monkeypatch.setenv("SCENARIO_MODELS", " models/gemini-3.5-flash, gemini/gemini-3.5-flash, ,gemini/gemini-3.8-flash ")
+    with provider(monkeypatch, status=(503, 200), output=json.dumps(INSTRUCTION)) as requests:
+        assert asyncio.run(generate_instruction(Settings.from_env(), "검사 사칭 수법")) == INSTRUCTION
+    assert [request["path"] for request in requests] == [
+        f"/v1beta/models/{model}:generateContent" for model in ("gemini-3.5-flash", "gemini-3.8-flash")]
+    body = requests[1]["body"]
+    assert body["contents"][0]["parts"][0]["text"] == "검사 사칭 수법"
+    assert body["system_instruction"]["parts"][0]["text"] == GENERATOR_INSTRUCTIONS_PATH.read_text(encoding="utf-8")
+    config = body["generationConfig"]
+    assert config["response_mime_type"] == "application/json"
+    assert config["response_json_schema"] == read_json(GENERATOR_SCHEMA_PATH)
+    assert config["thinkingConfig"]["thinkingLevel"] == "high"
+
+
+# HTTP 200인데 본문이 JSON이 아니어도(SDK가 JSONDecodeError) 다음 모델로 넘어간다.
+def test_generate_instruction_falls_back_on_unparsable_response(monkeypatch):
+    with provider(monkeypatch, output=json.dumps(INSTRUCTION), raw=(b"<html>not json</html>",)) as requests:
+        assert asyncio.run(generate_instruction(Settings(gemini_api_key="local-test-key"), "수법")) == INSTRUCTION
+    assert [request["path"] for request in requests] == [
+        f"/v1beta/models/{model}:generateContent" for model in GENERATOR_MODELS[:2]]
+
+
+# HTTP 200이어도 덜 끝났거나 JSON이 깨졌거나 필드가 빠졌으면 다음 모델로 넘어간다.
+@pytest.mark.parametrize(("text", "finish"), [(json.dumps(INSTRUCTION), "MAX_TOKENS"), ("{not json", "STOP"),
+                                              (json.dumps({"prompts": INSTRUCTION["prompts"]}), "STOP")])
+def test_generate_instruction_falls_back_on_bad_content(monkeypatch, text, finish):
+    bad = json.dumps({"candidates": [{"content": {"role": "model", "parts": [{"text": text}]}, "finishReason": finish}]})
+    with provider(monkeypatch, output=json.dumps(INSTRUCTION), raw=(bad.encode(),)) as requests:
+        assert asyncio.run(generate_instruction(Settings(gemini_api_key="local-test-key"), "수법")) == INSTRUCTION
+    assert len(requests) == 2
+
+
+# Vercel 생성기 시절의 structured_output 없는 파일이나 fields가 깨진 파일은 내주지 않고, 풀을 새로 채운다.
+@pytest.mark.parametrize("structured_output", [
+    None, {}, {"schema_name": "x"}, {"fields": "PDA-007"}, {"fields": [{"name": "PDA-007"}]},
+    {"fields": [{"name": "PDA-007", "type": "date", "description": "d"}]},
+])
+def test_legacy_instruction_without_structured_output_is_skipped(tmp_path, structured_output):
+    store = ScenarioStore(scenario_settings(tmp_path), fetch=successful_fetch)
+    write_json(tmp_path / "scenarios" / "legacy-1.json",
+               {"scenarioId": "legacy-1", **INSTRUCTION, "structured_output": structured_output})
+    assert store.get("legacy-1") is None and unused_count(store) == 0
+    asyncio.run(store.fill())
+    assert unused_count(store) == 5
+
+
+# 모든 모델이 실패하면 OSError를 내서 ScenarioStore.create()가 로그만 남기게 한다.
+def test_generate_instruction_raises_oserror_when_all_models_fail(monkeypatch):
+    with provider(monkeypatch, status=503) as requests:
+        with pytest.raises(OSError) as failure:
+            asyncio.run(generate_instruction(Settings(gemini_api_key="local-test-key"), "수법"))
+    assert failure.value.__cause__.status_code == 503
+    assert len(requests) == len(GENERATOR_MODELS)
+
+
+def test_refill_waits_in_background_until_server_shutdown(tmp_path, monkeypatch):
+    settings = scenario_settings(tmp_path)
+
+    async def check():
+        startup_filled = asyncio.Event()
+        requested = asyncio.Event()
+        cancelled = asyncio.Event()
+
+        async def pending_fetch(_settings, _prompt):
+            requested.set()
+            try:
+                await asyncio.Future()
+            finally:
+                cancelled.set()
+
+        store = ScenarioStore(settings, fetch=successful_fetch)
+        await store.fill()
+        store.fetch = pending_fetch
+        fill = store.fill
+
+        async def observed_fill():
+            await fill()
+            startup_filled.set()
+
+        monkeypatch.setattr(store, "fill", observed_fill)
+        app = create_app(settings, scenarios=store)
+        async with app.router.lifespan_context(app):
+            await asyncio.wait_for(startup_filled.wait(), timeout=2)
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://local") as client:
+                for _ in range(5):
+                    response = await asyncio.wait_for(client.get("/api/scenarios/next"), timeout=2)
+                    assert response.json()["scenarioId"] != DEFAULT_SCENARIO["scenarioId"]
+                await asyncio.wait_for(requested.wait(), timeout=2)
+                response = await asyncio.wait_for(client.get("/api/scenarios/next"), timeout=2)
+                assert response.json()["scenarioId"] == DEFAULT_SCENARIO["scenarioId"]
+                assert not cancelled.is_set()
+        assert cancelled.is_set()
+
+    asyncio.run(check())
+
+
+# 풀에서 받은 시나리오 ID로 받기를 누르면 입장권이 나오고, agent 메모에 그 ID가 실린다.
+def test_pool_scenario_id_gets_token(tmp_path, rooms):
+    settings = scenario_settings(tmp_path, livekit_url="wss://test.livekit.cloud",
+                                 livekit_api_key="test-key", livekit_api_secret=SECRET)
+    store = ScenarioStore(settings, fetch=successful_fetch)
+    asyncio.run(store.fill())
+    with TestClient(create_app(settings, scenarios=store)) as client:
+        scenario_id = client.get("/api/scenarios/next").json()["scenarioId"]
+        response = client.post("/api/livekit/token", json={"scenarioId": scenario_id})
+    assert scenario_id != DEFAULT_SCENARIO["scenarioId"]
+    assert response.status_code == 200
+    # my-agent는 서버가 방을 만들 때 넘긴 메모의 prompts·structured_output으로 대화한다.
+    dispatch = rooms[response.json()["roomName"]]
+    metadata = dispatch["metadata"]
+    assert dispatch["agentName"] == "assistant-capstone-2026" and metadata["scenarioId"] == scenario_id
+    assert {key: metadata[key] for key in ("prompts", "structured_output")} == INSTRUCTION
+    # 통화 기록에도 고정값이 아니라 이 시나리오의 수법·발신 번호가 남는다.
+    saved = read_json(tmp_path / "scenarios" / f"{scenario_id}.json")
+    session = read_json(tmp_path / "training" / response.json()["recording"]["trainingId"] / "session.json")
+    assert session["scenario"] == {"scenarioId": scenario_id, "scenarioVersion": 1,
+                                   "caseCategory": "agency", "caseType": saved["caseType"]}
+    assert session["caller"] == {"callerId": "C1", "persona": saved["persona"],
+                                 "displayName": saved["callerNumber"], "displayNumber": saved["callerNumber"]}
+
+
+# agent에 넣는 instruction: 역할 + 캐묻는 방식, 첫마디는 따로
+def test_agent_instructions_and_greeting_from_scenario():
+    assert agent_instructions(INSTRUCTION) == "역할\n캐묻기"
+    assert greeting_instructions(INSTRUCTION) == "통화를 시작하며 먼저 이렇게 인사하세요: 첫마디"
+    default = agent_instructions(DEFAULT_SCENARIO)
+    assert DEFAULT_SCENARIO["prompts"]["default_agent"]["agent_instructions"] in default
+    assert DEFAULT_SCENARIO["prompts"]["user_data_task"]["task_instructions"] in default
+    assert DEFAULT_SCENARIO["prompts"]["default_agent"]["no_question_guardrail"] in greeting_instructions(DEFAULT_SCENARIO)
+
+
+def test_caller_number_shape_by_case_type():
+    for _ in range(50):
+        assert re.match(r"^02-[2-9]\d{3}-\d{4}$", caller_number("nts"))
+        assert re.match(r"^15(88|99|77|66)-\d{4}$", caller_number("bank"))
+
+
+def finish_payload(origin, reason="completed"):
+    return {"endReason": reason, "endedAtUnixMs": origin + 2000,
             "clockUncertaintyMs": 5, "buttonPressEvents": [{"eventId": "P1", "pressedAtUnixMs": origin + 500}]}
 
 
@@ -64,7 +296,7 @@ def test_health_and_contract_do_not_require_provider_credentials(tmp_path):
         assert client.get("/docs").status_code == 404
 
 
-def test_token_permissions_metadata_and_no_secrets_on_disk(service):
+def test_token_permissions_metadata_and_no_secrets_on_disk(service, rooms):
     client, root = service
     data, _, _ = connect(client)
     claims = jwt.decode(data["participantToken"], SECRET, algorithms=["HS256"], options={"verify_aud": False})
@@ -73,17 +305,35 @@ def test_token_permissions_metadata_and_no_secrets_on_disk(service):
     assert claims["video"]["canPublishSources"] == ["microphone"]
     assert claims["video"]["canPublishData"] is False
     assert claims["exp"] - claims["nbf"] <= 300
-    metadata = json.loads(claims["roomConfig"]["agents"][0]["metadata"])
-    assert metadata == {"scenarioId": SCENARIO["scenarioId"], "trainingId": data["recording"]["trainingId"]}
+    # 시나리오 대본은 훈련자가 디코딩할 수 있는 토큰이 아니라 서버가 만든 방의 에이전트 지정에만 실린다.
+    assert "roomConfig" not in claims
+    metadata = rooms[data["roomName"]]["metadata"]
+    assert metadata == {"scenarioId": SCENARIO["scenarioId"], "trainingId": data["recording"]["trainingId"],
+                        "prompts": DEFAULT_SCENARIO["prompts"], "structured_output": DEFAULT_SCENARIO["structured_output"]}
     session_text = (root / data["recording"]["trainingId"] / "session.json").read_text(encoding="utf-8")
     assert data["recording"]["recordToken"] not in session_text
     assert SECRET not in session_text
     assert data["participantToken"] not in session_text
 
 
+# LiveKit에 방을 못 만들면 토큰을 주지 않는다.
+def test_room_creation_failure_gives_503(service, monkeypatch):
+    client, _root = service
+
+    async def fail(*_args):
+        raise OSError("livekit down")
+
+    monkeypatch.setattr("server.create_room", fail)
+    response = client.post("/api/livekit/token", json={"scenarioId": SCENARIO["scenarioId"]})
+    assert response.status_code == 503 and "participantToken" not in response.json()
+
+
 def test_input_limits_origins_and_methods(service):
     client, _ = service
-    assert client.post("/api/livekit/token", json={"scenarioId": "unknown"}).status_code == 422
+    assert client.post("/api/livekit/token", json={"scenarioId": "Bad ID!"}).status_code == 422
+    assert client.post("/api/livekit/token", json={"scenarioId": "../secrets"}).status_code == 422
+    missing = client.post("/api/livekit/token", json={"scenarioId": "prosecutor-01-missing"})
+    assert missing.status_code == 404 and "error" in missing.json()
     assert client.post("/api/livekit/token", content="bad", headers={"Content-Type": "application/json"}).status_code == 422
     assert client.post("/api/livekit/token", content="{}", headers={"Content-Type": "text/plain"}).status_code == 415
     assert client.post("/api/livekit/token", content=" " * 1025, headers={"Content-Type": "application/json"}).status_code == 413
@@ -119,9 +369,26 @@ def test_finish_durable_file_overlap_and_identical_retry(service):
     assert disk["evaluation"]["status"] == "not_configured"
     assert all(disk["evaluation"][key] is None for key in ("totalSegments", "foundSegments", "falsePositiveCount"))
     assert client.post(url + "/finish", json=payload, headers=headers).status_code == 202
-    assert client.post(url + "/finish", json={**payload, "endReason": "completed"}, headers=headers).status_code == 400
+    assert client.post(url + "/finish", json={**payload, "endReason": "trainee_hangup"}, headers=headers).status_code == 400
     assert read_json(directory / "record.json") == disk
     assert not list(directory.glob("*.tmp"))
+
+
+def test_manual_hangup_saves_and_reports_unconfigured_evaluation(service):
+    client, root = service
+    data, headers, url = connect(client)
+    directory = root / data["recording"]["trainingId"]
+    origin = time.time_ns() // 1_000_000 - 2500
+    write_json(directory / "capture.json", captured(origin))
+
+    payload = finish_payload(origin, "trainee_hangup")
+    assert client.post(url + "/finish", json=payload, headers=headers).status_code == 202
+    saved = wait_status(client, url, headers, {"saved"})
+    assert saved["record"]["call"]["endReason"] == "trainee_hangup"
+    evaluation = saved["record"]["evaluation"]
+    assert evaluation["status"] == "not_configured"
+    assert evaluation["responseBehaviorScore"] is None
+    assert saved["record"]["buttonPressEvents"] == [{"eventId": "P1", "pressedAtMs": 500}]
 
 
 def test_null_timing_remains_null_in_http_response(service):
@@ -170,4 +437,61 @@ def test_invalid_finish_input_is_not_saved(service, change):
     data, headers, url = connect(client)
     origin = time.time_ns() // 1_000_000 - 2500
     assert client.post(url + "/finish", json={**finish_payload(origin), **change}, headers=headers).status_code == 422
+    assert not (root / data["recording"]["trainingId"] / "finish.json").exists()
+
+
+# my-agent 통화: 앱이 /finish로 보낸 전사로 기록을 만들고, 출처를 앱 전사로 표시한다.
+def test_client_capture_builds_record(service):
+    client, root = service
+    data, headers, url = connect(client)
+    directory = root / data["recording"]["trainingId"]
+    origin = time.time_ns() // 1_000_000 - 2500
+    payload = {**finish_payload(origin), "capture": {"startedAtUnixMs": origin, "turns": captured(origin)["turns"]}}
+    assert client.post(url + "/finish", json=payload, headers=headers).status_code == 202
+    assert client.post(url + "/finish", json=payload, headers=headers).status_code == 202
+    record = wait_status(client, url, headers, {"saved", "partial", "error"})["record"]
+    assert [(turn["speaker"], turn["text"]) for turn in record["turns"]] == [("C1", "발신자 원문"), ("trainee", " 수신자 원문 ")]
+    assert record["callers"] == [{**CALLER, "joinedAtMs": 0}]
+    assert record["capture"]["status"] == "complete"
+    assert record["capture"]["callerTranscript"] == record["capture"]["traineeTranscript"] == "livekit-transcription"
+    assert (record["capture"]["callerTiming"], record["capture"]["traineeTiming"]) == ("client-transcription", "client-speaking")
+    assert "capture" not in read_json(directory / "finish.json")
+
+
+# 발신자 말이 없는 전사는 평가할 수 없으므로 기록이 partial이 된다.
+def test_trainee_only_capture_is_partial(service):
+    client, _root = service
+    _data, headers, url = connect(client)
+    origin = time.time_ns() // 1_000_000 - 2500
+    turns = captured(origin)["turns"][1:]
+    payload = {**finish_payload(origin), "capture": {"startedAtUnixMs": origin, "turns": turns}}
+    assert client.post(url + "/finish", json=payload, headers=headers).status_code == 202
+    saved = wait_status(client, url, headers, {"saved", "partial", "error"})
+    assert saved["status"] == "partial" and "caller_transcript_missing" in saved["record"]["capture"]["issues"]
+
+
+# 자체 에이전트 통화는 앱이 보낸 전사를 무시하고 에이전트의 capture.json을 기다린다.
+def test_own_agent_ignores_client_capture(tmp_path):
+    settings = Settings(data_dir=tmp_path, livekit_url="wss://test.livekit.cloud", livekit_api_key="test-key",
+                        livekit_api_secret=SECRET, capture_wait_seconds=0.05, agent_name=OWN_AGENT_NAME)
+    with TestClient(create_app(settings)) as client:
+        data, headers, url = connect(client)
+        origin = time.time_ns() // 1_000_000 - 2500
+        payload = {**finish_payload(origin), "capture": {"startedAtUnixMs": origin, "turns": captured(origin)["turns"]}}
+        assert client.post(url + "/finish", json=payload, headers=headers).status_code == 202
+        assert not (tmp_path / data["recording"]["trainingId"] / "capture.json").exists()
+        assert wait_status(client, url, headers, {"error"})["code"] == "capture_missing"
+
+
+@pytest.mark.parametrize("capture, code", [
+    ({"turns": [{"speaker": "C2", "text": "말", "startMs": 0, "endMs": 1}]}, 422),
+    ({"turns": [{"speaker": "trainee", "text": "말", "startMs": 800, "endMs": 400}]}, 422),
+    ({"startedAtUnixMs": 0}, 400),
+])
+def test_invalid_client_capture_is_not_saved(service, capture, code):
+    client, root = service
+    data, headers, url = connect(client)
+    origin = time.time_ns() // 1_000_000 - 2500
+    capture = {"startedAtUnixMs": origin, "turns": [], **capture}
+    assert client.post(url + "/finish", json={**finish_payload(origin), "capture": capture}, headers=headers).status_code == code
     assert not (root / data["recording"]["trainingId"] / "finish.json").exists()
