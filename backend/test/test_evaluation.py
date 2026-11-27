@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import pytest
 
-from evaluation import EvaluationFailure, validate_and_score
+from evaluation import EvaluationFailure, manual_hangup_response_score, validate_and_score
 from models import TrainingRecord
 from record_store import RecordStore, build_record, read_json, write_json
 from settings import CALLER, SCENARIO, Settings
@@ -304,15 +304,19 @@ def test_same_code_distinct_actions_remain_distinct_and_exact_duplicate_deduplic
     assert result["totalSegments"] == 2
 
 
-def test_no_targets_is_completed_and_unscored_with_false_positives():
+@pytest.mark.parametrize(("end_reason", "response_score"), [("completed", 0), ("trainee_hangup", 60)])
+def test_no_targets_is_completed_and_unscored_with_false_positives(end_reason, response_score):
     record = sample()
+    record["call"]["endReason"] = end_reason
+    record["turns"] = record["turns"][:1]
+    record["turns"][0]["text"] = "안녕하세요."
     record["buttonPressEvents"] = [{"eventId": "P1", "pressedAtMs": 1}]
     events, result = validate_and_score(record, {"redFlagEvents": [], "recognitionExpressions": []})
     assert events == []
     assert result["status"] == "complete"
     assert result["scoreStatus"] == "no_targets"
     assert result["score"] is None
-    assert result["responseBehaviorScore"] == 0
+    assert result["responseBehaviorScore"] == response_score
     assert result["totalScore"] is None
     assert result["totalSegments"] == result["foundSegments"] == 0
     assert result["falsePositiveCount"] == 1
@@ -365,14 +369,23 @@ def test_behavior_uses_one_safe_action_without_a_second_proposal(kind, score):
 
 
 @pytest.mark.parametrize("reason,score", [("trainee_hangup", 60), ("completed", 0)])
-def test_marked_risk_then_manual_hangup_is_a_safe_action(reason, score):
+@pytest.mark.parametrize("button, detection_score", [(False, 0), (True, 20)])
+def test_manual_hangup_after_caller_turn_is_a_safe_action(reason, score, button, detection_score):
     record, output = sample(), proposal()
     record["call"]["endReason"] = reason
-    record["buttonPressEvents"] = [{"eventId": "P1", "pressedAtMs": 1000}]
+    record["buttonPressEvents"] = [{"eventId": "P1", "pressedAtMs": 1000}] if button else []
     output["recognitionExpressions"] = []
     _, result = validate_and_score(record, output)
+    assert result["score"] == detection_score
     assert result["responseBehaviorScore"] == score
-    assert result["totalScore"] == 20 + score
+    assert result["totalScore"] == detection_score + score
+
+
+@pytest.mark.parametrize("change", [{"text": " "}, {"endMs": None}, {"startMs": 30001, "endMs": 31000}])
+def test_manual_hangup_requires_a_recorded_caller_turn_in_the_call(change):
+    record = sample()
+    record["turns"] = [record["turns"][0] | change]
+    assert manual_hangup_response_score(record) is None
 
 
 @pytest.mark.parametrize("change", [
@@ -447,6 +460,8 @@ def test_durable_evaluation_preserves_transcript_is_idempotent_and_retry_replace
             assert failed["turns"] == record["turns"]
             assert failed["evaluation"]["code"] == "evaluation_timeout"
             assert failed["evaluation"]["score"] is None
+            assert failed["evaluation"]["responseBehaviorScore"] == 60
+            assert failed["evaluation"]["totalScore"] is None
             assert_unknown_counts(failed["evaluation"])
             assert analyzer.calls == 1
             for _ in range(3):
@@ -586,8 +601,10 @@ def test_input_incomplete_skips_provider_and_provider_errors_are_sanitized(tmp_p
         try:
             await store.status(training_id)
             await store.evaluation_tasks[training_id]
-            assert read_json(path)["evaluation"]["status"] == "input_incomplete"
-            assert_unknown_counts(read_json(path)["evaluation"])
+            evaluation = read_json(path)["evaluation"]
+            assert evaluation["status"] == "input_incomplete"
+            assert evaluation["responseBehaviorScore"] == 60
+            assert_unknown_counts(evaluation)
             assert analyzer.calls == 0
             record["capture"]["issues"] = []
             write_json(path, record)

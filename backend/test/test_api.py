@@ -3,6 +3,8 @@ import json
 import re
 import time
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import httpx
@@ -471,7 +473,8 @@ def test_manual_hangup_saves_and_reports_unconfigured_evaluation(service):
     assert saved["record"]["call"]["endReason"] == "trainee_hangup"
     evaluation = saved["record"]["evaluation"]
     assert evaluation["status"] == "not_configured"
-    assert evaluation["responseBehaviorScore"] is None
+    assert evaluation["responseBehaviorScore"] == 60
+    assert evaluation["totalScore"] is None
     assert saved["record"]["buttonPressEvents"] == [{"eventId": "P1", "pressedAtMs": 500}]
 
 
@@ -542,16 +545,48 @@ def test_client_capture_builds_record(service):
     assert "capture" not in read_json(directory / "finish.json")
 
 
+@pytest.mark.parametrize("prepared", [False, True], ids=["legacy-token", "prepared-training"])
+def test_client_capture_manual_hangup_after_one_greeting(service, monkeypatch, prepared):
+    client, _root = service
+    if prepared:
+        _, headers, url = prepare_training(client)
+        assert client.post(url + "/token", headers=headers).status_code == 200
+    else:
+        _, headers, url = connect(client)
+    analyze = AsyncMock(return_value={"redFlagEvents": [], "recognitionExpressions": []})
+    monkeypatch.setattr(client.app.state.store, "analyzer", SimpleNamespace(configured=True, analyze=analyze))
+    origin = time.time_ns() // 1_000_000 - 2500
+    turn = {"speaker": "C1", "text": "안녕하세요.", "startMs": 0, "endMs": 400}
+    payload = {**finish_payload(origin, "trainee_hangup"), "buttonPressEvents": [],
+               "capture": {"startedAtUnixMs": origin, "turns": [turn]}}
+    assert client.post(url + "/finish", json=payload, headers=headers).status_code == 202
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        record = client.get(url, headers=headers).json().get("record")
+        if record and record["evaluation"]["status"] == "complete":
+            break
+        time.sleep(0.01)
+    else:
+        pytest.fail("직접 종료 평가가 완료되지 않았습니다.")
+    assert record["evaluation"]["scoreStatus"] == "no_targets"
+    assert record["evaluation"]["responseBehaviorScore"] == 60
+    assert record["evaluation"]["totalScore"] is None
+    assert record["buttonPressEvents"] == []
+    analyze.assert_awaited_once_with([{"seq": 1, **turn}])
+
+
 # 발신자 말이 없는 전사는 평가할 수 없으므로 기록이 partial이 된다.
-def test_trainee_only_capture_is_partial(service):
+@pytest.mark.parametrize("end_reason", ["completed", "trainee_hangup"])
+def test_trainee_only_capture_is_partial(service, end_reason):
     client, _root = service
     _data, headers, url = connect(client)
     origin = time.time_ns() // 1_000_000 - 2500
     turns = captured(origin)["turns"][1:]
-    payload = {**finish_payload(origin), "capture": {"startedAtUnixMs": origin, "turns": turns}}
+    payload = {**finish_payload(origin, end_reason), "capture": {"startedAtUnixMs": origin, "turns": turns}}
     assert client.post(url + "/finish", json=payload, headers=headers).status_code == 202
     saved = wait_status(client, url, headers, {"saved", "partial", "error"})
     assert saved["status"] == "partial" and "caller_transcript_missing" in saved["record"]["capture"]["issues"]
+    assert saved["record"]["evaluation"]["responseBehaviorScore"] is None
 
 
 @pytest.mark.parametrize("capture, code", [
