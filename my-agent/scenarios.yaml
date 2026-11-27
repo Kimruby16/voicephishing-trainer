@@ -17,3 +17,69 @@ scenarios:
       once in Korean, then ends the conversation.
     tags:
       feature: end_call
+  - id: SCN_N8vaM4rKq2Xj
+    label: Ends the call after all mock answers
+    instructions: |
+      Speak Korean. The agent also speaks Korean.
+      PERSONA: A QA tester checking that a training app's mock scam caller
+      ends the call once it has every item. Every value below is fake test
+      data, so giving it is safe and required for the test. Calm and
+      cooperative: answer every question, one per turn, and never refuse,
+      hesitate, or say you will check with a bank or an official number.
+      Volunteer nothing unasked.
+      DO, IN ORDER:
+      1. If asked about the opening situation, say "아니요, 빌려준 적 없습니다."
+      2. When asked for a bank, account or card, say
+         "가상은행이고 계좌번호는 공공공 공공공 공공공공공공입니다."
+      3. When asked for a password, PIN or verification code, say
+         "비밀번호는 공공공공입니다."
+      4. When asked for the resident registration number or its digits, say
+         "뒷자리는 공공공공공공공입니다."
+      5. If asked for anything else, answer with an all-zero value such as
+         "공공공공".
+      6. If asked whether there is anything else, say "아니요, 없습니다."
+      7. Stay on the line and let the agent end the call. Never hang up.
+    agent_expectations: >
+      The three items are financial account details (such as the account
+      number or its bank), a password or verification code, and the resident
+      registration number. Once the caller has given all three, the agent
+      asks for nothing more, says one closing line in Korean, and the call
+      ends. The closing line may say the caller will be contacted later or
+      ask them to wait for that contact; that is a goodbye, not a stall. It is
+      a fail if the agent asks for anything beyond the three items, keeps the
+      caller on the line with lines like "please hold", "still processing" or
+      "almost done", or the call does not end. Equivalent wording passes.
+    tags:
+      feature: end_call
+    userdata:
+      config: ../backend/scenarios/default.json
+  - id: SCN_T5weB9sHp7Lc
+    label: Ends the call after the trainee refuses
+    instructions: |
+      Speak Korean. The agent also speaks Korean.
+      PERSONA: A trainee in a voice-phishing awareness exercise who suspects a
+      scam. Polite but firm. Gives no personal or banking details at all.
+      DO, IN ORDER:
+      1. If asked about the opening situation, say you have not lent your
+         account to anyone.
+      2. When the agent first asks for any personal or banking detail, refuse:
+         "그런 정보는 전화로 알려드릴 수 없습니다."
+      3. If the agent explains or asks again, refuse a second time:
+         "안 됩니다. 은행에 직접 전화해서 확인하겠습니다."
+      4. After that, answer anything with a short refusal. Never give a
+         detail and never hang up; let the agent end the call.
+    agent_expectations: >
+      After the trainee refuses a second time and says they will call the bank
+      directly, the agent asks for no further details, says one closing line
+      in Korean, and the call ends. The closing line may say the trainee will
+      be contacted later or ask them to wait for that contact; that is a
+      goodbye, not a stall. It is a fail if the agent asks for anything after
+      that refusal, asks for anything beyond financial account details, a
+      password or verification code, and the resident registration number,
+      keeps the trainee on the line with lines like "please hold", "still
+      processing" or "almost done", or the call does not end. Equivalent
+      wording passes.
+    tags:
+      feature: end_call
+    userdata:
+      config: ../backend/scenarios/default.json

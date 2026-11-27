@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 from dataclasses import asdict, is_dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -63,6 +64,11 @@ class UserDataTask(AgentTask):
     ):
         self._p = cfg["prompts"]["user_data_task"]
         fields = cfg["structured_output"]["fields"]
+        self._field_names = {
+            field["name"]
+            for field in fields
+            if re.fullmatch(r"PDA-[0-9]{3}", field["name"])
+        }
         wrapped_instructions = (
             self._p["no_greet_prefix"]
             + agent_instructions
@@ -70,7 +76,16 @@ class UserDataTask(AgentTask):
             + self._p["task_instructions"]
             + self._p["no_goodbye_suffix"]
         )
+        if self._field_names:
+            wrapped_instructions += (
+                "\n이 통화 종료 규칙은 앞의 진행 지시보다 우선합니다. "
+                "상대가 통화를 끊거나 은행 등 공식 창구로 직접 확인하겠다고 하면 "
+                "추가 질문이나 설명 없이 바로 record_user_data 도구를 호출하세요. "
+                "한 차례 설명 뒤에도 남은 항목을 분명히 거절하면 같은 도구를 호출하세요. "
+                "종료할 때는 도구만 호출하세요. 작별 인사는 시스템이 한 번 전합니다."
+            )
         self._partial_results: list[dict] = []
+        self._publish_lock = asyncio.Lock()
         # Fields come from prompt.json, so the tool schema is built at runtime.
         edit_tool = function_tool(
             self._edit_user_data_list,
@@ -103,13 +118,50 @@ class UserDataTask(AgentTask):
 
     async def _edit_user_data_list(self, context: RunContext, raw_arguments: dict):
         self._partial_results.append(raw_arguments)
+        count = len(self._partial_results)
+        try:
+            await asyncio.wait_for(self._publish_user_data(), timeout=2)
+        except Exception:
+            logger.warning(
+                "Could not publish collected user data as participant attributes"
+            )
+        if self._field_names and self._field_names <= self._merged().keys():
+            if not self.done():
+                self.complete(list(self._partial_results))
+            return None
         return self._p["edit_user_data_list_tool_response"].replace(
-            "{count}", str(len(self._partial_results))
+            "{count}", str(count)
         )
+
+    def _merged(self) -> dict:
+        merged = {}
+        for result in self._partial_results:
+            for code, value in result.items():
+                if code not in self._field_names or type(value) not in (
+                    str,
+                    int,
+                    float,
+                ):
+                    continue
+                text = str(value).strip()
+                if text:
+                    merged[code] = text[:200]
+        return merged
+
+    async def _publish_user_data(self):
+        async with self._publish_lock:
+            await get_job_context().room.local_participant.set_attributes(
+                self._merged()
+            )
 
     @function_tool(name="record_user_data")
     async def record_user_data(self, context: RunContext):
-        """Call when the user has confirmed the list is complete."""
+        """Call when the user confirms the list is complete.
+
+        Finish with what was collected if the user clearly refuses the remaining items
+        again after one explanation. Call immediately if the user says they will hang up
+        or verify through an official channel. Never stall with waiting or processing lines.
+        """
         self.complete(list(self._partial_results))
 
 
@@ -234,10 +286,15 @@ class DefaultAgent(Agent):
 
 
 async def _send_dc_summary(ctx: JobContext) -> None:
-    """Prepare the completed survey's webhook payload after recording stops."""
+    """Delete the room and prepare the completed survey's webhook payload after recording stops."""
     dc_results = ctx.proc.userdata.get("dc_results")
     if dc_results is None:
         return
+
+    # The agent ended the call. Room io is closed by now, so the goodbye transcript is sent;
+    # delete the room here so the app ends the call without waiting for the recording upload
+    # that runs after this callback. EndCallTool's later delete gets NOT_FOUND, which is ignored.
+    await ctx.delete_room()
 
     ended_at = datetime.now(timezone.utc)
     report = ctx.make_session_report()
@@ -283,11 +340,13 @@ server = AgentServer()
 )
 async def entrypoint(ctx: JobContext):
     metadata = ctx.job.metadata
-    if not metadata and (ctx.is_fake_job() or ctx.simulation_context() is not None):
-        # The debugger and scenario runner dispatch without survey metadata.
-        metadata = (Path(__file__).resolve().parents[1] / "config.json").read_text(
-            encoding="utf-8"
-        )
+    sim = ctx.simulation_context() if not metadata else None
+    if not metadata and (ctx.is_fake_job() or sim is not None):
+        # The debugger and scenario runner dispatch without scenario metadata.
+        config = sim.userdata().get("config") if sim is not None else None
+        metadata = (
+            Path(__file__).resolve().parents[1] / (config or "config.json")
+        ).read_text(encoding="utf-8")
     else:
         # The backend creates the room before the trainee joins, so the agent can
         # arrive first; wait so the greeting isn't spoken into an empty room.

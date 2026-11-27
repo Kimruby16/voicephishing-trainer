@@ -30,7 +30,8 @@ if (-not (Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
 | 요청 | 내용 |
 | --- | --- |
 | `GET /api/health` | 서버 응답 확인 |
-| `POST /api/training` | `scenarioId`, `client`(appVersion/buildType/platform), 동의했으면 `profile`(이름·생년월일)을 전달해 훈련 기록과 에이전트 job metadata를 미리 만들고 `recordToken`을 받음 |
+| `POST /api/scenarios/next` | 동의했으면 `ageGroup`(나이대)·`knownPda`(이미 아는 항목의 코드)를 보내 이 이용자에 맞춘 시나리오 ID와 발신 번호를 받음. 생성은 서버가 뒤에서 함 |
+| `POST /api/training` | `scenarioId`, `client`(appVersion/buildType/platform), 동의했으면 `profile`(이름·생년월일)과 `knownPda`(휴대폰에 쌓인 수집 정보 값)를 전달해 훈련 기록과 에이전트 job metadata를 미리 만들고 `recordToken`을 받음. 시나리오가 만드는 중이면 8초까지 기다리고, 못 만들었거나 자리표시자를 채울 값이 없으면 기본 시나리오로 준비 |
 | `POST /api/training/{trainingId}/token` | LiveKit 방을 만들고 my-agent를 부른 뒤 참가자 토큰 발급 (훈련마다 한 번) |
 | `POST /api/training/{trainingId}/cancel` | 받지 않은 전화의 준비 기록 삭제 |
 | `POST /api/livekit/token` | 이전 앱용. 훈련 준비와 토큰 발급을 한 요청으로 처리 |
@@ -46,7 +47,7 @@ if (-not (Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
 
 ## 통화 종료
 
-my-agent의 `EndCallTool(delete_room=True)`가 LiveKit 방을 삭제하면 앱은 `ROOM_DELETED`로 종료를 감지하고 `/finish`에 `completed`를 보낸다. [my-agent/src/agent.py](../my-agent/src/agent.py)
+my-agent가 작별 인사 뒤 세션을 닫으면 `on_session_end`(`_send_dc_summary`)에서 LiveKit 방을 삭제하고, 앱은 `ROOM_DELETED`로 종료를 감지해 `/finish`에 `completed`를 보낸다. 통화 녹음 업로드보다 먼저 지워서 앱이 업로드를 기다리지 않는다. [my-agent/src/agent.py](../my-agent/src/agent.py)
 앱에서 접속 후 7분 30초가 지나면 `completed`, 훈련자가 종료 버튼을 누르면 `trainee_hangup`, 통화 중 연결이 끊기면 `interrupted`로 기록한다.
 
 ## 저장 규칙과 한계

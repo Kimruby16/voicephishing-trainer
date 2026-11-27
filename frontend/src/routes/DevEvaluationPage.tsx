@@ -18,7 +18,7 @@ const tabs: { id: Tab; label: string }[] = [
   { id: 'diagnosis', label: '진단' },
 ]
 
-// 서버 scenarios/prompts.json의 수법 ID 앞부분(caseType)별 이름
+// 서버 scenarios/cases.json의 사칭 대상 분류(caseType)별 이름. 예전 기록은 prompts.json의 수법 ID 앞부분이다.
 const caseTypeLabels: Record<string, string> = {
   prosecutor: '검찰 사칭형',
   police: '경찰 사칭형',
@@ -29,6 +29,7 @@ const caseTypeLabels: Record<string, string> = {
   nps: '국민연금공단 사칭형',
   bank: '은행 사칭형',
   card: '카드사 사칭형',
+  other: '기타 기관 사칭형',
 }
 
 const endReasonLabels: Record<EndReason, string> = {
