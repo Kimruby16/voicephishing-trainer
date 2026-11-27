@@ -66,6 +66,15 @@ test('저장된 값이 깨졌거나 허용 항목이 아니면 읽을 때 빼고
   assert.deepEqual(loadCollectedPda(), { 'PDA-006': '수원시' })
 })
 
+test('공백뿐인 값은 기존 값을 덮지 않고 돌려주지도 않는다', () => {
+  saveProfileConsent()
+  saveCollectedPda({ 'PDA-006': '수원시' })
+  saveCollectedPda({ 'PDA-006': '  ', 'PDA-009': '여성' })
+  assert.deepEqual(loadCollectedPda(), { 'PDA-006': '수원시', 'PDA-009': '여성' })
+  store.set(COLLECTED_KEY, JSON.stringify({ 'PDA-006': ' ' }))
+  assert.deepEqual(loadCollectedPda(), {})
+})
+
 test('수집된 이름은 직접 이름을 입력하면 더 이상 돌려주지 않는다', () => {
   saveProfileConsent()
   saveCollectedPda({ 'PDA-001': '홍길동', 'PDA-006': '수원시' })

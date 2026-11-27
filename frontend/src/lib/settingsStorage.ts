@@ -90,6 +90,7 @@ function storable(values: object): Record<string, string> {
       ([code, value]) =>
         STORABLE_PDA.has(code) &&
         typeof value === 'string' &&
+        value.trim() !== '' &&
         !(code === 'PDA-001' && profile?.name) &&
         !(code === 'PDA-003' && profile?.birth),
     ),
@@ -102,7 +103,8 @@ export const loadCollectedPda = (): Record<string, string> => (loadProfileConsen
 // 통화에서 알아낸 정보를 기존 값과 합쳐 보관한다. 같은 코드는 최신 값으로 덮는다.
 export function saveCollectedPda(collected: Record<string, string>) {
   if (!loadProfileConsent()) return
-  const merged = storable({ ...readCollected(), ...collected })
+  // 새 값을 먼저 걸러야 공백뿐인 값이 기존 값을 덮은 채 사라지지 않는다.
+  const merged = storable({ ...readCollected(), ...storable(collected) })
   if (Object.keys(merged).length > 0) saveText(COLLECTED_PDA_KEY, JSON.stringify(merged))
 }
 

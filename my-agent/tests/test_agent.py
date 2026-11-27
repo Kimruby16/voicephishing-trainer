@@ -4,6 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
+import pytest
 import pytest_asyncio
 from livekit.agents.voice.speech_handle import SpeechHandle
 from livekit.plugins.google.realtime import RealtimeModel
@@ -11,11 +12,16 @@ from livekit.plugins.google.realtime import RealtimeModel
 from agent import DefaultAgent, UserDataTask, _send_dc_summary
 
 
-@pytest_asyncio.fixture
-async def user_data_task():
+@pytest.fixture
+def scenario_config():
     scenario = Path(__file__).resolve().parents[2] / "backend/scenarios/default.json"
-    cfg = json.loads(scenario.read_text(encoding="utf-8"))
-    return UserDataTask(cfg["prompts"]["default_agent"]["agent_instructions"], cfg)
+    return json.loads(scenario.read_text(encoding="utf-8"))
+
+
+@pytest_asyncio.fixture
+async def user_data_task(scenario_config):
+    instructions = scenario_config["prompts"]["default_agent"]["agent_instructions"]
+    return UserDataTask(instructions, scenario_config)
 
 
 async def test_default_scenario_edit_tool_allows_partial_updates(user_data_task):
@@ -26,15 +32,25 @@ async def test_default_scenario_edit_tool_allows_partial_updates(user_data_task)
     assert not edit_tool.info.raw_schema["parameters"].get("required")
 
 
-async def test_edit_tool_publishes_merged_attributes(user_data_task, monkeypatch):
+async def test_edit_tool_publishes_merged_attributes(scenario_config, monkeypatch):
+    fields = scenario_config["structured_output"]["fields"]
+    fields.append({**fields[0], "name": "lk.agent.state"})
+    instructions = scenario_config["prompts"]["default_agent"]["agent_instructions"]
+    user_data_task = UserDataTask(instructions, scenario_config)
     job = Mock()
     set_attributes = job.room.local_participant.set_attributes = AsyncMock()
     monkeypatch.setattr("agent.get_job_context", lambda: job)
 
     await user_data_task._edit_user_data_list(
-        Mock(), {"PDA-007": "첫 값", "PDA-010": 0, "PDA-013": ""}
+        Mock(),
+        {"PDA-007": "  첫 값\t", "PDA-010": 0, "PDA-013": "", "lk.agent.state": "무시"},
     )
     set_attributes.assert_awaited_once_with({"PDA-007": "첫 값", "PDA-010": "0"})
+
+    await user_data_task._edit_user_data_list(
+        Mock(), {"PDA-007": " \t\n", "PDA-010": False, "PDA-013": {"nested": "무시"}}
+    )
+    set_attributes.assert_awaited_with({"PDA-007": "첫 값", "PDA-010": "0"})
 
     await user_data_task._edit_user_data_list(
         Mock(),
@@ -45,9 +61,40 @@ async def test_edit_tool_publishes_merged_attributes(user_data_task, monkeypatch
             "lk.fake": "무시",
         },
     )
-    assert set_attributes.await_count == 2
+    assert set_attributes.await_count == 3
     set_attributes.assert_awaited_with(
         {"PDA-007": "최신 값", "PDA-010": "0", "PDA-013": "가" * 200}
+    )
+
+
+async def test_concurrent_edits_share_timeout_window(
+    user_data_task, monkeypatch, caplog
+):
+    async def stalled_publish(_attributes):
+        await asyncio.Event().wait()
+
+    job = Mock()
+    set_attributes = job.room.local_participant.set_attributes = AsyncMock(
+        side_effect=stalled_publish
+    )
+    monkeypatch.setattr("agent.get_job_context", lambda: job)
+
+    responses = await asyncio.wait_for(
+        asyncio.gather(
+            user_data_task._edit_user_data_list(Mock(), {"PDA-007": "첫 값"}),
+            user_data_task._edit_user_data_list(Mock(), {"PDA-007": "최신 값"}),
+        ),
+        timeout=3,
+    )
+
+    template = user_data_task._p["edit_user_data_list_tool_response"]
+    assert responses == [template.replace("{count}", count) for count in ("1", "2")]
+    assert set_attributes.await_count >= 1
+    assert (
+        caplog.text.count(
+            "Could not publish collected user data as participant attributes"
+        )
+        == 2
     )
 
 
