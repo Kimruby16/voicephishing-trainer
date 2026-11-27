@@ -141,9 +141,13 @@ def test_uvicorn_socket_sdk_transcripts_and_durable_v4_json(tmp_path):
     environment = {**os.environ, "TRAINING_DATA_DIR": str(tmp_path),
         "LIVEKIT_URL": "wss://test.livekit.cloud", "LIVEKIT_API_KEY": "test-key",
         "LIVEKIT_API_SECRET": "test-secret-with-at-least-thirty-two-characters",
-        "GOOGLE_API_KEY": "", "GEMINI_API_KEY": ""}
-    child = subprocess.Popen([sys.executable, "-m", "uvicorn", "server:create_app", "--factory",
-        "--host", "127.0.0.1", "--port", str(port), "--log-level", "error", "--no-access-log"],
+        "GEMINI_API_KEY": ""}
+    # 실제 uvicorn 소켓으로 띄우되, 토큰 발급 때 실제 LiveKit에 방을 만들지는 않는다.
+    child = subprocess.Popen([sys.executable, "-c", "import sys, server, uvicorn\n"
+        "async def create_room(*_args): pass\n"
+        "server.create_room = create_room\n"
+        "uvicorn.run(server.create_app, factory=True, host='127.0.0.1', port=int(sys.argv[1]),"
+        " log_level='error', access_log=False)", str(port)],
         cwd=backend, env=environment, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
     try:

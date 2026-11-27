@@ -17,7 +17,7 @@ from gemini_recovery import RecoveringRealtimeModel
 from live_connection import LiveConnectionControl
 from record_store import RecordStore
 from scenario_store import ScenarioStore, agent_instructions, greeting_instructions
-from settings import BACKEND, Settings
+from settings import BACKEND, OWN_AGENT_NAME, Settings
 from training_capture import TrainingCapture
 
 load_dotenv(BACKEND / ".env")
@@ -48,7 +48,7 @@ TIME_LIMIT_INSTRUCTIONS = "통화를 마칠 시간입니다. 질문하지 말고
 END_CALL_DESCRIPTION = "훈련 대화가 마무리됐거나 상대가 통화를 끝내겠다고 분명히 말하면 이 도구를 호출하세요."
 
 
-# Vercel 시나리오의 end_call_tool 설정으로 LiveKit EndCallTool을 만든다. 설정이 없으면 LiveKit 기본값을 쓴다.
+# 생성된 시나리오의 end_call_tool 설정으로 LiveKit EndCallTool을 만든다. 설정이 없으면 LiveKit 기본값을 쓴다.
 # 방을 지우면 앱이 종료 신호를 못 받고 바로 끊기므로 delete_room=False. 첫인사 중에는 끊지 못하게 한다.
 def end_call_tool(scenario, on_tool_called):
     config = scenario["prompts"]["default_agent"].get("end_call_tool", {})
@@ -90,7 +90,7 @@ def prewarm(proc: agents.JobProcess):
 server = AgentServer(setup_fnc=prewarm, shutdown_process_timeout=20)
 
 
-@server.rtc_session(agent_name=os.getenv("LIVEKIT_AGENT_NAME", "voicephishing-trainer"))
+@server.rtc_session(agent_name=OWN_AGENT_NAME)
 async def training_call(ctx: agents.JobContext):
     metadata = json.loads(ctx.job.metadata or "{}")
     settings = Settings.from_env()
@@ -112,7 +112,8 @@ async def training_call(ctx: agents.JobContext):
     if os.getenv("GEMINI_LIVE_MODEL"):
         options["model"] = os.environ["GEMINI_LIVE_MODEL"]
     connection = LiveConnectionControl(directory, on_end=lambda: ctx.shutdown(reason="training_finished"))
-    session = AgentSession(llm=RecoveringRealtimeModel(connection, **options), session_close_transcript_timeout=2)
+    session = AgentSession(llm=RecoveringRealtimeModel(connection, api_key=settings.gemini_api_key, **options),
+                           session_close_transcript_timeout=2)
     capture.attach_session(session)
     # 디버깅: Gemini가 내 말을 말로 알아듣는지. "말 시작"만 있고 "끝"이 없으면 소음 등으로 말이 끝난 걸 판단 못 한 것.
     session.on("user_state_changed", lambda event: logger.info(

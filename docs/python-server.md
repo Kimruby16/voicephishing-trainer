@@ -32,8 +32,8 @@ Copy-Item .env.example .env                  # .env가 없을 때만; 기존 파
 .\.venv\Scripts\python.exe agent.py dev
 ```
 
-`.env`의 LiveKit URL·API Key·Secret은 같은 프로젝트 값이며, `GOOGLE_API_KEY`도 필요하다.
-API와 에이전트의 `LIVEKIT_AGENT_NAME`을 맞춘다. 둘은 **같은 저장 경로와 호스트 시계**를 사용해야 한다.
+`.env`의 LiveKit URL·API Key·Secret은 같은 프로젝트 값을 쓴다. 자체 음성 에이전트의 Gemini Live에 `GEMINI_API_KEY`를 전달한다. 백엔드의 시나리오 생성과 텍스트 평가는 LiteLLM을 사용하며 모델별 공급자 키를 읽는다.
+`LIVEKIT_AGENT_NAME`이 기본값(`assistant-capstone-2026`, LiveKit Cloud의 my-agent)이면 `agent.py`는 실행하지 않아도 되고, 전사는 앱이 `/finish`의 `capture`로 보낸다. `voicephishing-trainer`로 바꾸면 자체 에이전트로 통화하므로 그때만 `agent.py`를 실행하며, API와 에이전트는 **같은 저장 경로와 호스트 시계**를 사용해야 한다.
 기본 API는 `http://127.0.0.1:3001`, 저장 위치는 `backend/data/training/<trainingId>/record.json`이다.
 **공유 저장 경로당 API 인스턴스 1개·worker 1개로만 운영한다.** `server.py`는 기본 단일 worker이며 직접 Uvicorn을 실행할 때도 `--workers 1`을 사용한다. 같은 저장 경로를 쓰는 API 복제본을 추가하지 않는다.
 LiveKit 에이전트는 위와 같이 별도 프로세스로 실행한다. 통화별 잠금은 API 인스턴스 내부에서만 공유하므로 다중 API 프로세스·서버 간 동시 요청 제어는 지원하지 않는다.
@@ -65,7 +65,7 @@ AI가 통화를 마치면 에이전트가 종료 상태를 저장하고 앱에 �
 
 | AI가 끊는 경우 | 방법 (`backend/agent.py`) |
 | --- | --- |
-| Gemini가 끊기로 판단 | LiveKit `EndCallTool`(도구 이름 `end_call`). Vercel 시나리오의 `prompts.default_agent.end_call_tool`(`extra_description`, `end_instructions`)을 적용한다. 마무리 발화 뒤 세션이 닫히면 종료를 기록한다. 세션이 닫히지 않으면 도구 호출 20초 뒤 종료한다. `delete_room=False`, 첫인사 중에는 부를 수 없음(`ignore_on_enter=True`) |
+| Gemini가 끊기로 판단 | LiveKit `EndCallTool`(도구 이름 `end_call`). 생성된 시나리오의 `prompts.default_agent.end_call_tool`(`extra_description`, `end_instructions`)을 적용한다. 마무리 발화 뒤 세션이 닫히면 종료를 기록한다. 세션이 닫히지 않으면 도구 호출 20초 뒤 종료한다. `delete_room=False`, 첫인사 중에는 부를 수 없음(`ignore_on_enter=True`) |
 | AI 말이 작별 인사로 끝남 | Gemini가 인사만 하고 `end_call`을 빠뜨릴 때가 많아서 둔 대비책. AI(`assistant`) 말이 다 재생된 뒤 마지막 문장을 본다 (`is_farewell`) |
 | 7분이 지남 | AI에게 한두 문장으로 마무리하게 하고 끊는다. 마무리 말이 20초 안에 끝나지 않아도 끊는다 |
 

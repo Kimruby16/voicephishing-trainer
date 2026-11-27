@@ -11,7 +11,7 @@ AI와의 실시간 모의 통화를 통해 보이스피싱 위험 신호를
 
 ## 개발 구성
 - 앱: 통화 화면 및 사용자 입력
-- 통화·시나리오: Gemini Live API 연동 및 시나리오 생성
+- 통화·시나리오: Gemini Live API 연동 및 LiteLLM 시나리오 생성
 - 평가: Red Flag 탐지, 시나리오 검수 및 채점
 
 ## 협업
@@ -36,9 +36,9 @@ AI와의 실시간 모의 통화를 통해 보이스피싱 위험 신호를
 ```
 - 앱이 새 예약 시각을 고를 때와 홈에서 "보이스피싱 훈련하기"를 누를 때 부릅니다. 번호는 수신 화면의 이름 자리에(모르는 번호처럼 이름 없이), `scenarioId`는 받기 버튼의 토큰 요청에 씁니다.
 - 서버는 안 쓴 instruction을 5개 미리 만들어 `backend/data/scenarios/<scenarioId>.json`에 두고, 부를 때마다 하나를 꺼내 `issuedAtUnixMs`("나감")를 적고 바로 돌려줍니다. 한 번 나간 파일은 다시 나가지 않습니다. 통화할 때 agent가 이 instruction으로 역할과 첫마디를 정합니다.
-- 서버가 켜질 때와 이 요청을 받을 때, 안 쓴 게 5개보다 모자라면 모자란 만큼 백그라운드에서 동시에 만듭니다. `backend/scenarios/prompts.json`의 기관 사칭 수법 11개 중 하나를 랜덤으로 골라 시나리오 생성 서버(Vercel, `.env`의 `SCENARIO_API_URL`)에 보냅니다. 서버는 시나리오 생성 응답을 시간 제한 없이 기다리고, 종료할 때 진행 중인 요청을 취소합니다.
+- 서버가 켜질 때와 이 요청을 받을 때, 안 쓴 게 5개보다 모자라면 모자란 만큼 백그라운드에서 동시에 만듭니다. `backend/scenarios/prompts.json`의 기관 사칭 수법 11개 중 하나를 골라 LiteLLM으로 시나리오를 만듭니다. 지침과 응답 형식은 `backend/scenarios/generator_instructions.md`·`generator_schema.json`에 있습니다. `backend/.env`의 `SCENARIO_MODELS`에 모델을 쉼표로 나열하면 30초씩 차례로 시도합니다. 비우면 `backend/scenario_store.py`의 기본 순서를 씁니다. 접두사 없는 모델은 Gemini로 처리하며 `GEMINI_API_KEY`를 씁니다. `openai/gpt-5`처럼 공급자 접두사를 붙이면 해당 키(`OPENAI_API_KEY` 등)를 설정합니다. 서버를 종료할 때 진행 중인 요청을 취소합니다.
 - 번호는 기관 사칭이면 `02-XXXX-XXXX`, 은행·카드사면 `1588-XXXX` 같은 대표번호 모양입니다.
-- 안 쓴 게 없거나(생성 실패 등) `SCENARIO_API_URL`이 비어 있으면 기본 시나리오(`backend/scenarios/default.json`, `scenario-prosecutor-01`)를 줍니다. 앱이 서버에 닿지 못하면 같은 기본값(`frontend/src/mocks/scenario.ts`)을 씁니다.
+- `SCENARIO_GENERATION_ENABLED=true`이고 목록에 키가 설정된 모델이 하나 이상 있으면 생성합니다. 생성이 꺼져 있거나 안 쓴 시나리오가 없으면 기본 시나리오(`backend/scenarios/default.json`, `scenario-prosecutor-01`)를 줍니다. 앱이 서버에 닿지 못하면 같은 기본값(`frontend/src/mocks/scenario.ts`)을 씁니다.
 
 ### 연동 시 교체할 임시 코드
 - `frontend/src/mocks/scenario.ts`: 기본 시나리오 ID·번호와 예방수칙 카드 (다음 전화 시나리오를 받지 못했을 때의 기본값으로 씀)

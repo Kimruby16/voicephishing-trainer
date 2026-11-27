@@ -8,17 +8,17 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 from fastapi.testclient import TestClient
-from google import genai
 
 from evaluation import GeminiAnalyzer, SYSTEM_INSTRUCTION, evaluation_thinking
 from record_store import read_json, write_json
 from server import create_app
 from settings import CALLER, SCENARIO, Settings
 from test_evaluation import assert_unknown_counts, proposal, sample
+from text_models import model_configured
 
 
 @contextmanager
-def provider(monkeypatch, *, status=200, delay=0, output=None, finish_reason="STOP"):
+def provider(monkeypatch, *, status=200, delay=0, output=None, finish_reason="STOP", raw=()):
     requests = []
 
     class Handler(BaseHTTPRequestHandler):
@@ -27,14 +27,21 @@ def provider(monkeypatch, *, status=200, delay=0, output=None, finish_reason="ST
 
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            requests.append({"path": self.path, "body": body})
+            requests.append({"path": self.path, "body": body,
+                             "api_key": self.headers.get("x-goog-api-key")})
             code = status[min(len(requests) - 1, len(status) - 1)] if isinstance(status, tuple) else status
             time.sleep(delay)
             data = ({"candidates": [{"content": {"role": "model", "parts": [
                 {"text": output if output is not None else json.dumps(proposal(), ensure_ascii=False)}]},
-                "finishReason": finish_reason}]}
+                "finishReason": finish_reason}],
+                "usageMetadata": {"promptTokenCount": 20, "candidatesTokenCount": 10, "totalTokenCount": 30}}
                 if code == 200 else {"error": {"code": code, "message": "private provider detail", "status": "UNAVAILABLE"}})
-            encoded = json.dumps(data).encode()
+            if code == 200 and finish_reason == "CONTINUATION":
+                data["candidates"][0]["continuationToken"] = "local-test-token"
+            if code == 200 and finish_reason is None:
+                del data["candidates"][0]["finishReason"]
+            # raw: 요청 순서대로 보낼 날것의 응답 본문. None이면 위 JSON을 보낸다.
+            encoded = (raw[len(requests) - 1] if len(requests) <= len(raw) else None) or json.dumps(data).encode()
             self.send_response(code)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(encoded)))
@@ -47,15 +54,7 @@ def provider(monkeypatch, *, status=200, delay=0, output=None, finish_reason="ST
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    real_client = genai.Client
-
-    def client_for_local_provider(**kwargs):
-        kwargs["http_options"].base_url = f"http://127.0.0.1:{server.server_port}"
-        # Keep request serialization and HTTP error handling in the actual SDK.
-        assert kwargs["http_options"].api_version == "v1beta"
-        return real_client(**kwargs)
-
-    monkeypatch.setattr("evaluation.genai.Client", client_for_local_provider)
+    monkeypatch.setenv("GEMINI_API_BASE", f"http://127.0.0.1:{server.server_port}/v1beta")
     try:
         yield requests
     finally:
@@ -64,38 +63,66 @@ def provider(monkeypatch, *, status=200, delay=0, output=None, finish_reason="ST
         thread.join(timeout=3)
 
 
-def test_actual_sdk_serializes_single_request_and_reads_structured_output(monkeypatch):
+def test_backend_uses_bundled_model_cost_map():
+    from litellm.litellm_core_utils.get_model_cost_map import get_model_cost_map_source_info
+
+    assert get_model_cost_map_source_info()["source"] == "local"
+    assert get_model_cost_map_source_info()["url"] is None
+
+
+def test_unknown_model_provider_is_not_configured():
+    assert not model_configured("gemni/x", Settings(gemini_api_key="local-test-key"))
+
+
+@pytest.mark.parametrize("model,thinking_config", [
+    ("gemini-3.5-flash-lite", {"thinkingLevel": "low", "includeThoughts": False}),
+    ("gemini-2.5-flash-lite", {"thinkingBudget": -1, "includeThoughts": False}),
+])
+def test_actual_sdk_serializes_single_request_and_reads_structured_output(monkeypatch, model, thinking_config):
+    monkeypatch.setenv("GEMINI_API_KEY", "local-test-key")
+    monkeypatch.setenv("RF_EVALUATION_MODEL", f"models/{model}")
     with provider(monkeypatch) as requests:
-        analyzer = GeminiAnalyzer(Settings(google_api_key="local-test-key"))
+        analyzer = GeminiAnalyzer(Settings.from_env())
         output = asyncio.run(analyzer.analyze(sample()["turns"]))
         assert json.loads(output) == proposal()
         assert len(requests) == 1
         request = requests[0]
-        assert request["path"] == "/v1beta/models/gemini-3.5-flash-lite:generateContent"
+        assert request["path"] == f"/v1beta/models/{model}:generateContent"
+        assert request["api_key"] == "local-test-key"
         config = request["body"]["generationConfig"]
-        assert config["responseMimeType"] == "application/json"
-        assert "responseJsonSchema" in config
-        thinking = config["thinkingConfig"]
-        assert thinking.get("thinkingLevel", thinking.get("thinking_level")) == "LOW"
-        assert evaluation_thinking("gemini-2.5-flash", -1).thinking_budget == -1
-        assert request["body"]["systemInstruction"]["parts"][0]["text"].startswith(SYSTEM_INSTRUCTION)
+        assert config["response_mime_type"] == "application/json"
+        assert config["response_json_schema"]["title"] == "AnalysisProposal"
+        assert config["thinkingConfig"] == thinking_config
+        assert config["maxOutputTokens"] == 8192
+        assert request["body"]["system_instruction"]["parts"][0]["text"].startswith(SYSTEM_INSTRUCTION)
         turns = json.loads(request["body"]["contents"][0]["parts"][0]["text"])["turns"]
         assert turns == sample()["turns"]
-        assert set(request["body"]) <= {"contents", "systemInstruction", "generationConfig"}
+        assert set(request["body"]) == {"contents", "system_instruction", "generationConfig"}
+
+
+def test_evaluation_thinking_uses_budget_for_older_models():
+    assert evaluation_thinking("gemini/gemini-2.5-flash", -1) == {"thinking": {"type": "enabled", "budget_tokens": -1}}
+    assert evaluation_thinking("gemini/gemini-2.5-flash", 0) == {"thinking": {"type": "enabled", "budget_tokens": 0}}
+    assert evaluation_thinking("gemini/gemini-2.5-flash", 1024) == {
+        "thinking": {"type": "enabled", "budget_tokens": 1024}}
 
 
 @pytest.mark.parametrize("status,delay,output,finish_reason,expected_code", [
     (200, 0, None, "STOP", None),
     ((503, 200), 0, None, "STOP", None),
+    (429, 0, None, "STOP", "evaluation_provider_rate_limited"),
     (503, 0, None, "STOP", "evaluation_provider_unavailable"),
     (200, 9, None, "STOP", "evaluation_timeout"),
     (200, 0, '{"redFlagEvents": [], "recognitionExpressions": []}', "MAX_TOKENS", "evaluation_invalid_output"),
+    (200, 0, None, "CONTINUATION", "evaluation_invalid_output"),
+    (200, 0, None, "FINISH_REASON_UNSPECIFIED", "evaluation_invalid_output"),
+    (200, 0, None, None, "evaluation_invalid_output"),
     (200, 0, '{"redFlagEvents": [{"rfCode":"RF25","countAtSeq":1,"occurrenceSeqs":[1],"evidence":[{"seq":1,"quote":"fabricated"}]}],"recognitionExpressions":[]}', "STOP", "evaluation_invalid_evidence"),
 ])
 def test_finish_http_pipeline_and_provider_failures_preserve_record(
         tmp_path, monkeypatch, status, delay, output, finish_reason, expected_code):
     with provider(monkeypatch, status=status, delay=delay, output=output, finish_reason=finish_reason) as requests:
-        settings = Settings(data_dir=tmp_path, google_api_key="local-test-key",
+        settings = Settings(data_dir=tmp_path, gemini_api_key="local-test-key",
             livekit_url="wss://test.livekit.cloud", livekit_api_key="test-key",
             livekit_api_secret="test-secret-with-at-least-thirty-two-characters",
             evaluation_timeout_seconds=6 if delay else 5)

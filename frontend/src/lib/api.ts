@@ -39,11 +39,19 @@ export type ServerClock = {
 
 export type ButtonPress = { eventId: string; pressedAtUnixMs: number }
 
+export type CaptureTurn = {
+  speaker: 'C1' | 'trainee'
+  text: string | null
+  startMs: number | null
+  endMs: number | null
+}
+
 export type FinishBody = {
   endReason: EndReason
   endedAtUnixMs: number
   buttonPressEvents: ButtonPress[]
   clockUncertaintyMs: number
+  capture?: { startedAtUnixMs: number; turns: CaptureTurn[] }
 }
 
 export type RecordStatus = {

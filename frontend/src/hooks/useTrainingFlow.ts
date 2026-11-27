@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { Room, RoomEvent, Track } from 'livekit-client'
+import { DisconnectReason, ParticipantEvent, Room, RoomEvent, Track } from 'livekit-client'
 import { mockScenario } from '../mocks/scenario.ts'
 import { saveResult } from '../lib/resultStorage.ts'
 import { loadRingingScenario } from '../lib/callSchedule.ts'
@@ -14,6 +14,7 @@ import {
   retryTraining,
   serverNow,
   type ButtonPress,
+  type CaptureTurn,
   type ConnectionStatus,
   type FinishBody,
   type NextScenario,
@@ -36,6 +37,9 @@ const RESULT_POLL_MS = 2000
 const RESULT_POLL_FAILURES = 15
 const FINISH_ATTEMPTS = 3
 const FINISH_RETRY_MS = 1000
+const MAX_CALL_MS = 7.5 * 60_000
+const MAX_CAPTURE_TURNS = 500
+const MAX_TURN_CHARS = 4000
 // AI가 통화를 끝냈다는 신호의 topic (backend/agent.py CALL_END_TOPIC)
 const CALL_END_TOPIC = 'call-end'
 
@@ -48,9 +52,12 @@ type LiveCall = {
   clock: ServerClock
   access: RecordingAccess
   joined: boolean
-  // 에이전트가 기록을 시작했는지(연결 상태가 처음 connected가 됨). 그 전 버튼은 서버가 채점을 막아서 받지 않는다.
+  // 에이전트 음성이 구독되거나 연결 상태가 connected가 된 뒤에만 버튼 입력을 받는다.
   agentReady: boolean
   buttons: ButtonPress[]
+  startedAtUnixMs: number | null
+  turns: Map<string, CaptureTurn>
+  speaking: { startMs: number; endMs: number | null; used: boolean }[]
 }
 
 // 홈에서 navigate('/training', { state: { startTraining: true } })로 들어올 때만 세션을 만든다.
@@ -109,7 +116,7 @@ export function useTrainingFlow() {
     setSession((prev) => (prev ? { ...prev, phase: next } : prev))
   }, [])
 
-  // 종료 정보를 저장한 뒤 방에서 나간다. 에이전트는 종료 파일을 보고 마지막 전사를 저장한다.
+  // 앱에서 받은 전사를 종료 정보에 담아 저장한다. 자체 에이전트는 종료 파일을 보고 전사를 따로 저장한다.
   const endCall = useCallback(async (endReason: EndReason, showNotice: boolean) => {
     const call = callRef.current
     if (!call && !accepting.current) return
@@ -126,6 +133,15 @@ export function useTrainingFlow() {
         endedAtUnixMs: serverNow(call.clock),
         buttonPressEvents: call.buttons,
         clockUncertaintyMs: call.clock.uncertaintyMs,
+      }
+      if (call.startedAtUnixMs !== null) {
+        body.capture = {
+          startedAtUnixMs: call.startedAtUnixMs,
+          // 훈련자 턴은 최종 전사가 와야 들어가서 Map 순서가 말한 순서와 다르다. 서버는 배열 순서로 seq를 매긴다.
+          turns: [...call.turns.values()]
+            .filter((turn) => turn.text?.trim() && turn.startMs !== null && turn.endMs !== null)
+            .sort((a, b) => (a.startMs ?? 0) - (b.startMs ?? 0)),
+        }
       }
       finishBody.current = body
       let sent = false
@@ -278,23 +294,90 @@ export function useTrainingFlow() {
       const { token, clock } = await requestToken(scenario.id)
       if (!accepting.current) return
       const room = new Room()
-      const call: LiveCall = { room, clock, access: token.recording, joined: false, agentReady: false, buttons: [] }
+      const call: LiveCall = {
+        room, clock, access: token.recording, joined: false, agentReady: false, buttons: [],
+        startedAtUnixMs: null, turns: new Map(), speaking: [],
+      }
       callRef.current = call
-      room.on(RoomEvent.Connected, () => { call.joined = true })
-      room.on(RoomEvent.Disconnected, async () => {
+      const elapsedMs = () => call.startedAtUnixMs === null
+        ? null : Math.max(0, serverNow(clock) - call.startedAtUnixMs)
+      room.on(RoomEvent.Connected, () => {
+        call.joined = true
+        call.startedAtUnixMs = serverNow(clock)
+        // my-agent는 정보 수집 중 종료 도구를 빼므로 훈련자가 답을 거부하면 통화가 끝나지 않을 수 있다.
+        // 접속한 때부터 잰다. 그사이 끝났거나 화면을 떠났으면 callRef가 바뀌어 아무것도 하지 않는다.
+        setTimeout(() => { if (callRef.current === call) void endCall('completed', true) }, MAX_CALL_MS)
+      })
+      room.on(RoomEvent.Disconnected, async (reason) => {
         if (callRef.current !== call || !call.joined) return
+        if (reason === DisconnectReason.ROOM_DELETED) {
+          void endCall('completed', true)
+          return
+        }
         const status = await getConnection(call.access).catch(() => null)
         if (callRef.current === call) {
           void endCall(status?.endReason === 'completed' ? 'completed' : 'interrupted', true)
         }
       })
       room.on(RoomEvent.TrackSubscribed, (track) => {
-        if (track.kind === Track.Kind.Audio) document.body.appendChild(track.attach())
+        if (track.kind === Track.Kind.Audio) {
+          call.agentReady = true
+          document.body.appendChild(track.attach())
+        }
       })
       room.on(RoomEvent.TrackUnsubscribed, (track) => track.detach().forEach((element) => element.remove()))
       room.on(RoomEvent.DataReceived, (_payload, _participant, _kind, topic) => {
         console.info('[call-end] 방에서 데이터 받음 topic=', topic)
         if (topic === CALL_END_TOPIC && callRef.current === call) void endCall('completed', true)
+      })
+      // shortcut: 말하기 감지는 서버 음량 기준이라 VAD보다 거칠다. 평가 시각이 어긋나면 my-agent 쪽 VAD로 올린다.
+      room.localParticipant.on(ParticipantEvent.IsSpeakingChanged, (isSpeaking) => {
+        const atMs = elapsedMs()
+        if (callRef.current !== call || atMs === null) return
+        const last = call.speaking.at(-1)
+        if (isSpeaking && (!last || last.endMs !== null)) {
+          call.speaking.push({ startMs: atMs, endMs: null, used: false })
+        } else if (!isSpeaking && last?.endMs === null) {
+          last.endMs = Math.max(last.startMs, atMs)
+        }
+      })
+      room.registerTextStreamHandler('lk.transcription', async (reader, sender) => {
+        console.info('[transcript]', sender.identity, reader.info.attributes)
+        const segmentId = reader.info.attributes?.['lk.segment_id']
+        const openedAt = elapsedMs()
+        if (callRef.current !== call || !segmentId || openedAt === null) return
+        const speaker = sender.identity === room.localParticipant.identity ? 'trainee' : 'C1'
+        if (speaker === 'C1' && !call.turns.has(segmentId) && call.turns.size < MAX_CAPTURE_TURNS) {
+          call.turns.set(segmentId, { speaker, text: null, startMs: openedAt, endMs: null })
+        }
+
+        let transcript: string
+        try {
+          transcript = await reader.readAll()
+        } catch {
+          return
+        }
+        if (callRef.current !== call) return
+        const endedAt = Math.max(openedAt, elapsedMs() ?? openedAt)
+        const text = transcript.length > MAX_TURN_CHARS
+          ? Array.from(transcript).slice(0, MAX_TURN_CHARS).join('') : transcript
+        const turn = call.turns.get(segmentId)
+        if (speaker === 'C1') {
+          if (turn) call.turns.set(segmentId, { ...turn, text, endMs: endedAt })
+        } else if (reader.info.attributes?.['lk.transcription_final'] === 'true') {
+          if (turn || !text.trim() || call.turns.size >= MAX_CAPTURE_TURNS) return
+          const closed = call.speaking.filter((i) => !i.used && i.endMs !== null && i.startMs < endedAt)
+          // 이어 말한 마지막 구간들(간격 1.5초 이내)만 이 전사로 본다. 그보다 앞에 남은 구간은 전사되지 않은 소리다.
+          let first = closed.length - 1
+          while (first > 0 && closed[first].startMs - (closed[first - 1].endMs ?? 0) <= 1500) first--
+          for (const interval of closed) interval.used = true
+          const run = closed.slice(first)
+          // shortcut: 맞는 말하기 구간이 없으면 전사 도착 시각을 쓴다. 한 턴 때문에 평가 전체가 막히지 않게. 시각이 자주 어긋나면 my-agent 쪽 VAD로 올린다.
+          call.turns.set(segmentId, {
+            speaker, text, startMs: run[0]?.startMs ?? endedAt,
+            endMs: run.at(-1)?.endMs ?? endedAt,
+          })
+        }
       })
       setAccess(token.recording)
       await room.connect(token.serverUrl, token.participantToken)

@@ -44,11 +44,32 @@ class RawButton(InputModel):
     pressedAtUnixMs: Milliseconds
 
 
+# my-agent 통화의 전사: 앱이 LiveKit 전사(lk.transcription)를 모아 보낸다. 시각은 startedAtUnixMs 기준 ms.
+class ClientTurn(InputModel):
+    speaker: Literal["C1", "trainee"]
+    text: str | None = Field(max_length=4000)
+    startMs: Milliseconds | None
+    endMs: Milliseconds | None
+
+    @model_validator(mode="after")
+    def check_interval(self):
+        # 저장 후 기록을 만들 때 실패하지 않도록 받을 때 거른다.
+        if self.startMs is not None and self.endMs is not None and self.endMs < self.startMs:
+            raise ValueError("발화 종료 시각이 시작보다 빠릅니다.")
+        return self
+
+
+class ClientCapture(InputModel):
+    startedAtUnixMs: Milliseconds
+    turns: list[ClientTurn] = Field(max_length=500)
+
+
 class FinishRequest(InputModel):
     endReason: EndReason
     endedAtUnixMs: Milliseconds
     buttonPressEvents: list[RawButton] = Field(max_length=2000)
     clockUncertaintyMs: Annotated[FiniteFloat, Field(strict=True, ge=0, le=60000)]
+    capture: ClientCapture | None = None
 
     @model_validator(mode="after")
     def check_buttons(self):
@@ -104,10 +125,10 @@ class ButtonPress(BaseModel):
 class CaptureInfo(BaseModel):
     status: Literal["complete", "partial"]
     issues: list[str]
-    callerTranscript: Literal["gemini-live-output"] = "gemini-live-output"
-    traineeTranscript: Literal["gemini-live-input"] = "gemini-live-input"
-    callerTiming: Literal["agent-playout"] = "agent-playout"
-    traineeTiming: Literal["local-vad"] = "local-vad"
+    callerTranscript: Literal["gemini-live-output", "livekit-transcription"] = "gemini-live-output"
+    traineeTranscript: Literal["gemini-live-input", "livekit-transcription"] = "gemini-live-input"
+    callerTiming: Literal["agent-playout", "client-transcription"] = "agent-playout"
+    traineeTiming: Literal["local-vad", "client-speaking"] = "local-vad"
     buttonClockUncertaintyMs: float
     devicePlaybackVerified: Literal[False] = False
 

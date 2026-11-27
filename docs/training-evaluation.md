@@ -71,7 +71,7 @@ npm run dev
 
 백엔드는 점수, 상태, 근거를 JSON으로 제공한다. [이전 버전 합성 응답 예시](../backend/test/fixtures/evaluation_results.json)를 참고할 수 있다.
 
-새 통화는 Gemini 요청 한 번으로 발신자의 위험 신호와 훈련자의 반응을 함께 추출한다. Gemini가 `503`을 반환하면 같은 평가를 1.5초 뒤 한 번만 더 요청한다. 서버가 근거의 원문 일치 여부를 확인하고 시간 매칭과 채점을 수행한다. 기본 모델은 `gemini-3.5-flash-lite`이며 모델과 제한 시간은 `RF_EVALUATION_*`로 설정한다. `BEHAVIOR_EVALUATION_*`는 이전 버전에서 별도 평가가 남은 기록에 사용한다.
+새 통화는 LiteLLM 요청 한 번으로 발신자의 위험 신호와 훈련자의 반응을 함께 추출한다. 공급자가 `503`을 반환하면 같은 평가를 1.5초 뒤 한 번만 더 요청한다. 서버가 근거의 원문 일치 여부를 확인하고 시간 매칭과 채점을 수행한다. 기본 모델은 `gemini-3.5-flash-lite`이며 모델과 제한 시간은 `RF_EVALUATION_*`로 설정한다. `BEHAVIOR_EVALUATION_*`는 이전 버전에서 별도 평가가 남은 기록에 사용한다. 접두사 없는 모델은 Gemini로 처리하며 `GEMINI_API_KEY`를 쓴다. `openai/gpt-5`처럼 공급자 접두사를 붙이면 해당 키(`OPENAI_API_KEY` 등)를 설정한다.
 
 ## 연결 복구
 
@@ -93,6 +93,6 @@ npm run build
 npm run lint
 ```
 
-자동 검사는 합성 전사와 로컬 HTTP/WebSocket 대역 서버를 사용한다. 시험 데이터는 `backend/test/fixtures/`에 둔다. RF 표본 기준과 실행 규칙은 구분하며 실행 기준은 `backend/rf_rules.md`다. 실제 Gemini 의미 판정 품질과 실기기 통화 품질은 별도 검증이 필요하다.
+자동 검사는 합성 전사와 로컬 HTTP/WebSocket 대역 서버를 사용한다. 시험 데이터는 `backend/test/fixtures/`에 둔다. RF 표본 기준과 실행 규칙은 구분하며 실행 기준은 `backend/rf_rules.md`다. 실제 모델의 의미 판정 품질과 실기기 통화 품질은 별도 검증이 필요하다.
 
 앱에서 빨간 종료 버튼을 누르면 `trainee_hangup`으로 기록한다. AI가 통화를 끝내면 `completed`로 기록하고 최종 전사를 저장한 뒤 앱에 종료를 알린다. 두 경우 모두 종료 안내 후 분석 화면에서 `GET /api/training/{id}`를 조회한다. 평가가 끝나면 점수와 함께 실제 발언, 사칭 수법, 대응방법을 보여준다. 오답노트에는 기기에 저장된 결과가 표시된다. 위험 신호 평가가 완료된 두 종료 유형의 기록은 별도 시나리오 품질 평가에도 사용할 수 있다. 개발자 평가 화면은 목데이터를 표시한다. 외부 배포에는 사용자 인증과 요청 제한을 추가해야 한다.
