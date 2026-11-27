@@ -587,6 +587,22 @@ def test_profile_goes_into_known_scenario_instructions(service, rooms):
     assert session["profile"] == PROFILE and session["birthUse"] == "known"
 
 
+# 앱이 쓰는 경로: 수신 화면에서 보낸 프로필이 받기 뒤 만든 방의 지시문에 들어간다.
+def test_profile_sent_when_preparing_goes_into_room_instructions(service, rooms):
+    client, root = service
+    response = client.post("/api/training", json={"scenarioId": SCENARIO["scenarioId"], "profile": PROFILE})
+    assert response.status_code == 200
+    access = response.json()
+    assert read_json(root / access["trainingId"] / "session.json")["profile"] == PROFILE
+    assert not rooms
+    token = client.post(f"/api/training/{access['trainingId']}/token",
+                        headers={"Authorization": f"Bearer {access['recordToken']}"})
+    assert token.status_code == 200
+    note = agent_note(rooms, token.json())
+    assert note.startswith("상대방의 이름은 홍길동입니다.") and "1965년 3월 12일" in note
+    assert note.endswith(DEFAULT_SCENARIO["prompts"]["default_agent"]["agent_instructions"])
+
+
 # 프로필이 없으면 모른다고 알려 이름을 지어내지 않게 한다.
 def test_no_profile_tells_agent_name_is_unknown(service, rooms):
     client, _root = service
@@ -596,10 +612,11 @@ def test_no_profile_tells_agent_name_is_unknown(service, rooms):
 
 @pytest.mark.parametrize("profile", [{"name": "", "birth": "1965.03.12"}, {"name": "홍길동", "birth": "650312"},
                                      {"name": "홍길동", "birth": "1965.13.12"}, {**PROFILE, "phone": "010"}])
-def test_invalid_profile_is_rejected(service, profile):
-    client, _root = service
-    assert client.post("/api/livekit/token", json={"scenarioId": SCENARIO["scenarioId"],
-                                                   "profile": profile}).status_code == 422
+@pytest.mark.parametrize("path", ["/api/livekit/token", "/api/training"])
+def test_invalid_profile_is_rejected(service, profile, path):
+    client, root = service
+    assert client.post(path, json={"scenarioId": SCENARIO["scenarioId"], "profile": profile}).status_code == 422
+    assert not list(root.iterdir())
 
 
 # 생년월일을 캐내는 시나리오: 지시문에 생년월일 값은 없고, 훈련자가 진짜 생년월일을 말하면 기록에 남는다.
