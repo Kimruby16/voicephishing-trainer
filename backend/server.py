@@ -15,8 +15,9 @@ from livekit import api
 from livekit.protocol.agent_dispatch import RoomAgentDispatch
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from models import ConnectionRequest, ConnectionResponse, FinishRequest, RecordingAccess, RecordStatus, ScenarioRequest
-from record_store import RecordStore, read_json, unix_ms, write_json
+from models import (ConnectionRequest, ConnectionResponse, FinishRequest, Profile, RecordingAccess, RecordStatus,
+                    ScenarioDetailsRequest, ScenarioRequest)
+from record_store import RecordStore, job_metadata, read_json, unix_ms, write_json
 from scenario_store import ScenarioStore, with_profile
 from settings import BACKEND, DEFAULT_SCENARIO, Settings
 
@@ -236,6 +237,28 @@ def create_app(settings: Settings | None = None, *, analyzer=None, behavior_anal
         except ValueError as error:
             raise HTTPException(400, str(error)) from error
         return await store.status(str(training_id))
+
+    # 훈련 후 자세히 보기 (개발자 모드): 이 통화의 시나리오 파일과 my-agent에 넘긴 job metadata.
+    # 값이 채워진 지시문은 서버에 남기지 않으므로, 앱이 준비 때 보낸 수집 정보를 다시 받아 같은 함수로 다시 만든다.
+    # 통화 중에 대본을 미리 보지 못하게 종료 기록(/finish)이 있어야 준다.
+    @app.post("/api/training/{training_id}/scenario")
+    async def training_scenario(training_id: UUID, body: ScenarioDetailsRequest,
+                                session: Annotated[dict, Depends(authorized)]):
+        directory = store.directory(str(training_id))
+        if not await asyncio.to_thread((directory / "finish.json").exists):
+            raise HTTPException(409, "통화 종료 기록이 저장된 뒤에 볼 수 있습니다.")
+        scenario = await asyncio.to_thread(scenarios.get, session["scenario"]["scenarioId"])
+        if scenario is None:
+            raise HTTPException(404, "시나리오를 찾을 수 없습니다.")
+        profile = Profile.model_validate(session["profile"]) if session.get("profile") else None
+        prompts = with_profile(scenario, profile, body.knownPda)
+        # 기본 시나리오로 바꿨으면 요청한 시나리오 파일(생성 실패 이유가 남아 있음)도 같이 준다.
+        requested = session.get("requestedScenarioId")
+        return {"scenario": scenario,
+                "jobMetadata": job_metadata(scenario, session["trainingId"], prompts) if prompts else None,
+                "fallbackReason": session.get("fallbackReason"),
+                "requestedScenario": await asyncio.to_thread(read_json, scenarios.root / f"{requested}.json")
+                if requested else None}
 
     @app.post("/api/training/{training_id}/retry", status_code=202, response_model=RecordStatus)
     async def retry(training_id: UUID, _session: Annotated[dict, Depends(authorized)]):

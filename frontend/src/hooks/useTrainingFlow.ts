@@ -96,6 +96,8 @@ export function useTrainingFlow() {
   const finishBody = useRef<FinishBody | null>(null)
   // 수신 화면에서 미리 만든 기록. 받기가 가져가면 null로 비운다.
   const prepared = useRef<Promise<RecordingAccess> | null>(null)
+  // 이 통화 준비에 보낸 수집 정보. 통화가 끝나면 새로 알아낸 정보가 쌓이므로, 결과 화면의 자세히 보기는 이 값을 다시 보낸다.
+  const [knownPda] = useState(loadCollectedPda)
 
   // 시작 신호를 지워서 새로고침하면 세션이 다시 만들어지지 않게 한다.
   useEffect(() => {
@@ -126,7 +128,7 @@ export function useTrainingFlow() {
   useEffect(() => {
     if (!incoming) return
     const shownAt = performance.now()
-    const promise = prepareTraining(scenario.id, consentedProfile(), loadCollectedPda())
+    const promise = prepareTraining(scenario.id, consentedProfile(), knownPda)
     prepared.current = promise
     promise.then(
       () => console.info('[timing]', '수신 화면 → 기록 준비', Math.round(performance.now() - shownAt)),
@@ -137,7 +139,7 @@ export function useTrainingFlow() {
       prepared.current = null
       promise.then(cancelTraining).catch(() => {})
     }
-  }, [incoming, scenario.id])
+  }, [incoming, scenario.id, knownPda])
 
   const setPhase = useCallback((next: TrainingPhase) => {
     setSession((prev) => (prev ? { ...prev, phase: next } : prev))
@@ -310,7 +312,7 @@ export function useTrainingFlow() {
       console.info('[scenario] 이번 통화 시나리오', scenario.id, '발신 번호', scenario.callerName)
       // 미리 만들기가 실패했거나 없으면 지금 만든다.
       const prefetched = await pending?.catch(() => null)
-      const recording = prefetched ?? await prepareTraining(scenario.id, consentedProfile(), loadCollectedPda())
+      const recording = prefetched ?? await prepareTraining(scenario.id, consentedProfile(), knownPda)
       mark(prefetched ? '기록 준비 (미리 받음)' : '기록 준비 (지금 받음)')
       if (!accepting.current) {
         void cancelTraining(recording).catch(() => {})
@@ -495,6 +497,8 @@ export function useTrainingFlow() {
     endedAt,
     result,
     retryable,
+    access,
+    knownPda,
     callError,
     accept,
     hangUp,

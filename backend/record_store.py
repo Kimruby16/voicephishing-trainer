@@ -69,6 +69,12 @@ def iso_time(value):
     return datetime.fromtimestamp(value / 1000, timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
+# 방을 만들 때 my-agent에 넘기는 값. 훈련 후 자세히 보기도 같은 모양으로 다시 만든다.
+def job_metadata(scenario, training_id, prompts):
+    return {"scenarioId": scenario["scenarioId"], "trainingId": training_id,
+            "prompts": prompts, "structured_output": scenario["structured_output"]}
+
+
 class RecordStore:
     def __init__(self, settings: Settings, analyzer=None, behavior_analyzer=None):
         self.root = settings.data_dir.resolve()
@@ -103,8 +109,7 @@ class RecordStore:
                    "scenario": scenario_info(scenario), "caller": caller_info(scenario), "tokenHash": digest(token),
                    "profile": request.profile.model_dump() if request.profile else None,
                    "birthUse": scenario.get("birthUse", "target"), "createdAtUnixMs": unix_ms(),
-                   "jobMetadata": json.dumps({"scenarioId": scenario["scenarioId"], "trainingId": training_id,
-                                              "prompts": prompts, "structured_output": scenario["structured_output"]})}
+                   "jobMetadata": json.dumps(job_metadata(scenario, training_id, prompts))}
         if fallback:
             session |= {"requestedScenarioId": request.scenarioId, "fallbackReason": fallback}
         await asyncio.to_thread(write_json, self.directory(training_id) / "session.json", session)

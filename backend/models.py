@@ -43,6 +43,11 @@ class ConnectionRequest(InputModel):
     knownPda: dict[PDACode, Annotated[str, Field(min_length=1, max_length=100)]] | None = Field(default=None, max_length=38)
 
 
+# 훈련 후 자세히 보기 (개발자 모드). 통화를 준비할 때 보낸 수집 정보를 다시 보내야 같은 job metadata를 만든다.
+class ScenarioDetailsRequest(InputModel):
+    knownPda: dict[PDACode, Annotated[str, Field(min_length=1, max_length=100)]] | None = Field(default=None, max_length=38)
+
+
 class RecordingAccess(BaseModel):
     trainingId: UUID
     recordToken: str

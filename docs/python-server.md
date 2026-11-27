@@ -39,6 +39,7 @@ if (-not (Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
 | `POST /api/training/{trainingId}/finish` | `endReason`, 서버 시계로 보정한 `endedAtUnixMs`, `clockUncertaintyMs`, 원본 버튼 배열, 전사(`capture`) 전달 |
 | `GET /api/training/{trainingId}` | 저장 상태와 최종 JSON 조회 |
 | `POST /api/training/{trainingId}/retry` | 처리 오류 후 재시도 |
+| `POST /api/training/{trainingId}/scenario` | 훈련 후 자세히 보기(개발자 모드). `/finish` 뒤에만, 시나리오 파일과 준비 때 보낸 `knownPda`로 다시 만든 job metadata 반환 |
 
 훈련 ID가 있는 API는 준비 응답의 `recordToken`을 `Authorization: Bearer ...`로 전달한다. 이전 앱은 토큰 발급 응답의 `recording.recordToken`을 사용한다.
 버튼 항목은 `eventId`, `pressedAtUnixMs`다. 토큰 응답 `serverTimeUnixMs`와 요청 왕복 중간점으로 시계 차이를 추정하고 절반 RTT를 불확실성으로 남긴다.
