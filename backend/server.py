@@ -146,8 +146,8 @@ def create_app(settings: Settings | None = None, *, analyzer=None, behavior_anal
             raise HTTPException(503, "서버의 LiveKit URL과 API 키 설정을 확인해 주세요.")
 
     async def prepare(body: ConnectionRequest):
-        # 만드는 중이면 잠깐 기다리고, 만들지 못했으면 기본 시나리오가 온다.
-        scenario = await scenarios.wait(body.scenarioId)
+        # 만드는 중이면 잠깐 기다리고, 만들지 못했으면 기본 시나리오와 바꾼 이유가 온다.
+        scenario, fallback = await scenarios.wait(body.scenarioId)
         if scenario is None:
             logger.warning("입장권 요청 거절: 저장된 시나리오가 없음 (%s)", body.scenarioId)
             raise HTTPException(404, "시나리오를 찾을 수 없습니다.")
@@ -155,10 +155,10 @@ def create_app(settings: Settings | None = None, *, analyzer=None, behavior_anal
         prompts = with_profile(scenario, body.profile, body.knownPda)
         if prompts is None:
             logger.warning("시나리오 %s의 자리표시자를 채울 이용자 정보가 없어 기본 시나리오로 연결합니다.", body.scenarioId)
-            scenario = DEFAULT_SCENARIO
+            scenario, fallback = DEFAULT_SCENARIO, "missing_trainee_info"
             prompts = with_profile(scenario, body.profile, body.knownPda)
         # 기록(평가에 쓰는 scenario)과 에이전트 메모가 같은 시나리오를 가리키도록 바꾼 시나리오를 넘긴다.
-        return await store.create(body, scenario, prompts)
+        return await store.create(body, scenario, prompts, fallback)
 
     async def issue(training_id, record_token):
         directory = store.directory(training_id)

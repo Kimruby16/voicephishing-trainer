@@ -118,7 +118,7 @@ def generation_input(case, age_group, known):
 
 
 async def generate_instruction(settings, prompt, placeholders=()):
-    """생성기 입력으로 instruction을 만든다. 모델을 차례로 시도하고, 모두 실패하면 OSError.
+    """생성기 입력으로 instruction과 만든 모델을 돌려준다. 모델을 차례로 시도하고, 모두 실패하면 OSError.
     placeholders: 지시문에 써도 되는 이용자 정보 자리표시자의 코드. 그 밖의 중괄호 토큰이 나오면 깨진 결과로 보고 다음 모델로 넘어간다."""
     messages = [{"role": "system", "content": GENERATOR_INSTRUCTIONS_PATH.read_text(encoding="utf-8")},
                 {"role": "user", "content": prompt}]
@@ -146,8 +146,7 @@ async def generate_instruction(settings, prompt, placeholders=()):
             unknown = set(TOKEN.findall(json.dumps(config["prompts"], ensure_ascii=False))) - RUNTIME_TOKENS - set(placeholders)
             if unknown:
                 raise ValueError(f"채울 수 없는 자리표시자 {sorted(unknown)}")
-            logger.info("시나리오 생성 모델: %s", model)
-            return {"prompts": config["prompts"], "structured_output": config["structured_output"]}
+            return {"prompts": config["prompts"], "structured_output": config["structured_output"], "model": model}
         # HTTP 오류, 시간 초과, 덜 끝난·깨진·빈 응답은 다음 모델로 넘어간다. 취소(CancelledError)는 잡히지 않는다.
         except Exception as error:
             last_error = error
@@ -197,8 +196,11 @@ class ScenarioStore:
         scenario = {"scenarioId": scenario_id, "scenarioVersion": 1, "caseCategory": "agency",
                     "caseType": case["caseType"], "caseId": case["id"], "persona": case["impersonated"][0],
                     "callerNumber": caller_number(case["caseType"]),
-                    "birthUse": "known" if "PDA-003" in request["known_pda"] else "target", "createdAtUnixMs": unix_ms()}
+                    "birthUse": "known" if "PDA-003" in request["known_pda"] else "target", "createdAtUnixMs": unix_ms(),
+                    # 대본이 왜 이렇게 나왔는지 따라갈 수 있게 생성기 입력을 남긴다. 이용자 정보는 자리표시자와 나이대뿐이다.
+                    "generation": {"input": request}}
         # 생성 전 파일: 만들기 전에 서버가 다시 켜져도 아는 ID로 보고 기본 시나리오로 연결한다.
+        # generation에 error가 없고 prompts도 없으면 아직 만드는 중(또는 서버가 꺼져 끊긴 것)이다.
         await asyncio.to_thread(write_json, self.root / f"{scenario_id}.json", scenario)
         task = asyncio.create_task(self.create(scenario, request))
         self.generating[scenario_id] = task
@@ -208,19 +210,21 @@ class ScenarioStore:
         return scenario
 
     async def wait(self, scenario_id):
-        """통화를 준비할 때 쓸 시나리오. 만드는 중이면 WAIT_SECONDS까지 기다리고, 만들지 못한 ID면 기본 시나리오, 모르는 ID면 None."""
-        task = self.generating.get(scenario_id)
+        """통화를 준비할 때 쓸 (시나리오, 기본 시나리오로 바꾼 이유). 만드는 중이면 WAIT_SECONDS까지 기다린다.
+        만들지 못한 ID면 (기본 시나리오, "generation_failed" 또는 "generation_timeout"), 모르는 ID면 (None, None)."""
+        task, timed_out = self.generating.get(scenario_id), False
         if task is not None:
             try:
                 await asyncio.wait_for(asyncio.shield(task), WAIT_SECONDS)
             except TimeoutError:
-                pass
+                timed_out = True
         scenario = await asyncio.to_thread(self.get, scenario_id)
         if scenario is None and ID_PATTERN.match(scenario_id) and await asyncio.to_thread(
                 (self.root / f"{scenario_id}.json").exists):
-            logger.warning("시나리오 %s를 만들지 못해(실패·시간 초과) 기본 시나리오로 연결합니다.", scenario_id)
-            return DEFAULT_SCENARIO
-        return scenario
+            reason = "generation_timeout" if timed_out else "generation_failed"
+            logger.warning("시나리오 %s를 만들지 못해(%s) 기본 시나리오로 연결합니다.", scenario_id, reason)
+            return DEFAULT_SCENARIO, reason
+        return scenario, None
 
     async def close(self):
         tasks = list(self.generating.values())
@@ -229,8 +233,9 @@ class ScenarioStore:
         await asyncio.gather(*tasks, return_exceptions=True)
 
     async def create(self, scenario, request):
-        """instruction을 만들어 생성 전 파일을 채운다. 실패하면 로그만 남긴다 (통화는 기본 시나리오로 연결된다)."""
+        """instruction을 만들어 생성 전 파일을 채운다. 실패하면 이유와 걸린 시간을 파일에 남긴다 (통화는 기본 시나리오로 연결된다)."""
         started = time.monotonic()
+        path = self.root / f"{scenario['scenarioId']}.json"
         placeholders = {code for code, value in request["known_pda"].items() if value == f"{{{code}}}"}
         try:
             config = await self.fetch(self.settings, json.dumps(request, ensure_ascii=False, indent=1), placeholders)
@@ -239,11 +244,18 @@ class ScenarioStore:
             given = {field["name"]: field for field in output["fields"]}
             fields = [given.get(code) or {"name": code, "type": "str", "description": TARGET_FIELDS[code]}
                       for code in request["target_pda"]]
-            scenario = {**scenario, "prompts": config["prompts"], "structured_output": {**output, "fields": fields}}
-            await asyncio.to_thread(write_json, self.root / f"{scenario['scenarioId']}.json", scenario)
+            generation = {"input": request, "model": config.get("model"), "seconds": round(time.monotonic() - started, 1)}
+            ready = {**scenario, "prompts": config["prompts"], "structured_output": {**output, "fields": fields},
+                     "generation": generation}
+            await asyncio.to_thread(write_json, path, ready)
         except (OSError, ValueError, KeyError, TypeError) as error:
-            logger.warning("instruction 생성 실패 (%s, %.1f초, %s: %s)", scenario["scenarioId"],
-                           time.monotonic() - started, type(error).__name__, error)
+            seconds, reason = round(time.monotonic() - started, 1), f"{type(error).__name__}: {error}"
+            # "모든 모델이 실패" 뒤에 마지막 모델의 오류를 붙인다. 공급자 응답이 길 수 있어 자른다.
+            if error.__cause__ is not None:
+                reason += f" (마지막: {type(error.__cause__).__name__}: {error.__cause__})"[:300]
+            logger.warning("instruction 생성 실패 (%s, %.1f초, %s)", scenario["scenarioId"], seconds, reason)
+            failed = {**scenario, "generation": {"input": request, "seconds": seconds, "error": reason}}
+            await asyncio.to_thread(write_json, path, failed)
             return
-        logger.info("instruction 생성 성공 (%.1f초): %s, 첫마디 \"%s\"", time.monotonic() - started,
-                    scenario["scenarioId"], scenario["prompts"]["default_agent"]["greeting_instructions"])
+        logger.info("instruction 생성 성공 (%s, %s, %.1f초): 첫마디 \"%s\"", scenario["scenarioId"], generation["model"],
+                    generation["seconds"], ready["prompts"]["default_agent"]["greeting_instructions"])

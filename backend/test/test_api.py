@@ -96,7 +96,9 @@ def call_settings(tmp_path):
 def next_and_wait(store, *args):
     async def run():
         scenario = await store.next(*args)
-        return scenario, await store.wait(scenario["scenarioId"])
+        ready, fallback = await store.wait(scenario["scenarioId"])
+        assert fallback is None
+        return scenario, ready
     return asyncio.run(run())
 
 
@@ -109,7 +111,7 @@ def test_next_builds_generator_input_from_case_and_known_codes(tmp_path, monkeyp
     async def fetch(_settings, prompt, placeholders):
         sent.append((json.loads(prompt), placeholders))
         # 허용 목록 밖 항목(계좌 정보)은 버리고, 생성 모델이 쓴 설명은 남는다.
-        return {**INSTRUCTION, "structured_output": {"fields": [
+        return {**INSTRUCTION, "model": "gemini/test-model", "structured_output": {"fields": [
             {"name": "PDA-007", "type": "str", "description": "계좌번호"},
             {"name": "PDA-006", "type": "str", "description": "모델이 쓴 지역 설명"}]}}
 
@@ -132,6 +134,10 @@ def test_next_builds_generator_input_from_case_and_known_codes(tmp_path, monkeyp
     assert ("PDA-003" in known) == (scenario["birthUse"] == "known") == ("PDA-003" not in target)
 
     assert ready["prompts"] == INSTRUCTION["prompts"] and ready["caseId"] == case["id"]
+    # 생성 추적: 보낸 입력, 만든 모델, 걸린 시간이 파일에 남는다. 모델 이름이 지시문으로 새지 않는다.
+    generation = ready["generation"]
+    assert generation["input"] == request and generation["model"] == "gemini/test-model"
+    assert generation["seconds"] >= 0 and "error" not in generation and "model" not in ready
     assert ready["caseType"] == case["caseType"] and ready["persona"] == case["impersonated"][0]
     fields = {field["name"]: field["description"] for field in ready["structured_output"]["fields"]}
     assert list(fields) == target and fields["PDA-006"] == "모델이 쓴 지역 설명"
@@ -172,6 +178,11 @@ def test_failed_generation_connects_default_scenario(tmp_path, rooms, error):
     assert metadata["structured_output"] == DEFAULT_SCENARIO["structured_output"]
     session = read_json(tmp_path / "training" / response.json()["recording"]["trainingId"] / "session.json")
     assert session["scenario"] == SCENARIO and session["caller"]["persona"] == CALLER["persona"]
+    assert session["requestedScenarioId"] == scenario_id and session["fallbackReason"] == "generation_failed"
+    # 생성 전 파일만 보고도 실패한 것인지 알 수 있게 이유와 걸린 시간을 남긴다.
+    generation = read_json(tmp_path / "scenarios" / f"{scenario_id}.json")["generation"]
+    assert generation["error"] == f"{type(error).__name__}: {error}" and generation["seconds"] >= 0
+    assert generation["input"]["target_pda"]
 
 
 # 생성이 늦으면 기다리다 기본 시나리오로 연결하고, 동시에 만드는 수를 넘으면 기본 시나리오를 준다.
@@ -201,6 +212,11 @@ def test_slow_generation_falls_back_and_stops_at_shutdown(tmp_path, monkeypatch)
                 assert response.status_code == 200
                 session = read_json(tmp_path / "training" / response.json()["trainingId"] / "session.json")
                 assert session["scenario"] == SCENARIO and not cancelled.is_set()
+                assert session["requestedScenarioId"] == scenario_id
+                assert session["fallbackReason"] == "generation_timeout"
+                # 만드는 중인 파일: 입력만 있고 error도 prompts도 없다.
+                pending = read_json(tmp_path / "scenarios" / f"{scenario_id}.json")
+                assert "error" not in pending["generation"] and "prompts" not in pending
         assert cancelled.is_set()
 
     asyncio.run(check())
@@ -233,6 +249,7 @@ def test_generated_scenario_fills_placeholders_when_preparing(tmp_path, rooms):
     assert "{PDA-001}" in saved and "홍길동" not in saved and "수원시" not in saved
     session = read_json(tmp_path / "training" / access["trainingId"] / "session.json")
     assert session["scenario"]["scenarioId"] == scenario_id and "knownPda" not in session
+    assert "requestedScenarioId" not in session and "fallbackReason" not in session
 
 
 # 자리표시자가 있는데 채울 이용자 정보가 오지 않으면(그사이 내 정보를 지움) 기본 시나리오로 연결한다.
@@ -250,6 +267,7 @@ def test_missing_trainee_info_for_placeholder_connects_default(tmp_path, rooms):
     assert metadata["prompts"] == with_profile(DEFAULT_SCENARIO, None, {"PDA-006": "수원시"})
     session = read_json(tmp_path / "training" / response.json()["recording"]["trainingId"] / "session.json")
     assert session["scenario"] == SCENARIO
+    assert session["requestedScenarioId"] == scenario_id and session["fallbackReason"] == "missing_trainee_info"
 
 
 # 값은 JSON 문자열 안에 이스케이프해서 넣고, 지난 통화에서 알아낸 이름도 부른다. 직접 입력한 이름이 우선이다.
@@ -269,7 +287,8 @@ def test_generate_instruction_falls_back_to_next_model(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "local-test-key")
     monkeypatch.setenv("SCENARIO_MODELS", " models/gemini-3.5-flash, gemini/gemini-3.5-flash, ,gemini/gemini-3.8-flash ")
     with provider(monkeypatch, status=(503, 200), output=json.dumps(INSTRUCTION)) as requests:
-        assert asyncio.run(generate_instruction(Settings.from_env(), "검사 사칭 수법")) == INSTRUCTION
+        result = asyncio.run(generate_instruction(Settings.from_env(), "검사 사칭 수법"))
+    assert result == {**INSTRUCTION, "model": "gemini/gemini-3.8-flash"}
     assert [request["path"] for request in requests] == [
         f"/v1beta/models/{model}:generateContent" for model in ("gemini-3.5-flash", "gemini-3.8-flash")]
     body = requests[1]["body"]
@@ -284,7 +303,8 @@ def test_generate_instruction_falls_back_to_next_model(monkeypatch):
 # HTTP 200인데 본문이 JSON이 아니어도(SDK가 JSONDecodeError) 다음 모델로 넘어간다.
 def test_generate_instruction_falls_back_on_unparsable_response(monkeypatch):
     with provider(monkeypatch, output=json.dumps(INSTRUCTION), raw=(b"<html>not json</html>",)) as requests:
-        assert asyncio.run(generate_instruction(Settings(gemini_api_key="local-test-key"), "수법")) == INSTRUCTION
+        result = asyncio.run(generate_instruction(Settings(gemini_api_key="local-test-key"), "수법"))
+    assert result == {**INSTRUCTION, "model": f"gemini/{GENERATOR_MODELS[1]}"}
     assert [request["path"] for request in requests] == [
         f"/v1beta/models/{model}:generateContent" for model in GENERATOR_MODELS[:2]]
 
@@ -303,7 +323,8 @@ def broken_placeholders(text):
 def test_generate_instruction_falls_back_on_bad_content(monkeypatch, text, finish):
     bad = json.dumps({"candidates": [{"content": {"role": "model", "parts": [{"text": text}]}, "finishReason": finish}]})
     with provider(monkeypatch, output=json.dumps(INSTRUCTION), raw=(bad.encode(),)) as requests:
-        assert asyncio.run(generate_instruction(Settings(gemini_api_key="local-test-key"), "수법")) == INSTRUCTION
+        result = asyncio.run(generate_instruction(Settings(gemini_api_key="local-test-key"), "수법"))
+    assert result == {**INSTRUCTION, "model": f"gemini/{GENERATOR_MODELS[1]}"}
     assert len(requests) == 2
 
 
@@ -313,7 +334,7 @@ def test_generate_instruction_keeps_given_placeholders(monkeypatch):
                                                                "user_data_task": {"task_instructions": "{count}개"}}})
     with provider(monkeypatch, output=output) as requests:
         result = asyncio.run(generate_instruction(Settings(gemini_api_key="local-test-key"), "수법", {"PDA-001", "PDA-006"}))
-    assert result == json.loads(output) and len(requests) == 1
+    assert result == {**json.loads(output), "model": f"gemini/{GENERATOR_MODELS[0]}"} and len(requests) == 1
 
 
 # Vercel 생성기 시절의 structured_output 없는 파일, fields가 깨진 파일, 아직 만드는 중인 파일은 내주지 않는다.

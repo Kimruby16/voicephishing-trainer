@@ -93,7 +93,8 @@ class RecordStore:
 
     # scenario: 이 통화의 시나리오 파일. 기록에는 실제 수법·발신 번호가 남는다.
     # prompts: with_profile로 이름·생년월일을 붙인 지시문.
-    async def create(self, request, scenario, prompts):
+    # fallback: 요청한 시나리오 대신 기본 시나리오로 바꿨으면 그 이유. 원래 ID와 함께 남겨 어떤 시나리오였는지 따라간다.
+    async def create(self, request, scenario, prompts, fallback=None):
         training_id, token = str(uuid4()), secrets.token_hex(32)
         # profile·birthUse: 생년월일을 캐내는 시나리오에서 훈련자가 진짜 생년월일을 말했는지 비교할 때 쓴다.
         # jobMetadata: 받기 뒤 방을 만들 때 에이전트에 넘길 값. 수신 화면에서 미리 만들어 둔다.
@@ -104,6 +105,8 @@ class RecordStore:
                    "birthUse": scenario.get("birthUse", "target"), "createdAtUnixMs": unix_ms(),
                    "jobMetadata": json.dumps({"scenarioId": scenario["scenarioId"], "trainingId": training_id,
                                               "prompts": prompts, "structured_output": scenario["structured_output"]})}
+        if fallback:
+            session |= {"requestedScenarioId": request.scenarioId, "fallbackReason": fallback}
         await asyncio.to_thread(write_json, self.directory(training_id) / "session.json", session)
         return training_id, token
 
