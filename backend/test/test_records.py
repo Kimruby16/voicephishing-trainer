@@ -25,6 +25,7 @@ def finished(reason="trainee_hangup"):
 def test_end_reasons_silence_and_empty_rf(reason):
     record = build_record(SESSION, source([{ "speaker": "C1", "startMs": 0, "endMs": 500, "text": "발신자"}]), finished(reason))
     assert record["call"]["endReason"] == reason
+    assert record["collectedPda"] is None
     assert record["buttonPressEvents"] == record["redFlagEvents"] == []
     assert not any(turn["speaker"] == "trainee" for turn in record["turns"])
     assert record["capture"]["traineeTranscript"] == "gemini-live-input"

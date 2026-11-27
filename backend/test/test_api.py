@@ -528,12 +528,15 @@ def test_invalid_finish_input_is_not_saved(service, change):
 
 
 # my-agent 통화: 앱이 /finish로 보낸 전사로 기록을 만들고, 출처를 앱 전사로 표시한다.
-def test_client_capture_builds_record(service):
+@pytest.mark.parametrize("collected_pda", [None, ["PDA-003", "PDA-013"]])
+def test_client_capture_builds_record(service, collected_pda):
     client, root = service
     data, headers, url = connect(client)
     directory = root / data["recording"]["trainingId"]
     origin = time.time_ns() // 1_000_000 - 2500
     payload = {**finish_payload(origin), "capture": {"startedAtUnixMs": origin, "turns": captured(origin)["turns"]}}
+    if collected_pda is not None:
+        payload["capture"]["collectedPda"] = collected_pda
     assert client.post(url + "/finish", json=payload, headers=headers).status_code == 202
     assert client.post(url + "/finish", json=payload, headers=headers).status_code == 202
     record = wait_status(client, url, headers, {"saved", "partial", "error"})["record"]
@@ -542,6 +545,7 @@ def test_client_capture_builds_record(service):
     assert record["capture"]["status"] == "complete"
     assert record["capture"]["callerTranscript"] == record["capture"]["traineeTranscript"] == "livekit-transcription"
     assert (record["capture"]["callerTiming"], record["capture"]["traineeTiming"]) == ("client-transcription", "client-speaking")
+    assert record["collectedPda"] == read_json(directory / "record.json")["collectedPda"] == collected_pda
     assert "capture" not in read_json(directory / "finish.json")
 
 
@@ -592,6 +596,10 @@ def test_trainee_only_capture_is_partial(service, end_reason):
 @pytest.mark.parametrize("capture, code", [
     ({"turns": [{"speaker": "C2", "text": "말", "startMs": 0, "endMs": 1}]}, 422),
     ({"turns": [{"speaker": "trainee", "text": "말", "startMs": 800, "endMs": 400}]}, 422),
+    ({"collectedPda": ["PDA-1"]}, 422),
+    ({"collectedPda": ["RF01"]}, 422),
+    ({"collectedPda": ["PDA-٣٠٠"]}, 422),
+    ({"collectedPda": [f"PDA-{index:03d}" for index in range(1, 40)]}, 422),
     ({"startedAtUnixMs": 0}, 400),
 ])
 def test_invalid_client_capture_is_not_saved(service, capture, code):

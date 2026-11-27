@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, StrictBool, Stri
 
 EndReason = Literal["completed", "trainee_hangup", "interrupted", "error"]
 Milliseconds = Annotated[StrictInt, Field(ge=0)]
+PDACode = Annotated[str, Field(pattern=r"^PDA-[0-9]{3}$")]
 
 
 class InputModel(BaseModel):
@@ -70,6 +71,7 @@ class ClientTurn(InputModel):
 class ClientCapture(InputModel):
     startedAtUnixMs: Milliseconds
     turns: list[ClientTurn] = Field(max_length=500)
+    collectedPda: list[PDACode] | None = Field(default=None, max_length=38)
 
 
 class FinishRequest(InputModel):
@@ -371,6 +373,7 @@ class TrainingRecord(BaseModel):
     evaluation: Evaluation | None = None
     # 생년월일을 캐내는 시나리오에서 훈련자가 진짜 생년월일을 말했는지. 비교하지 않았으면 None.
     birthDisclosed: bool | None = None
+    collectedPda: list[str] | None = None
 
 
 class LegacyRecord(BaseModel):

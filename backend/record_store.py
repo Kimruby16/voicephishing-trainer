@@ -170,6 +170,7 @@ class RecordStore:
                 await asyncio.to_thread(write_json, directory / "capture.json", {
                     # 발신자 말이 없으면 평가할 수 없으므로 기록을 partial로 남긴다.
                     "startedAtUnixMs": capture.startedAtUnixMs, "turns": turns, "source": "client",
+                    "collectedPda": capture.collectedPda,
                     "issues": [] if caller_spoke else ["caller_transcript_missing"],
                     "callers": [{**session["caller"], "joinedAtMs": 0}] if caller_spoke else []})
             if existing is None:
@@ -520,5 +521,5 @@ def build_record(session, source, finished):
               "capture": {"status": "partial" if issues else "complete", "issues": sorted(set(issues)),
                           **(CLIENT_CAPTURE_LABELS if source.get("source") == "client" else AGENT_CAPTURE_LABELS),
                           "buttonClockUncertaintyMs": finished["clockUncertaintyMs"], "devicePlaybackVerified": False},
-              "birthDisclosed": birth_disclosed(session, turns)}
+              "birthDisclosed": birth_disclosed(session, turns), "collectedPda": source.get("collectedPda")}
     return TrainingRecord.model_validate(result).model_dump(mode="json")

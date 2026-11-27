@@ -49,6 +49,8 @@ npm run dev
 
 앱은 my-agent가 발행한 양쪽 전사(`lk.transcription`)를 모아 `/finish`의 `capture`로 보낸다. 서버는 `backend/data/training/<trainingId>/`에 `capture.json`(전사), `finish.json`(종료·버튼 원본), `record.json`(통합 기록)을 저장한다. `schemaVersion=4`는 화자·원문·발화 시각과 겹침을 보존한다.
 
+`capture.collectedPda`와 `record.json`의 `collectedPda`에는 에이전트가 수집한 항목의 코드만 담기며, 수집한 값은 휴대폰에만 보관한다.
+
 ## 평가와 결과 연동 계약
 
 | 항목 | 산식 | 상한 |
