@@ -5,8 +5,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parent
-# 앱 자체 에이전트(agent.py)의 이름. LIVEKIT_AGENT_NAME을 이 값으로 두면 my-agent 대신 자체 에이전트로 통화한다.
-OWN_AGENT_NAME = "voicephishing-trainer"
 DEFAULT_ORIGINS = (
     "http://localhost:5173,http://127.0.0.1:5173,https://localhost,"
     "http://localhost,capacitor://localhost"
@@ -23,7 +21,6 @@ class Settings:
     livekit_api_secret: str = ""
     agent_name: str = "assistant-capstone-2026"
     allowed_origins: tuple[str, ...] = tuple(DEFAULT_ORIGINS.split(","))
-    capture_wait_seconds: float = 45
     host: str = "127.0.0.1"
     port: int = 3001
     gemini_api_key: str = field(default="", repr=False)

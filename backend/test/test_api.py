@@ -12,10 +12,9 @@ from fastapi.testclient import TestClient
 
 from record_store import read_json, write_json
 from scenario_store import (GENERATOR_INSTRUCTIONS_PATH, GENERATOR_MODELS, GENERATOR_SCHEMA_PATH, PROMPTS_PATH,
-                            ScenarioStore, agent_instructions, caller_number, generate_instruction,
-                            greeting_instructions)
+                            ScenarioStore, caller_number, generate_instruction)
 from server import create_app
-from settings import CALLER, DEFAULT_SCENARIO, OWN_AGENT_NAME, SCENARIO, Settings
+from settings import CALLER, DEFAULT_SCENARIO, SCENARIO, Settings
 from test_evaluation_http import provider
 
 SECRET = "test-secret-with-at-least-thirty-two-characters"
@@ -25,7 +24,7 @@ CLIENT = {"appVersion": "test", "buildType": "dev", "platform": "web"}
 @pytest.fixture
 def service(tmp_path):
     settings = Settings(data_dir=tmp_path, livekit_url="wss://test.livekit.cloud",
-                        livekit_api_key="test-key", livekit_api_secret=SECRET, capture_wait_seconds=0.05)
+                        livekit_api_key="test-key", livekit_api_secret=SECRET)
     with TestClient(create_app(settings)) as client:
         yield client, tmp_path
 
@@ -249,16 +248,6 @@ def test_pool_scenario_id_gets_token(tmp_path, rooms):
                                  "displayName": saved["callerNumber"], "displayNumber": saved["callerNumber"]}
 
 
-# agent에 넣는 instruction: 역할 + 캐묻는 방식, 첫마디는 따로
-def test_agent_instructions_and_greeting_from_scenario():
-    assert agent_instructions(INSTRUCTION) == "역할\n캐묻기"
-    assert greeting_instructions(INSTRUCTION) == "통화를 시작하며 먼저 이렇게 인사하세요: 첫마디"
-    default = agent_instructions(DEFAULT_SCENARIO)
-    assert DEFAULT_SCENARIO["prompts"]["default_agent"]["agent_instructions"] in default
-    assert DEFAULT_SCENARIO["prompts"]["user_data_task"]["task_instructions"] in default
-    assert DEFAULT_SCENARIO["prompts"]["default_agent"]["no_question_guardrail"] in greeting_instructions(DEFAULT_SCENARIO)
-
-
 def test_caller_number_shape_by_case_type():
     for _ in range(50):
         assert re.match(r"^02-[2-9]\d{3}-\d{4}$", caller_number("nts"))
@@ -468,19 +457,6 @@ def test_trainee_only_capture_is_partial(service):
     assert client.post(url + "/finish", json=payload, headers=headers).status_code == 202
     saved = wait_status(client, url, headers, {"saved", "partial", "error"})
     assert saved["status"] == "partial" and "caller_transcript_missing" in saved["record"]["capture"]["issues"]
-
-
-# 자체 에이전트 통화는 앱이 보낸 전사를 무시하고 에이전트의 capture.json을 기다린다.
-def test_own_agent_ignores_client_capture(tmp_path):
-    settings = Settings(data_dir=tmp_path, livekit_url="wss://test.livekit.cloud", livekit_api_key="test-key",
-                        livekit_api_secret=SECRET, capture_wait_seconds=0.05, agent_name=OWN_AGENT_NAME)
-    with TestClient(create_app(settings)) as client:
-        data, headers, url = connect(client)
-        origin = time.time_ns() // 1_000_000 - 2500
-        payload = {**finish_payload(origin), "capture": {"startedAtUnixMs": origin, "turns": captured(origin)["turns"]}}
-        assert client.post(url + "/finish", json=payload, headers=headers).status_code == 202
-        assert not (tmp_path / data["recording"]["trainingId"] / "capture.json").exists()
-        assert wait_status(client, url, headers, {"error"})["code"] == "capture_missing"
 
 
 @pytest.mark.parametrize("capture, code", [

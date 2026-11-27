@@ -102,7 +102,7 @@ def test_atomic_save_survives_a_concurrent_short_lived_reader(tmp_path):
 
 def test_a_stale_queued_job_does_not_overwrite_a_terminal_error(tmp_path):
     async def check():
-        store = RecordStore(Settings(data_dir=tmp_path, capture_wait_seconds=0))
+        store = RecordStore(Settings(data_dir=tmp_path))
         training_id = str(uuid4())
         directory = store.directory(training_id)
         error = {"code": "capture_missing", "error": "보존할 기존 오류"}

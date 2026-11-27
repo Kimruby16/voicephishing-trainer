@@ -75,20 +75,6 @@ async def generate_instruction(settings, prompt):
     raise OSError("모든 모델이 시나리오 생성에 실패했습니다.") from last_error
 
 
-# agent의 instructions: 역할·말투(agent_instructions) + 캐묻는 방식(task_instructions)
-def agent_instructions(scenario):
-    prompts = scenario["prompts"]
-    parts = (prompts["default_agent"]["agent_instructions"], prompts.get("user_data_task", {}).get("task_instructions"))
-    return "\n".join(part for part in parts if part)
-
-
-# 통화가 연결되면 AI가 먼저 하는 첫마디 (질문 없이 진술문으로 끝내라는 규칙 포함)
-def greeting_instructions(scenario):
-    agent = scenario["prompts"]["default_agent"]
-    parts = (f"통화를 시작하며 먼저 이렇게 인사하세요: {agent['greeting_instructions']}", agent.get("no_question_guardrail"))
-    return "\n".join(part for part in parts if part)
-
-
 # my-agent의 UserDataTask가 fields로 도구 스키마를 만든다. Vercel 생성기 시절 파일(structured_output null)이나
 # 모양이 깨진 파일은 통화를 못 여니 없는 파일로 보고, 풀은 새로 채운다.
 def usable(scenario):
