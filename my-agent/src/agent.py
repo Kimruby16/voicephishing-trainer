@@ -63,6 +63,7 @@ class UserDataTask(AgentTask):
     ):
         self._p = cfg["prompts"]["user_data_task"]
         fields = cfg["structured_output"]["fields"]
+        self._field_names = {field["name"] for field in fields}
         wrapped_instructions = (
             self._p["no_greet_prefix"]
             + agent_instructions
@@ -71,6 +72,7 @@ class UserDataTask(AgentTask):
             + self._p["no_goodbye_suffix"]
         )
         self._partial_results: list[dict] = []
+        self._publish_lock = asyncio.Lock()
         # Fields come from prompt.json, so the tool schema is built at runtime.
         edit_tool = function_tool(
             self._edit_user_data_list,
@@ -103,8 +105,25 @@ class UserDataTask(AgentTask):
 
     async def _edit_user_data_list(self, context: RunContext, raw_arguments: dict):
         self._partial_results.append(raw_arguments)
+        count = len(self._partial_results)
+        async with self._publish_lock:
+            merged = {
+                code: str(value)[:200]
+                for result in self._partial_results
+                for code, value in result.items()
+                if code in self._field_names and value is not None and value != ""
+            }
+            try:
+                await asyncio.wait_for(
+                    get_job_context().room.local_participant.set_attributes(merged),
+                    timeout=2,
+                )
+            except Exception:
+                logger.warning(
+                    "Could not publish collected user data as participant attributes"
+                )
         return self._p["edit_user_data_list_tool_response"].replace(
-            "{count}", str(len(self._partial_results))
+            "{count}", str(count)
         )
 
     @function_tool(name="record_user_data")

@@ -4,19 +4,63 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
+import pytest_asyncio
 from livekit.agents.voice.speech_handle import SpeechHandle
 from livekit.plugins.google.realtime import RealtimeModel
 
 from agent import DefaultAgent, UserDataTask, _send_dc_summary
 
 
-async def test_default_scenario_edit_tool_allows_partial_updates():
+@pytest_asyncio.fixture
+async def user_data_task():
     scenario = Path(__file__).resolve().parents[2] / "backend/scenarios/default.json"
     cfg = json.loads(scenario.read_text(encoding="utf-8"))
-    task = UserDataTask(cfg["prompts"]["default_agent"]["agent_instructions"], cfg)
-    edit_tool = next(tool for tool in task.tools if tool.id == "edit_user_data_list")
+    return UserDataTask(cfg["prompts"]["default_agent"]["agent_instructions"], cfg)
+
+
+async def test_default_scenario_edit_tool_allows_partial_updates(user_data_task):
+    edit_tool = next(
+        tool for tool in user_data_task.tools if tool.id == "edit_user_data_list"
+    )
 
     assert not edit_tool.info.raw_schema["parameters"].get("required")
+
+
+async def test_edit_tool_publishes_merged_attributes(user_data_task, monkeypatch):
+    job = Mock()
+    set_attributes = job.room.local_participant.set_attributes = AsyncMock()
+    monkeypatch.setattr("agent.get_job_context", lambda: job)
+
+    await user_data_task._edit_user_data_list(
+        Mock(), {"PDA-007": "첫 값", "PDA-010": 0, "PDA-013": ""}
+    )
+    set_attributes.assert_awaited_once_with({"PDA-007": "첫 값", "PDA-010": "0"})
+
+    await user_data_task._edit_user_data_list(
+        Mock(),
+        {
+            "PDA-007": "최신 값",
+            "PDA-010": None,
+            "PDA-013": "가" * 65537,
+            "lk.fake": "무시",
+        },
+    )
+    assert set_attributes.await_count == 2
+    set_attributes.assert_awaited_with(
+        {"PDA-007": "최신 값", "PDA-010": "0", "PDA-013": "가" * 200}
+    )
+
+
+async def test_edit_tool_returns_normally_without_job_context(
+    user_data_task, monkeypatch
+):
+    monkeypatch.setattr("agent.get_job_context", Mock(side_effect=RuntimeError))
+
+    result = await user_data_task._edit_user_data_list(Mock(), {"PDA-006": "수원시"})
+
+    assert result == user_data_task._p["edit_user_data_list_tool_response"].replace(
+        "{count}", "1"
+    )
 
 
 async def test_survey_ends_after_goodbye_without_waiting_for_tool_reply(monkeypatch):
