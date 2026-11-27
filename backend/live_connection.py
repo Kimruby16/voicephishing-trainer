@@ -32,7 +32,10 @@ class LiveConnectionStore:
             return live_state("ended", endReason=finished.get("endReason"))
         state = await asyncio.to_thread(read_json, directory / "connection.json")
         if state is None:
-            waiting = unix_ms() - session["createdAtUnixMs"] <= AGENT_START_TIMEOUT_MS
+            # 벨이 울리는 동안에는 에이전트가 시작할 수 없다.
+            room = await asyncio.to_thread(read_json, directory / "room.json")
+            started_at = (room or {}).get("createdAtUnixMs", session["createdAtUnixMs"])
+            waiting = unix_ms() - started_at <= AGENT_START_TIMEOUT_MS
             return live_state("connecting" if waiting else "unavailable", code="agent_starting" if waiting else "agent_unavailable")
         if state["status"] != "ended" and unix_ms() - state["heartbeatAtUnixMs"] > STALE_AFTER_MS:
             state = {**state, "status": "unavailable", "canRetry": False,

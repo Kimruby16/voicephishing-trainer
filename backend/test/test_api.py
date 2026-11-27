@@ -10,6 +10,7 @@ import jwt
 import pytest
 from fastapi.testclient import TestClient
 
+from models import ConnectionResponse, RecordingAccess
 from record_store import read_json, write_json
 from scenario_store import (GENERATOR_INSTRUCTIONS_PATH, GENERATOR_MODELS, GENERATOR_SCHEMA_PATH, PROMPTS_PATH,
                             ScenarioStore, agent_instructions, caller_number, generate_instruction,
@@ -38,6 +39,15 @@ def connect(client):
     access = data["recording"]
     headers = {"Authorization": f"Bearer {access['recordToken']}"}
     return data, headers, f"/api/training/{access['trainingId']}"
+
+
+def prepare_training(client):
+    response = client.post("/api/training", json={"scenarioId": SCENARIO["scenarioId"],
+                           "userId": str(uuid4()), "client": CLIENT})
+    assert response.status_code == 200
+    access = response.json()
+    headers = {"Authorization": f"Bearer {access['recordToken']}"}
+    return access, headers, f"/api/training/{access['trainingId']}"
 
 
 # 다음 전화 시나리오: 시나리오 생성이 꺼져 있으면 기본 시나리오의 ID와 발신 번호를 준다.
@@ -291,9 +301,105 @@ def test_health_and_contract_do_not_require_provider_credentials(tmp_path):
     with TestClient(create_app(Settings(data_dir=tmp_path))) as client:
         assert client.get("/api/health").json() == {"ok": True}
         assert client.post("/api/livekit/token", json={"scenarioId": SCENARIO["scenarioId"]}).status_code == 503
+        assert not list(tmp_path.iterdir())
+        _, headers, url = prepare_training(client)
+        assert client.post(url + "/token", headers=headers).status_code == 503
         contract = client.get("/openapi.json").json()
         assert contract["components"]["schemas"]["TrainingRecord"]["properties"]["schemaVersion"]["const"] == 4
         assert client.get("/docs").status_code == 404
+
+
+def test_prepared_training_token_creates_room_with_saved_metadata(service, rooms):
+    client, root = service
+    access, headers, url = prepare_training(client)
+    assert access == RecordingAccess.model_validate(access).model_dump(mode="json")
+    assert not rooms
+    directory = root / access["trainingId"]
+    session = read_json(directory / "session.json")
+    response = client.post(url + "/token", headers=headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data == ConnectionResponse.model_validate(data).model_dump(mode="json")
+    assert data["recording"]["trainingId"] == access["trainingId"]
+    assert data["recording"]["recordToken"] == access["recordToken"]
+    assert data["recording"]["serverTimeUnixMs"] >= access["serverTimeUnixMs"]
+    room = data["roomName"]
+    assert rooms[room] == {"agentName": client.app.state.settings.agent_name,
+                           "metadata": json.loads(session["jobMetadata"])}
+    saved_room = read_json(directory / "room.json")
+    assert saved_room["roomName"] == room
+    assert access["serverTimeUnixMs"] <= saved_room["createdAtUnixMs"] <= data["recording"]["serverTimeUnixMs"]
+
+
+def test_prepared_training_only_issues_one_token(service, rooms):
+    client, _root = service
+    _, headers, url = prepare_training(client)
+    assert client.post(url + "/token", headers=headers).status_code == 200
+    response = client.post(url + "/token", headers=headers)
+    assert response.status_code == 409
+    assert response.json() == {"error": "이미 입장권을 받은 훈련입니다."}
+    assert len(rooms) == 1
+
+
+def test_connection_starts_waiting_when_room_is_created_after_a_long_ring(service):
+    client, root = service
+    access, headers, url = prepare_training(client)
+    path = root / access["trainingId"] / "session.json"
+    session = read_json(path)
+    session["createdAtUnixMs"] -= 60_000
+    write_json(path, session)
+
+    assert client.post(url + "/token", headers=headers).status_code == 200
+    response = client.get(url + "/connection", headers=headers)
+    assert response.status_code == 200
+    assert response.json()["status"] == "connecting"
+    assert response.json()["code"] == "agent_starting"
+
+
+@pytest.mark.parametrize("route", ["token", "cancel"])
+def test_prepared_training_rejects_wrong_bearer(service, route):
+    client, _root = service
+    access, _, url = prepare_training(client)
+    wrong_token = ("1" if access["recordToken"].startswith("0") else "0") + access["recordToken"][1:]
+    assert client.post(f"{url}/{route}", headers={"Authorization": f"Bearer {wrong_token}"}).status_code == 404
+
+
+def test_cancel_prepared_training_removes_record(service):
+    client, root = service
+    access, headers, url = prepare_training(client)
+    response = client.post(url + "/cancel", headers=headers)
+    assert response.status_code == 204 and response.content == b""
+    assert not (root / access["trainingId"]).exists()
+    assert client.get(url, headers=headers).status_code == 404
+    assert client.post(url + "/token", headers=headers).status_code == 404
+
+
+@pytest.mark.parametrize("started_by", ["token", "finish"])
+def test_cancel_started_training_preserves_record(service, started_by):
+    client, root = service
+    access, headers, url = prepare_training(client)
+    if started_by == "token":
+        assert client.post(url + "/token", headers=headers).status_code == 200
+    else:
+        assert client.post(url + "/finish", headers=headers,
+                           json=finish_payload(access["serverTimeUnixMs"])).status_code == 202
+    response = client.post(url + "/cancel", headers=headers)
+    assert response.status_code == 409
+    assert response.json() == {"error": "이미 시작한 훈련입니다."}
+    assert (root / access["trainingId"] / "session.json").exists()
+
+
+def test_prepare_training_requires_known_scenario(service):
+    client, _root = service
+    response = client.post("/api/training", json={"scenarioId": "prosecutor-01-missing"})
+    assert response.status_code == 404
+    assert response.json() == {"error": "시나리오를 찾을 수 없습니다."}
+
+
+def test_prepare_training_requires_json_and_limits_body(service):
+    client, _root = service
+    assert client.post("/api/training", content="{}").status_code == 415
+    assert client.post("/api/training", content=" " * 1025, headers={"Content-Type": "application/json"}).status_code == 413
 
 
 def test_token_permissions_metadata_and_no_secrets_on_disk(service, rooms):

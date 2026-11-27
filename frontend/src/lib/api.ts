@@ -16,7 +16,7 @@ export class ApiError extends Error {
   }
 }
 
-// 토큰 응답의 recording. 기록·연결 API에 Bearer로 쓴다.
+// 기록 준비 응답(토큰 응답의 recording과 같은 모양). 기록·연결 API에 Bearer로 쓴다.
 export type RecordingAccess = {
   trainingId: string
   recordToken: string
@@ -98,16 +98,21 @@ export type NextScenario = {
 export const getNextScenario = () =>
   request<NextScenario>('/api/scenarios/next', { signal: AbortSignal.timeout(5000) })
 
+// 수신 화면이 떠 있는 동안 기록만 미리 만든다. 방·에이전트는 받기 뒤 requestToken에서 만든다.
 // scenarioId: 이 통화에 쓸 시나리오. agent가 이 ID로 instruction을 고른다.
-export async function requestToken(scenarioId: string) {
-  const startedAt = Date.now()
-  const token = await request<TokenResponse>('/api/livekit/token', {
+export const prepareTraining = (scenarioId: string) =>
+  request<RecordingAccess>('/api/training', {
     method: 'POST',
     body: JSON.stringify({
       scenarioId,
       client: { appVersion: APP_VERSION, buildType: isDevMode() ? 'dev' : 'release', platform: isNative ? 'android' : 'web' },
     }),
   })
+
+// 받기 뒤: 준비한 기록으로 방을 만들고 에이전트를 부른 뒤 토큰을 받는다.
+export async function requestToken(access: RecordingAccess) {
+  const startedAt = Date.now()
+  const token = await request<TokenResponse>(`${trainingPath(access)}/token`, { method: 'POST' }, access)
   const receivedAt = Date.now()
   const clock: ServerClock = {
     offsetMs: token.recording.serverTimeUnixMs - (startedAt + receivedAt) / 2,
@@ -115,6 +120,10 @@ export async function requestToken(scenarioId: string) {
   }
   return { token, clock }
 }
+
+// 받지 않은 전화의 준비한 기록을 지운다 (204).
+export const cancelTraining = (access: RecordingAccess) =>
+  request<null>(`${trainingPath(access)}/cancel`, { method: 'POST' }, access)
 
 // 서버 시계 기준 지금 시각 (정수 ms)
 export const serverNow = (clock: ServerClock) => Math.round(Date.now() + clock.offsetMs)

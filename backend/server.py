@@ -1,25 +1,24 @@
 """Python HTTP API. Run from backend: python server.py"""
 import asyncio
-import json
 import logging
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from livekit import api
 from livekit.protocol.agent_dispatch import RoomAgentDispatch
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from models import (ConnectionRequest, ConnectionResponse, FinishRequest, RecordStatus,
+from models import (ConnectionRequest, ConnectionResponse, FinishRequest, RecordingAccess, RecordStatus,
                     LiveConnectionStatus, ReconnectRequest, ReconnectAccepted)
 from live_connection import ConnectionConflict, LiveConnectionStore
-from record_store import RecordStore, unix_ms
+from record_store import RecordStore, read_json, unix_ms, write_json
 from scenario_store import ScenarioStore
 from settings import BACKEND, OWN_AGENT_NAME, Settings
 
@@ -48,11 +47,12 @@ class RequestGuard:
             return await JSONResponse({"error": "허용되지 않은 앱 주소입니다."}, status_code=403)(scope, receive, no_cache)
         path = scope["path"]
         if scope["method"] == "POST":
-            json_required = (path == "/api/livekit/token" or path.endswith("/finish")
+            preparation = path in ("/api/livekit/token", "/api/training")
+            json_required = (preparation or path.endswith("/finish")
                              or path.endswith("/connection/retry"))
             if json_required and not headers.get(b"content-type", b"").lower().startswith(b"application/json"):
                 return await JSONResponse({"error": "JSON 요청이 필요합니다."}, status_code=415)(scope, receive, no_cache)
-            limit = 1024 if path == "/api/livekit/token" else 256000
+            limit = 1024 if preparation else 256000
             parts, size = [], 0
             while True:
                 message = await receive()
@@ -154,35 +154,71 @@ def create_app(settings: Settings | None = None, *, analyzer=None, behavior_anal
         refill_scenarios()
         return {"scenarioId": scenario["scenarioId"], "callerNumber": scenario["callerNumber"]}
 
-    @app.post("/api/livekit/token", response_model=ConnectionResponse)
-    async def connection(body: ConnectionRequest):
+    def require_livekit_settings():
         values = [settings.livekit_url, settings.livekit_api_key, settings.livekit_api_secret]
         if not settings.livekit_url.startswith(("ws://", "wss://")) or any(not value or "your-" in value for value in values):
             raise HTTPException(503, "서버의 LiveKit URL과 API 키 설정을 확인해 주세요.")
+
+    async def prepare(body: ConnectionRequest):
         scenario = scenarios.get(body.scenarioId)
         if scenario is None:
             logger.warning("입장권 요청 거절: 저장된 시나리오가 없음 (%s)", body.scenarioId)
             raise HTTPException(404, "시나리오를 찾을 수 없습니다.")
         # my-agent로 보내면 전사를 앱이 모아 /finish로 보낸다. 자체 에이전트면 에이전트가 capture.json을 쓴다.
-        training_id, record_token = await store.create(body, scenario, client_capture=settings.agent_name != OWN_AGENT_NAME)
-        logger.info("입장권 발급: 시나리오 %s (%s, %s), 통화 기록 %s", scenario["scenarioId"],
-                    scenario["caseType"], scenario["callerNumber"], training_id)
-        room, participant = f"training-{uuid4()}", f"trainee-{uuid4()}"
-        # my-agent는 prompts·structured_output으로 대화하고, 자체 에이전트는 scenarioId로 파일을 읽는다.
-        metadata = json.dumps({"scenarioId": body.scenarioId, "trainingId": training_id,
-                               "prompts": scenario["prompts"], "structured_output": scenario["structured_output"]})
-        try:
-            await create_room(settings, room, metadata)
-        except Exception as error:
-            logger.warning("LiveKit 방 만들기 실패 (%s: %s), 통화 기록 %s", type(error).__name__, error, training_id)
-            raise HTTPException(503, "통화 방을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.") from error
-        token = (api.AccessToken(settings.livekit_api_key, settings.livekit_api_secret)
-                 .with_identity(participant).with_ttl(timedelta(minutes=5))
-                 .with_grants(api.VideoGrants(room_join=True, room=room, can_publish=True,
-                    can_subscribe=True, can_publish_data=False, can_publish_sources=["microphone"])))
+        return await store.create(body, scenario, client_capture=settings.agent_name != OWN_AGENT_NAME)
+
+    async def issue(training_id, record_token):
+        directory = store.directory(training_id)
+        room_path = directory / "room.json"
+        async with store.locks.setdefault(training_id, asyncio.Lock()):
+            session = await asyncio.to_thread(read_json, directory / "session.json")
+            if session is None:
+                raise HTTPException(404, "통화 기록을 찾을 수 없습니다.")
+            if "jobMetadata" not in session or await asyncio.to_thread(room_path.exists):
+                raise HTTPException(409, "이미 입장권을 받은 훈련입니다.")
+            scenario = session["scenario"]
+            logger.info("입장권 발급: 시나리오 %s (%s, %s), 통화 기록 %s", scenario["scenarioId"],
+                        scenario["caseType"], session["caller"]["displayNumber"], training_id)
+            room, participant = f"training-{uuid4()}", f"trainee-{uuid4()}"
+            try:
+                await create_room(settings, room, session["jobMetadata"])
+            except Exception as error:
+                logger.warning("LiveKit 방 만들기 실패 (%s: %s), 통화 기록 %s", type(error).__name__, error, training_id)
+                raise HTTPException(503, "통화 방을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.") from error
+            await asyncio.to_thread(write_json, room_path, {"roomName": room, "createdAtUnixMs": unix_ms()})
+            token = (api.AccessToken(settings.livekit_api_key, settings.livekit_api_secret)
+                     .with_identity(participant).with_ttl(timedelta(minutes=5))
+                     .with_grants(api.VideoGrants(room_join=True, room=room, can_publish=True,
+                        can_subscribe=True, can_publish_data=False, can_publish_sources=["microphone"])))
         return {"serverUrl": settings.livekit_url, "participantToken": token.to_jwt(),
                 "roomName": room, "participantIdentity": participant,
                 "recording": {"trainingId": training_id, "recordToken": record_token, "serverTimeUnixMs": unix_ms()}}
+
+    @app.post("/api/livekit/token", response_model=ConnectionResponse)
+    async def connection(body: ConnectionRequest):
+        require_livekit_settings()
+        training_id, record_token = await prepare(body)
+        return await issue(training_id, record_token)
+
+    @app.post("/api/training", response_model=RecordingAccess)
+    async def prepare_training(body: ConnectionRequest):
+        training_id, record_token = await prepare(body)
+        return {"trainingId": training_id, "recordToken": record_token, "serverTimeUnixMs": unix_ms()}
+
+    @app.post("/api/training/{training_id}/token", response_model=ConnectionResponse)
+    async def training_token(training_id: UUID, _session: Annotated[dict, Depends(authorized)],
+                             credentials: Annotated[HTTPAuthorizationCredentials, Depends(bearer)]):
+        require_livekit_settings()
+        return await issue(str(training_id), credentials.credentials)
+
+    @app.post("/api/training/{training_id}/cancel", status_code=204, response_class=Response)
+    async def cancel(training_id: UUID, _session: Annotated[dict, Depends(authorized)]):
+        try:
+            await store.cancel(str(training_id))
+        except FileNotFoundError as error:
+            raise HTTPException(404, "통화 기록을 찾을 수 없습니다.") from error
+        except ValueError as error:
+            raise HTTPException(409, str(error)) from error
 
     @app.get("/api/training/{training_id}", response_model=RecordStatus)
     async def status(training_id: UUID, _session: Annotated[dict, Depends(authorized)]):
@@ -192,6 +228,8 @@ def create_app(settings: Settings | None = None, *, analyzer=None, behavior_anal
     async def finish(training_id: UUID, body: FinishRequest, session: Annotated[dict, Depends(authorized)]):
         try:
             await store.finish(str(training_id), body, session)
+        except FileNotFoundError as error:
+            raise HTTPException(404, "통화 기록을 찾을 수 없습니다.") from error
         except ValueError as error:
             raise HTTPException(400, str(error)) from error
         return await store.status(str(training_id))

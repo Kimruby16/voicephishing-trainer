@@ -7,9 +7,11 @@ import { loadRingingScenario } from '../lib/callSchedule.ts'
 import { canRetryEvaluation, isEvaluating, toResult } from '../lib/trainingResult.ts'
 import { isNative, onRealCall, releaseLockScreen, stopRinging } from '../lib/native.ts'
 import {
+  cancelTraining,
   finishTraining,
   getConnection,
   getTraining,
+  prepareTraining,
   requestToken,
   retryTraining,
   serverNow,
@@ -90,6 +92,8 @@ export function useTrainingFlow() {
   const callRef = useRef<LiveCall | null>(null)
   const accepting = useRef(false)
   const finishBody = useRef<FinishBody | null>(null)
+  // 수신 화면에서 미리 만든 기록. 받기가 가져가면 null로 비운다.
+  const prepared = useRef<Promise<RecordingAccess> | null>(null)
 
   // 시작 신호를 지워서 새로고침하면 세션이 다시 만들어지지 않게 한다.
   useEffect(() => {
@@ -111,6 +115,24 @@ export function useTrainingFlow() {
   )
 
   const phase = session?.phase
+  const incoming = phase === 'incoming'
+
+  // 수신 화면이 떠 있는 동안 기록만 미리 만든다. 받기가 가져가지 않은 채 끝나면(거절·훈련 종료·떠남·StrictMode 재실행) 지운다.
+  useEffect(() => {
+    if (!incoming) return
+    const shownAt = performance.now()
+    const promise = prepareTraining(scenario.id)
+    prepared.current = promise
+    promise.then(
+      () => console.info('[timing]', '수신 화면 → 기록 준비', Math.round(performance.now() - shownAt)),
+      () => {},
+    )
+    return () => {
+      if (prepared.current !== promise) return
+      prepared.current = null
+      promise.then(cancelTraining).catch(() => {})
+    }
+  }, [incoming, scenario.id])
 
   const setPhase = useCallback((next: TrainingPhase) => {
     setSession((prev) => (prev ? { ...prev, phase: next } : prev))
@@ -280,18 +302,38 @@ export function useTrainingFlow() {
     }
   }, [phase, access, session, finishState, endedAt, setPhase])
 
-  // 받기: 토큰 → 방 접속 → 마이크 발행. 상대 음성은 구독되는 대로 재생한다.
+  // 받기: 기록(수신 화면에서 미리 만든 것) → 토큰(방·에이전트) → 방 접속 → 마이크 발행. 상대 음성은 구독되는 대로 재생한다.
   // StrictMode에서 두 번 실행되지 않도록 effect가 아니라 이 클릭 동작 안에서만 접속한다.
   const accept = async () => {
     if (accepting.current || callRef.current) return
     accepting.current = true
+    // 어느 단계가 느린지 보려고 받기부터 각 단계까지 걸린 시간을 한 번씩 찍는다.
+    const acceptedAt = performance.now()
+    const marked = new Set<string>()
+    const mark = (label: string) => {
+      if (marked.has(label)) return
+      marked.add(label)
+      console.info('[timing]', label, Math.round(performance.now() - acceptedAt))
+    }
+    // phase를 바꾸기 전에 비워야 수신 화면 effect가 이 기록을 지우지 않는다.
+    const pending = prepared.current
+    prepared.current = null
     void stopRinging()
     setConnectedAt(Date.now())
     setPhase('calling')
     try {
       // 화면에 띄운 울린 전화의 시나리오로 통화한다
       console.info('[scenario] 이번 통화 시나리오', scenario.id, '발신 번호', scenario.callerName)
-      const { token, clock } = await requestToken(scenario.id)
+      // 미리 만들기가 실패했거나 없으면 지금 만든다.
+      const prefetched = await pending?.catch(() => null)
+      const recording = prefetched ?? await prepareTraining(scenario.id)
+      mark(prefetched ? '기록 준비 (미리 받음)' : '기록 준비 (지금 받음)')
+      if (!accepting.current) {
+        void cancelTraining(recording).catch(() => {})
+        return
+      }
+      const { token, clock } = await requestToken(recording)
+      mark('토큰 응답')
       if (!accepting.current) return
       const room = new Room()
       const call: LiveCall = {
@@ -302,6 +344,8 @@ export function useTrainingFlow() {
       const elapsedMs = () => call.startedAtUnixMs === null
         ? null : Math.max(0, serverNow(clock) - call.startedAtUnixMs)
       room.on(RoomEvent.Connected, () => {
+        mark('방 접속')
+        if (room.remoteParticipants.size > 0) mark('방 접속 (에이전트가 이미 있음)')
         call.joined = true
         call.startedAtUnixMs = serverNow(clock)
         // my-agent는 정보 수집 중 종료 도구를 빼므로 훈련자가 답을 거부하면 통화가 끝나지 않을 수 있다.
@@ -318,6 +362,10 @@ export function useTrainingFlow() {
         if (callRef.current === call) {
           void endCall(status?.endReason === 'completed' ? 'completed' : 'interrupted', true)
         }
+      })
+      room.on(RoomEvent.ParticipantConnected, () => mark('에이전트 입장'))
+      room.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
+        if (speakers.some((speaker) => !speaker.isLocal)) mark('에이전트 첫 음성')
       })
       room.on(RoomEvent.TrackSubscribed, (track) => {
         if (track.kind === Track.Kind.Audio) {

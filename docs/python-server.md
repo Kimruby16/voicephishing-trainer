@@ -41,12 +41,15 @@ LiveKit 에이전트는 위와 같이 별도 프로세스로 실행한다. 통�
 
 ## 프런트 연동 계약
 
-프런트(`frontend/src/lib/api.ts`, `hooks/useTrainingFlow.ts`)는 토큰 발급·LiveKit 접속·연결 상태 조회·`/finish`·결과 조회·`/retry`를 호출한다. 수동 재연결(`/connection/retry`) 화면은 아직 연결하지 않았다.
+프런트(`frontend/src/lib/api.ts`, `hooks/useTrainingFlow.ts`)는 수신 화면에서 훈련을 준비한다. 전화를 받으면 토큰을 발급받아 LiveKit에 연결하고 연결 상태 조회·`/finish`·결과 조회·`/retry`를 호출한다. 받지 않으면 준비한 훈련을 취소한다. 수동 재연결(`/connection/retry`) 화면은 아직 연결하지 않았다.
 
 | 요청 | 내용 |
 | --- | --- |
 | `GET /api/health` | 서버 응답 확인; 외부 서비스 연결 검사는 아님 |
-| `POST /api/livekit/token` | `scenarioId`, 기기 익명 UUID `userId`, `client`(appVersion/buildType/platform) 전달 |
+| `POST /api/training` | `scenarioId`, 기기 익명 UUID `userId`, `client`(appVersion/buildType/platform)를 전달해 훈련을 준비하고 `recordToken`을 받음 |
+| `POST /api/training/{trainingId}/token` | LiveKit 방을 만들고 참가자 토큰 발급 |
+| `POST /api/training/{trainingId}/cancel` | 받지 않은 전화의 준비 기록 삭제 |
+| `POST /api/livekit/token` | 이전 앱용. 훈련 준비와 토큰 발급을 한 요청으로 처리 |
 | 응답의 `serverUrl`, `participantToken` | LiveKit 방에 연결하고 마이크 발행·상대 음성 구독 |
 | `POST /api/training/{trainingId}/finish` | `endReason`, 서버 시계로 보정한 `endedAtUnixMs`, `clockUncertaintyMs`, 원본 버튼 배열 전달 |
 | `GET /api/training/{trainingId}` | 저장 상태와 최종 JSON 조회 |
@@ -54,7 +57,7 @@ LiveKit 에이전트는 위와 같이 별도 프로세스로 실행한다. 통�
 | `GET /api/training/{trainingId}/connection` | Gemini 연결 상태·시도 횟수·사용자 선택 필요 여부 조회 |
 | `POST /api/training/{trainingId}/connection/retry` | 자동 재연결 실패 후 사용자가 선택한 재연결 요청 |
 
-기록 API는 토큰 응답의 `recording.recordToken`을 `Authorization: Bearer ...`로 전달한다.
+훈련 ID가 있는 API는 준비 응답의 `recordToken`을 `Authorization: Bearer ...`로 전달한다. 이전 앱은 토큰 발급 응답의 `recording.recordToken`을 사용한다.
 버튼 항목은 `eventId`, `pressedAtUnixMs`다. 토큰 응답 `serverTimeUnixMs`와 요청 왕복 중간점으로 시계 차이를 추정하고 절반 RTT를 불확실성으로 남긴다.
 종료 요청은 먼저 디스크에 저장되며, 앱이 방에서 나간 뒤 에이전트의 마지막 전사를 기다려 JSON을 완성한다.
 전체 요청·응답 형식은 실행 중인 서버의 `/openapi.json`에서 확인한다. 별도 Swagger UI는 제공하지 않는다.

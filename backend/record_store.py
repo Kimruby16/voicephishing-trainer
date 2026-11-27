@@ -95,12 +95,37 @@ class RecordStore:
     # client_capture: 에이전트 대신 앱이 /finish로 보내는 전사를 기록으로 쓴다 (my-agent 통화).
     async def create(self, request, scenario, client_capture=False):
         training_id, token = str(uuid4()), secrets.token_hex(32)
+        # my-agent는 prompts·structured_output으로 대화하고, 자체 에이전트는 scenarioId로 파일을 읽는다.
+        metadata = json.dumps({"scenarioId": request.scenarioId, "trainingId": training_id,
+                               "prompts": scenario["prompts"], "structured_output": scenario["structured_output"]})
         session = {"trainingId": training_id, "userId": str(request.userId or uuid4()),
                    "client": request.client.model_dump() if request.client else None,
                    "scenario": scenario_info(scenario), "caller": caller_info(scenario), "tokenHash": digest(token),
-                   "createdAtUnixMs": unix_ms(), "clientCapture": client_capture}
+                   "createdAtUnixMs": unix_ms(), "clientCapture": client_capture, "jobMetadata": metadata}
         await asyncio.to_thread(write_json, self.directory(training_id) / "session.json", session)
         return training_id, token
+
+    async def cancel(self, training_id):
+        directory = self.directory(training_id)
+        path = directory / "session.json"
+
+        def remove_record():
+            session = read_json(path)
+            if session is None:
+                raise FileNotFoundError(path)
+            # 이전 버전은 입장권을 발급할 때 room.json을 남기지 않았다.
+            if ("jobMetadata" not in session or (directory / "room.json").exists()
+                    or (directory / "finish.json").exists()):
+                raise ValueError("이미 시작한 훈련입니다.")
+            remove_json(path)
+            try:
+                _sharing_retry(directory.rmdir)
+            except OSError:
+                write_json(path, session)
+                raise
+
+        async with self.locks.setdefault(training_id, asyncio.Lock()):
+            await asyncio.to_thread(remove_record)
 
     async def authorize(self, training_id, authorization):
         if not authorization or not authorization.startswith("Bearer "):
@@ -129,6 +154,9 @@ class RecordStore:
         directory = self.directory(training_id)
         payload = request.model_dump(mode="json", exclude={"capture"})
         async with self.locks.setdefault(training_id, asyncio.Lock()):
+            # 인증 직후 취소된 훈련의 디렉터리를 다시 만들지 않는다.
+            if not await asyncio.to_thread((directory / "session.json").exists):
+                raise FileNotFoundError(directory / "session.json")
             existing = await asyncio.to_thread(read_json, directory / "finish.json")
             if existing is not None and existing != payload:
                 raise ValueError("이미 다른 종료 기록이 저장되어 있습니다.")
