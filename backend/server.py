@@ -140,6 +140,11 @@ def create_app(settings: Settings | None = None, *, analyzer=None, behavior_anal
         scenario = await scenarios.next(body.ageGroup, body.knownPda or ())
         return {"scenarioId": scenario["scenarioId"], "callerNumber": scenario["callerNumber"]}
 
+    # 이전 앱용 (GET만 아는 이미 설치된 APK): 이용자 정보 없이 만든다.
+    @app.get("/api/scenarios/next")
+    async def next_scenario_without_profile():
+        return await next_scenario(ScenarioRequest())
+
     def require_livekit_settings():
         values = [settings.livekit_url, settings.livekit_api_key, settings.livekit_api_secret]
         if not settings.livekit_url.startswith(("ws://", "wss://")) or any(not value or "your-" in value for value in values):
@@ -179,6 +184,9 @@ def create_app(settings: Settings | None = None, *, analyzer=None, behavior_anal
                 logger.warning("LiveKit 방 만들기 실패 (%s: %s), 통화 기록 %s", type(error).__name__, error, training_id)
                 raise HTTPException(503, "통화 방을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.") from error
             await asyncio.to_thread(write_json, room_path, {"roomName": room})
+            # 방에 넘겼으니 이름·생년월일·수집 정보가 채워진 지시문은 기록에서 지운다. 기록에는 항목 코드만 남긴다.
+            session.pop("jobMetadata")
+            await asyncio.to_thread(write_json, directory / "session.json", session)
             token = (api.AccessToken(settings.livekit_api_key, settings.livekit_api_secret)
                      .with_identity(participant).with_ttl(timedelta(minutes=5))
                      .with_grants(api.VideoGrants(room_join=True, room=room, can_publish=True,

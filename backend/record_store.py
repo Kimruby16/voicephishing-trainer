@@ -97,7 +97,7 @@ class RecordStore:
     async def create(self, request, scenario, prompts, fallback=None):
         training_id, token = str(uuid4()), secrets.token_hex(32)
         # profile·birthUse: 생년월일을 캐내는 시나리오에서 훈련자가 진짜 생년월일을 말했는지 비교할 때 쓴다.
-        # jobMetadata: 받기 뒤 방을 만들 때 에이전트에 넘길 값. 수신 화면에서 미리 만들어 둔다.
+        # jobMetadata: 받기 뒤 방을 만들 때 에이전트에 넘길 값. 수신 화면에서 미리 만들어 두고, 방을 만들면 지운다.
         session = {"trainingId": training_id, "userId": str(request.userId or uuid4()),
                    "client": request.client.model_dump() if request.client else None,
                    "scenario": scenario_info(scenario), "caller": caller_info(scenario), "tokenHash": digest(token),

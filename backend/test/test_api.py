@@ -61,6 +61,14 @@ def test_next_scenario_without_generator_gives_default(service):
     assert response.json() == {"scenarioId": SCENARIO["scenarioId"], "callerNumber": CALLER["displayNumber"]}
 
 
+# 이미 설치된 예전 앱은 GET으로 묻는다. 이용자 정보 없이 같은 응답을 준다.
+def test_next_scenario_get_for_installed_apps(service):
+    client, _root = service
+    response = client.get("/api/scenarios/next")
+    assert response.status_code == 200
+    assert response.json() == {"scenarioId": SCENARIO["scenarioId"], "callerNumber": CALLER["displayNumber"]}
+
+
 # 시나리오 요청에는 나이대와 코드만 온다. 값이나 틀린 모양은 받지 않는다.
 @pytest.mark.parametrize("body", [{"ageGroup": "육십대"}, {"ageGroup": "65세"}, {"knownPda": ["PDA-1"]},
                                   {"knownPda": {"PDA-006": "수원시"}}, {"profile": {"name": "홍길동"}}])
@@ -222,6 +230,22 @@ def test_slow_generation_falls_back_and_stops_at_shutdown(tmp_path, monkeypatch)
     asyncio.run(check())
 
 
+# 동시에 몰려온 요청도 MAX_GENERATING을 넘겨 만들지 않는다.
+def test_concurrent_requests_respect_generation_cap(tmp_path, monkeypatch):
+    monkeypatch.setattr(scenario_store, "MAX_GENERATING", 2)
+
+    async def check():
+        async def hang(*_args):
+            await asyncio.Future()
+
+        store = ScenarioStore(scenario_settings(tmp_path), fetch=hang)
+        given = await asyncio.gather(*(store.next() for _ in range(10)))
+        assert sum(scenario is not DEFAULT_SCENARIO for scenario in given) == 2
+        await store.close()
+
+    asyncio.run(check())
+
+
 # 받은 ID로 통화를 준비하면 생성이 끝나길 기다렸다가, 자리표시자를 이 훈련자의 값으로 채워 에이전트에 넘긴다.
 # 실제 값은 방 메모에만 들어가고 시나리오 파일에는 남지 않는다.
 def test_generated_scenario_fills_placeholders_when_preparing(tmp_path, rooms):
@@ -250,6 +274,8 @@ def test_generated_scenario_fills_placeholders_when_preparing(tmp_path, rooms):
     session = read_json(tmp_path / "training" / access["trainingId"] / "session.json")
     assert session["scenario"]["scenarioId"] == scenario_id and "knownPda" not in session
     assert "requestedScenarioId" not in session and "fallbackReason" not in session
+    # 방을 만든 뒤에는 값이 채워진 지시문(jobMetadata)을 기록에서 지운다.
+    assert "jobMetadata" not in session and "수원시" not in json.dumps(session, ensure_ascii=False)
 
 
 # 자리표시자가 있는데 채울 이용자 정보가 오지 않으면(그사이 내 정보를 지움) 기본 시나리오로 연결한다.
@@ -280,6 +306,10 @@ def test_with_profile_fills_values_safely():
     filled = with_profile(scenario, profile, {"PDA-001": "김철수", "PDA-006": "수원시"})
     assert filled["default_agent"]["agent_instructions"].endswith("홍길동/수원시")
     assert with_profile(scenario, profile) is None
+    # 지난 통화에서 생년월일만 알아냈으면 이름은 모른다고, 생년월일은 안다고 알린다.
+    birth_only = with_profile({**scenario, "prompts": {"default_agent": {"agent_instructions": "{PDA-003}"}}},
+                              None, {"PDA-003": "1965년 3월 12일"})["default_agent"]["agent_instructions"]
+    assert birth_only.startswith("상대방의 이름은 모릅니다.") and "생년월일은 1965년 3월 12일입니다" in birth_only
 
 
 # LiteLLM이 로컬 Gemini 대역에 요청한다. 첫 모델이 503이면 목록의 다음 모델에 지침·스키마를 보낸다.
@@ -347,6 +377,8 @@ def test_legacy_instruction_without_structured_output_is_skipped(tmp_path, struc
     write_json(tmp_path / "scenarios" / "legacy-1.json",
                {"scenarioId": "legacy-1", **INSTRUCTION, "structured_output": structured_output})
     assert store.get("legacy-1") is None
+    # 이 서버가 만들려던 파일이 아니므로 기본 시나리오로 잇지 않고 모르는 ID로 본다 (404).
+    assert asyncio.run(store.wait("legacy-1")) == (None, None)
 
 
 # 모든 모델이 실패하면 OSError를 내서 ScenarioStore.create()가 로그만 남기게 한다.
@@ -439,6 +471,7 @@ def test_prepared_training_token_creates_room_with_saved_metadata(service, rooms
                            "metadata": json.loads(session["jobMetadata"])}
     saved_room = read_json(directory / "room.json")
     assert saved_room["roomName"] == room
+    assert "jobMetadata" not in read_json(directory / "session.json")
 
 
 def test_prepared_training_only_issues_one_token(service, rooms):

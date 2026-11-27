@@ -38,7 +38,8 @@ class ConnectionRequest(InputModel):
     client: ClientInfo | None = None
     # 동의하지 않았거나 입력하지 않았으면 없다. 있으면 통화 지시문에 넣는다.
     profile: Profile | None = None
-    # 휴대폰에 쌓인 지난 통화의 수집 정보 {"PDA-006": "수원시"}. 지시문의 자리표시자를 채울 때만 쓰고 저장하지 않는다.
+    # 휴대폰에 쌓인 지난 통화의 수집 정보 {"PDA-006": "수원시"}. 지시문의 자리표시자를 채울 때만 쓴다.
+    # 채운 지시문(jobMetadata)은 방을 만들면 기록에서 지운다.
     knownPda: dict[PDACode, Annotated[str, Field(min_length=1, max_length=100)]] | None = Field(default=None, max_length=38)
 
 

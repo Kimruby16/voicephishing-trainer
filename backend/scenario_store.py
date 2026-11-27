@@ -65,15 +65,16 @@ def with_profile(scenario, profile, known=None):
     if profile is not None:
         year, month, day = (int(part) for part in profile.birth.split("."))
         values |= {"PDA-001": profile.name, "PDA-003": f"{year}년 {month}월 {day}일"}
-    name = values.get("PDA-001")
-    if name is None:
+    name, birth = values.get("PDA-001"), values.get("PDA-003")
+    birth_known = birth is not None and scenario.get("birthUse", "target") == "known"
+    if name is None and not birth_known:
         note = "상대방의 이름과 생년월일은 모릅니다. 이름을 지어내 부르지 말고 '고객님'처럼 부르세요."
     else:
-        note = f"상대방의 이름은 {name}입니다. 이미 알고 있는 것처럼 자연스럽게 이름을 부르세요."
-        if scenario.get("birthUse", "target") == "known" and "PDA-003" in values:
-            note += f" 상대방의 생년월일은 {values['PDA-003']}입니다. 본인 확인하듯 먼저 말해 믿음을 얻으세요."
-        else:
-            note += " 상대방의 생년월일은 모릅니다. 본인 확인을 명목으로 알아내세요."
+        # 지난 통화에서 생년월일만 알아냈을 수도 있어 이름과 따로 정한다.
+        note = (f"상대방의 이름은 {name}입니다. 이미 알고 있는 것처럼 자연스럽게 이름을 부르세요." if name is not None
+                else "상대방의 이름은 모릅니다. 이름을 지어내 부르지 말고 '고객님'처럼 부르세요.")
+        note += (f" 상대방의 생년월일은 {birth}입니다. 본인 확인하듯 먼저 말해 믿음을 얻으세요." if birth_known
+                 else " 상대방의 생년월일은 모릅니다. 본인 확인을 명목으로 알아내세요.")
     # JSON 문자열 안에서 바꾸므로 값은 JSON 이스케이프해서 넣는다.
     text = PLACEHOLDER.sub(lambda match: json.dumps(values.get(match[1], match[0]), ensure_ascii=False)[1:-1],
                            json.dumps(scenario["prompts"], ensure_ascii=False))
@@ -199,9 +200,7 @@ class ScenarioStore:
                     "birthUse": "known" if "PDA-003" in request["known_pda"] else "target", "createdAtUnixMs": unix_ms(),
                     # 대본이 왜 이렇게 나왔는지 따라갈 수 있게 생성기 입력을 남긴다. 이용자 정보는 자리표시자와 나이대뿐이다.
                     "generation": {"input": request}}
-        # 생성 전 파일: 만들기 전에 서버가 다시 켜져도 아는 ID로 보고 기본 시나리오로 연결한다.
-        # generation에 error가 없고 prompts도 없으면 아직 만드는 중(또는 서버가 꺼져 끊긴 것)이다.
-        await asyncio.to_thread(write_json, self.root / f"{scenario_id}.json", scenario)
+        # 개수 확인과 등록 사이에 await가 없어야 동시에 들어온 요청이 MAX_GENERATING을 넘지 못한다. 생성 전 파일은 작업이 쓴다.
         task = asyncio.create_task(self.create(scenario, request))
         self.generating[scenario_id] = task
         task.add_done_callback(lambda _task: self.generating.pop(scenario_id, None))
@@ -219,8 +218,9 @@ class ScenarioStore:
             except TimeoutError:
                 timed_out = True
         scenario = await asyncio.to_thread(self.get, scenario_id)
-        if scenario is None and ID_PATTERN.match(scenario_id) and await asyncio.to_thread(
-                (self.root / f"{scenario_id}.json").exists):
+        # 이 서버가 만들려던 파일(generation이 있음)만 기본 시나리오로 잇는다. 예전 형식의 깨진 파일은 모르는 ID로 본다.
+        if scenario is None and ID_PATTERN.match(scenario_id) and "generation" in (await asyncio.to_thread(
+                read_json, self.root / f"{scenario_id}.json") or {}):
             reason = "generation_timeout" if timed_out else "generation_failed"
             logger.warning("시나리오 %s를 만들지 못해(%s) 기본 시나리오로 연결합니다.", scenario_id, reason)
             return DEFAULT_SCENARIO, reason
@@ -238,6 +238,9 @@ class ScenarioStore:
         path = self.root / f"{scenario['scenarioId']}.json"
         placeholders = {code for code, value in request["known_pda"].items() if value == f"{{{code}}}"}
         try:
+            # 생성 전 파일: 만들기 전에 서버가 다시 켜져도 아는 ID로 보고 기본 시나리오로 연결한다.
+            # generation에 error가 없고 prompts도 없으면 아직 만드는 중(또는 서버가 꺼져 끊긴 것)이다.
+            await asyncio.to_thread(write_json, path, scenario)
             config = await self.fetch(self.settings, json.dumps(request, ensure_ascii=False, indent=1), placeholders)
             output = config["structured_output"]
             # 허용 목록 밖 항목(계좌·비밀번호 등)은 버리고, 생성 모델이 빠뜨린 캐낼 항목은 기본 설명으로 채운다.

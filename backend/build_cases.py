@@ -37,9 +37,9 @@ def case_type(impersonated):
     return next((name for name, words in CASE_TYPES if any(word in text for word in words)), None)
 
 
-# "60대 초반", "48세", "26살", "32" → "60대", "40대", "20대", "30대". 숫자가 없으면("고령층") None.
+# "60대 초반", "48세", "26살", "32" → "60대", "40대", "20대", "30대". 숫자가 없거나("고령층") 세 자리 이상("1958년생", "100세")이면 None.
 def age_group(value):
-    match = re.match(r"\s*(\d{2})\s*(대|세|살)?", value or "")
+    match = re.match(r"\s*(\d{2})(?!\d)\s*(대|세|살)?", value or "")
     return f"{int(match[1]) // 10 * 10}대" if match else None
 
 

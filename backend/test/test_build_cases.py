@@ -12,7 +12,8 @@ def test_case_type_by_impersonated_keywords(impersonated, expected):
 
 
 @pytest.mark.parametrize(("value", "expected"), [("60대 초반", "60대"), ("48세", "40대"), ("26살", "20대"),
-                                                 ("32", "30대"), ("고령층", None), (None, None)])
+                                                 ("32", "30대"), ("고령층", None), (None, None),
+                                                 ("1958년생", None), ("100세", None)])
 def test_age_group(value, expected):
     assert age_group(value) == expected
 

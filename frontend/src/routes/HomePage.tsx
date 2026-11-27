@@ -65,7 +65,8 @@ function HomePage() {
   // 미리 받아 둔 시나리오로 훈련을 시작한다. 받지 못하면(서버 꺼짐 등) 기본 시나리오.
   const startTraining = async () => {
     setStarting(true)
-    const pending = prefetched ?? getNextScenario()
+    // 미리 받기가 실패했으면(앱을 막 켜서 네트워크가 없었음 등) 누를 때 다시 요청한다.
+    const pending = prefetched?.catch(() => getNextScenario()) ?? getNextScenario()
     prefetched = null
     const scenario = await pending.catch((error) => {
       console.warn('[scenario] 훈련 시나리오를 받지 못해 기본 시나리오로 시작', error)
