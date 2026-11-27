@@ -17,7 +17,7 @@ export class ApiError extends Error {
   }
 }
 
-// 토큰 응답의 recording. 기록 API에 Bearer로 쓴다.
+// 기록 준비 응답(토큰 응답의 recording과 같은 모양). 기록 API에 Bearer로 쓴다.
 export type RecordingAccess = {
   trainingId: string
   recordToken: string
@@ -86,18 +86,25 @@ export type NextScenario = {
 export const getNextScenario = () =>
   request<NextScenario>('/api/scenarios/next', { signal: AbortSignal.timeout(5000) })
 
-// 서버는 scenarioId로 시나리오를 찾아 my-agent에 전달한다.
+// 수신 화면이 떠 있는 동안 기록만 미리 만든다. 방·에이전트는 받기 뒤 requestToken에서 만든다.
+// 서버는 scenarioId로 시나리오를 찾아 my-agent에 넘길 값을 만든다.
 // profile: 동의하고 입력한 이름·생년월일. 있으면 서버가 통화 지시문에 넣는다.
-export async function requestToken(scenarioId: string, profile: Profile | null) {
-  const startedAt = Date.now()
-  const token = await request<TokenResponse>('/api/livekit/token', {
+export const prepareTraining = (scenarioId: string, profile: Profile | null) =>
+  request<RecordingAccess>('/api/training', {
     method: 'POST',
     body: JSON.stringify({
       scenarioId,
       client: { appVersion: APP_VERSION, buildType: isDevMode() ? 'dev' : 'release', platform: isNative ? 'android' : 'web' },
       ...(profile ? { profile } : {}),
     }),
+    // 울리는 동안 보낸 요청이 멈추면 받기가 계속 기다리지 않고 다시 요청하게 끊는다.
+    signal: AbortSignal.timeout(10000),
   })
+
+// 받기 뒤: 준비한 기록으로 방을 만들고 에이전트를 부른 뒤 토큰을 받는다.
+export async function requestToken(access: RecordingAccess) {
+  const startedAt = Date.now()
+  const token = await request<TokenResponse>(`${trainingPath(access)}/token`, { method: 'POST' }, access)
   const receivedAt = Date.now()
   const clock: ServerClock = {
     offsetMs: token.recording.serverTimeUnixMs - (startedAt + receivedAt) / 2,
@@ -105,6 +112,10 @@ export async function requestToken(scenarioId: string, profile: Profile | null) 
   }
   return { token, clock }
 }
+
+// 받지 않은 전화의 준비한 기록을 지운다 (204).
+export const cancelTraining = (access: RecordingAccess) =>
+  request<null>(`${trainingPath(access)}/cancel`, { method: 'POST' }, access)
 
 // 서버 시계 기준 지금 시각 (정수 ms)
 export const serverNow = (clock: ServerClock) => Math.round(Date.now() + clock.offsetMs)

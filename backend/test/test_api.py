@@ -10,6 +10,7 @@ import jwt
 import pytest
 from fastapi.testclient import TestClient
 
+from models import ConnectionResponse, RecordingAccess
 from record_store import read_json, write_json
 from scenario_store import (BIRTH_FIELD, BIRTH_RULES, GENERATOR_INSTRUCTIONS_PATH, GENERATOR_MODELS,
                             GENERATOR_SCHEMA_PATH, PROMPTS_PATH, ScenarioStore, caller_number, generate_instruction, with_profile)
@@ -37,6 +38,15 @@ def connect(client):
     access = data["recording"]
     headers = {"Authorization": f"Bearer {access['recordToken']}"}
     return data, headers, f"/api/training/{access['trainingId']}"
+
+
+def prepare_training(client):
+    response = client.post("/api/training", json={"scenarioId": SCENARIO["scenarioId"],
+                           "userId": str(uuid4()), "client": CLIENT})
+    assert response.status_code == 200
+    access = response.json()
+    headers = {"Authorization": f"Bearer {access['recordToken']}"}
+    return access, headers, f"/api/training/{access['trainingId']}"
 
 
 # 다음 전화 시나리오: 시나리오 생성이 꺼져 있으면 기본 시나리오의 ID와 발신 번호를 준다.
@@ -283,10 +293,90 @@ def wait_status(client, url, headers, expected):
 def test_health_and_contract_do_not_require_provider_credentials(tmp_path):
     with TestClient(create_app(Settings(data_dir=tmp_path))) as client:
         assert client.get("/api/health").json() == {"ok": True}
-        assert client.post("/api/livekit/token", json={"scenarioId": SCENARIO["scenarioId"]}).status_code == 503
+        for path in ("/api/livekit/token", "/api/training"):
+            assert client.post(path, json={"scenarioId": SCENARIO["scenarioId"]}).status_code == 503
+        assert not list(tmp_path.iterdir())
         contract = client.get("/openapi.json").json()
         assert contract["components"]["schemas"]["TrainingRecord"]["properties"]["schemaVersion"]["const"] == 4
         assert client.get("/docs").status_code == 404
+
+
+def test_prepared_training_token_creates_room_with_saved_metadata(service, rooms):
+    client, root = service
+    access, headers, url = prepare_training(client)
+    assert access == RecordingAccess.model_validate(access).model_dump(mode="json")
+    assert not rooms
+    directory = root / access["trainingId"]
+    session = read_json(directory / "session.json")
+    response = client.post(url + "/token", headers=headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data == ConnectionResponse.model_validate(data).model_dump(mode="json")
+    assert data["recording"]["trainingId"] == access["trainingId"]
+    assert data["recording"]["recordToken"] == access["recordToken"]
+    assert data["recording"]["serverTimeUnixMs"] >= access["serverTimeUnixMs"]
+    room = data["roomName"]
+    assert rooms[room] == {"agentName": client.app.state.settings.agent_name,
+                           "metadata": json.loads(session["jobMetadata"])}
+    saved_room = read_json(directory / "room.json")
+    assert saved_room["roomName"] == room
+
+
+def test_prepared_training_only_issues_one_token(service, rooms):
+    client, _root = service
+    _, headers, url = prepare_training(client)
+    assert client.post(url + "/token", headers=headers).status_code == 200
+    response = client.post(url + "/token", headers=headers)
+    assert response.status_code == 409
+    assert response.json() == {"error": "이미 입장권을 받은 훈련입니다."}
+    assert len(rooms) == 1
+
+
+@pytest.mark.parametrize("route", ["token", "cancel"])
+def test_prepared_training_rejects_wrong_bearer(service, route):
+    client, _root = service
+    access, _, url = prepare_training(client)
+    wrong_token = ("1" if access["recordToken"].startswith("0") else "0") + access["recordToken"][1:]
+    assert client.post(f"{url}/{route}", headers={"Authorization": f"Bearer {wrong_token}"}).status_code == 404
+
+
+def test_cancel_prepared_training_removes_record(service):
+    client, root = service
+    access, headers, url = prepare_training(client)
+    response = client.post(url + "/cancel", headers=headers)
+    assert response.status_code == 204 and response.content == b""
+    assert not (root / access["trainingId"]).exists()
+    assert access["trainingId"] not in client.app.state.store.locks
+    assert client.get(url, headers=headers).status_code == 404
+    assert client.post(url + "/token", headers=headers).status_code == 404
+
+
+@pytest.mark.parametrize("started_by", ["token", "finish"])
+def test_cancel_started_training_preserves_record(service, started_by):
+    client, root = service
+    access, headers, url = prepare_training(client)
+    if started_by == "token":
+        assert client.post(url + "/token", headers=headers).status_code == 200
+    else:
+        assert client.post(url + "/finish", headers=headers,
+                           json=finish_payload(access["serverTimeUnixMs"])).status_code == 202
+    response = client.post(url + "/cancel", headers=headers)
+    assert response.status_code == 409
+    assert response.json() == {"error": "이미 시작한 훈련입니다."}
+    assert (root / access["trainingId"] / "session.json").exists()
+
+
+def test_prepare_training_requires_known_scenario(service):
+    client, _root = service
+    response = client.post("/api/training", json={"scenarioId": "prosecutor-01-missing"})
+    assert response.status_code == 404
+    assert response.json() == {"error": "시나리오를 찾을 수 없습니다."}
+
+
+def test_prepare_training_requires_json_and_limits_body(service):
+    client, _root = service
+    assert client.post("/api/training", content="{}").status_code == 415
+    assert client.post("/api/training", content=" " * 1025, headers={"Content-Type": "application/json"}).status_code == 413
 
 
 def test_token_permissions_metadata_and_no_secrets_on_disk(service, rooms):
@@ -497,6 +587,22 @@ def test_profile_goes_into_known_scenario_instructions(service, rooms):
     assert session["profile"] == PROFILE and session["birthUse"] == "known"
 
 
+# 앱이 쓰는 경로: 수신 화면에서 보낸 프로필이 받기 뒤 만든 방의 지시문에 들어간다.
+def test_profile_sent_when_preparing_goes_into_room_instructions(service, rooms):
+    client, root = service
+    response = client.post("/api/training", json={"scenarioId": SCENARIO["scenarioId"], "profile": PROFILE})
+    assert response.status_code == 200
+    access = response.json()
+    assert read_json(root / access["trainingId"] / "session.json")["profile"] == PROFILE
+    assert not rooms
+    token = client.post(f"/api/training/{access['trainingId']}/token",
+                        headers={"Authorization": f"Bearer {access['recordToken']}"})
+    assert token.status_code == 200
+    note = agent_note(rooms, token.json())
+    assert note.startswith("상대방의 이름은 홍길동입니다.") and "1965년 3월 12일" in note
+    assert note.endswith(DEFAULT_SCENARIO["prompts"]["default_agent"]["agent_instructions"])
+
+
 # 프로필이 없으면 모른다고 알려 이름을 지어내지 않게 한다.
 def test_no_profile_tells_agent_name_is_unknown(service, rooms):
     client, _root = service
@@ -506,10 +612,11 @@ def test_no_profile_tells_agent_name_is_unknown(service, rooms):
 
 @pytest.mark.parametrize("profile", [{"name": "", "birth": "1965.03.12"}, {"name": "홍길동", "birth": "650312"},
                                      {"name": "홍길동", "birth": "1965.13.12"}, {**PROFILE, "phone": "010"}])
-def test_invalid_profile_is_rejected(service, profile):
-    client, _root = service
-    assert client.post("/api/livekit/token", json={"scenarioId": SCENARIO["scenarioId"],
-                                                   "profile": profile}).status_code == 422
+@pytest.mark.parametrize("path", ["/api/livekit/token", "/api/training"])
+def test_invalid_profile_is_rejected(service, profile, path):
+    client, root = service
+    assert client.post(path, json={"scenarioId": SCENARIO["scenarioId"], "profile": profile}).status_code == 422
+    assert not list(root.iterdir())
 
 
 # 생년월일을 캐내는 시나리오: 지시문에 생년월일 값은 없고, 훈련자가 진짜 생년월일을 말하면 기록에 남는다.

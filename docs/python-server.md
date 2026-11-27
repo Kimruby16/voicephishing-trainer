@@ -25,18 +25,21 @@ if (-not (Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
 
 ## 프런트 연동 계약
 
-프런트(`frontend/src/lib/api.ts`, `frontend/src/hooks/useTrainingFlow.ts`)는 토큰을 받아 LiveKit 방에 접속하고 종료 후 기록을 저장·조회한다.
+프런트(`frontend/src/lib/api.ts`, `frontend/src/hooks/useTrainingFlow.ts`)는 수신 화면에서 훈련을 준비하고, 전화를 받으면 토큰을 받아 LiveKit 방에 접속한 뒤 종료 후 기록을 저장·조회한다. 받지 않으면 준비한 훈련을 취소한다.
 
 | 요청 | 내용 |
 | --- | --- |
 | `GET /api/health` | 서버 응답 확인 |
-| `POST /api/livekit/token` | `scenarioId`, `client`(appVersion/buildType/platform) 전달 |
+| `POST /api/training` | `scenarioId`, `client`(appVersion/buildType/platform), 동의했으면 `profile`(이름·생년월일)을 전달해 훈련 기록과 에이전트 job metadata를 미리 만들고 `recordToken`을 받음 |
+| `POST /api/training/{trainingId}/token` | LiveKit 방을 만들고 my-agent를 부른 뒤 참가자 토큰 발급 (훈련마다 한 번) |
+| `POST /api/training/{trainingId}/cancel` | 받지 않은 전화의 준비 기록 삭제 |
+| `POST /api/livekit/token` | 이전 앱용. 훈련 준비와 토큰 발급을 한 요청으로 처리 |
 | 응답의 `serverUrl`, `participantToken` | LiveKit 방에 연결하고 마이크 발행·상대 음성 구독 |
 | `POST /api/training/{trainingId}/finish` | `endReason`, 서버 시계로 보정한 `endedAtUnixMs`, `clockUncertaintyMs`, 원본 버튼 배열, 전사(`capture`) 전달 |
 | `GET /api/training/{trainingId}` | 저장 상태와 최종 JSON 조회 |
 | `POST /api/training/{trainingId}/retry` | 처리 오류 후 재시도 |
 
-기록 API는 토큰 응답의 `recording.recordToken`을 `Authorization: Bearer ...`로 전달한다.
+훈련 ID가 있는 API는 준비 응답의 `recordToken`을 `Authorization: Bearer ...`로 전달한다. 이전 앱은 토큰 발급 응답의 `recording.recordToken`을 사용한다.
 버튼 항목은 `eventId`, `pressedAtUnixMs`다. 토큰 응답 `serverTimeUnixMs`와 요청 왕복 중간점으로 시계 차이를 추정하고 절반 RTT를 불확실성으로 남긴다.
 서버는 `/finish`로 받은 전사로 `capture.json`을 만들고, 종료 정보와 합쳐 `record.json`을 만든다.
 전체 요청·응답 형식은 실행 중인 서버의 `/openapi.json`에서 확인한다. 별도 Swagger UI는 제공하지 않는다.
