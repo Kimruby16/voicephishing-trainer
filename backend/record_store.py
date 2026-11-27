@@ -432,8 +432,8 @@ def build_record(session, source, finished):
             if (finished["endReason"] == "trainee_hangup" and speaker != "trainee"
                     and original.get("playedPrefixVerified") is True and start is not None
                     and start <= duration < end <= latest_plausible_end + AGENT_FINISH_POLL_MS):
-                # The agent sees /finish on its next poll. Keep the verified
-                # transcript, but cap its interval at the trainee's hangup.
+                # 예전 자체 에이전트 capture.json용: 에이전트가 /finish를 늦게 봐서 끊은 뒤까지 잰 말을
+                # 끊은 시각에서 자른다. 앱이 보내는 capture에는 playedPrefixVerified가 없다.
                 end = duration
             if end > latest_plausible_end:
                 issues.append("turn_after_hangup")

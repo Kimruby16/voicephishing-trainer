@@ -10,6 +10,7 @@ DEFAULT_ORIGINS = (
     "http://localhost,capacitor://localhost"
 )
 DEFAULT_EVALUATION_MODEL = "gemini-3.5-flash-lite"
+# 예전 자체 에이전트가 finish.json을 확인하던 간격. 그 에이전트가 남긴 capture.json을 읽을 때만 쓴다.
 AGENT_FINISH_POLL_MS = 250
 
 

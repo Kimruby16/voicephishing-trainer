@@ -1,7 +1,7 @@
 """Scenario instructions: keep a pool of unused instructions on disk.
 
 안 쓴 instruction을 POOL_SIZE개 미리 만들어 두고, /next가 하나를 꺼내며 "나감"(issuedAtUnixMs) 표시를 한다.
-한 번 나간 파일은 다시 나가지 않는다. 통화할 때 agent가 scenarioId로 파일을 꺼내 쓴다.
+한 번 나간 파일은 다시 나가지 않는다. 통화할 때 서버가 scenarioId로 이 파일을 읽어 my-agent에 넘긴다.
 """
 import asyncio
 import json

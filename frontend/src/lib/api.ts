@@ -16,7 +16,7 @@ export class ApiError extends Error {
   }
 }
 
-// 토큰 응답의 recording. 기록·연결 API에 Bearer로 쓴다.
+// 토큰 응답의 recording. 기록 API에 Bearer로 쓴다.
 export type RecordingAccess = {
   trainingId: string
   recordToken: string

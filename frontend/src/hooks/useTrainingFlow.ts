@@ -120,6 +120,8 @@ export function useTrainingFlow() {
     const shouldFinish = call && (call.joined || call.agentReady || endReason === 'completed')
     setPhase(showNotice && shouldFinish ? 'ended' : 'paused')
     if (!call) return
+    // 전사는 call에 다 모였으니 바로 나간다. /finish가 늦어도 상대 음성·마이크가 이어지지 않는다.
+    void call.room.disconnect()
     if (shouldFinish) {
       setFinishState('sending')
       const body: FinishBody = {
@@ -151,7 +153,6 @@ export function useTrainingFlow() {
       }
       setFinishState(sent ? 'sent' : 'failed')
     }
-    void call.room.disconnect()
   }, [setPhase])
 
   // 종료 안내가 끝나면 분석 화면으로 넘어간다.
