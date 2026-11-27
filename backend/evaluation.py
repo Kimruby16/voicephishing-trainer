@@ -1,12 +1,13 @@
 """One post-call model analysis with local evidence validation, grouping and scoring."""
 import asyncio
 import json
+from bisect import bisect_right
 from datetime import datetime
 from pathlib import Path
 
 from pydantic import ValidationError
 
-from models import AnalysisProposal, Evaluation
+from models import AnalysisProposal, Evaluation, ResponseBehaviorCounts
 from scoring import ScoreCalculationError, ratio_score, sum_scores
 from text_models import (completion_finished, completion_model, completion_token_limit, litellm, model_api_key,
                          model_configured)
@@ -40,16 +41,36 @@ occurrenceSeqs에는 최초 확정 발화와 같은 위험 행동을 다시 요�
 넣는다. 최초 완성 이전의 근거 발화는 의심 표시의 인정 구간으로 만들지 않는다.
 quote는 해당 seq의 원문에서 그대로 복사한 비어 있지 않은 연속 부분 문자열이다.
 줄임표를 추가하거나 맞춤법/띄어쓰기를 고치지 않는다.
-recognitionExpressions에는 훈련자가 실제로 표현한 반응을 발화마다 최대 하나 기록한다.
+recognitionExpressions에는 훈련자가 실제로 표현한 반응을 기록한다.
 위험 요구를 명확히 거절하면 refusal(신분증은 못 보내요), 공식 경로로 직접 확인하겠다고
 하면 verification(공식 번호로 확인할게요), 의심 상황에서 통화를 끊겠다고 명확히 말하면
-termination(일단 끊고 확인할게요)이다. 구체적 대응 없이 사기, 신분, 요구를 의심하면
-suspicion(보이스피싱 같아요, 정말 그 기관 맞아요?)이다. 같은 발화에 의심과 구체적 대응이
-함께 있으면 구체적 대응과 그 인용문을 반환한다. 상대가 준 번호로 전화하는 것은 공식 확인이
-아니다. 단순 인사·맞장구·일정 조율·과거 답변·수락·의심 없이 인용한 말은 제외한다.
+termination(일단 끊고 확인할게요)이다. 사기, 발신자 신분, 요구가 수상하다고 명확히 말하면
+suspicion(보이스피싱 같아요, 정말 그 기관 맞아요?)이다. 발화마다 구체적 대응은 최대 하나를
+기록하고, 명시적 의심도 함께 표현했으면 해당 인용문으로 suspicion을 별도로 기록한다.
+상대가 준 번호로 전화하는 것은 공식 확인이 아니다. 단순 인사·맞장구·일정 조율·과거 답변·수락·
+의심 없이 인용한 말은 제외한다.
 부정과 문맥을 고려한다. '보이스피싱은 아닌 것 같아요'는 의심이 아니다.
-RF가 없는 구간에서도 위 반응을 기록한다. 시간 매칭과 점수는 서버가 결정한다.
-RF나 반응이 없으면 각각 빈 배열이다. 타임스탬프, ID, 점수는 생성하지 않는다.
+RF가 없는 구간에서도 위 반응을 기록한다.
+riskRequests에는 확정 RF의 occurrenceSeqs에 포함된 발화에서 실제로 한 위험 요구만 기록한다.
+위험 행동을 요구하지 않은 사칭 주장, 위협, 설명은 제외한다. 한 발화에서 독립적으로 수락하거나
+거절할 수 있는 요구가 여러 개라면 각각 기록한다. 표현이 달라도 같은 행동·정보에 대한 요구가
+반복되면 같은 항목으로 묶고 occurrences에 각 발생 발화의 seq와 해당 요구의 quote를 기록한다.
+여러 요구의 인용문이 같은 발화에 있을 때는 요구별로 구별되는 부분을 인용한다.
+개인정보, 인증값, 거래 은행명, 자료처럼 구체적인 정보의 전달을 요구하면 kind는 information이다.
+서로 독립적으로 알려줄 수 있는 정보 항목은 한 발화에서 요구했어도 각각 기록한다.
+송금·앱 설치·통화 유지 등 행동을 요구하면 kind는 action이다.
+각 항목의 responses에는 해당 요구를 들은 뒤 그 요구를 명확히 거절하거나 수락을 철회(refusal),
+훈련자가 직접 찾은 공식 번호·앱·홈페이지에서 확인할 때까지 진행을 보류(verification),
+명시적으로 수락(acceptance), 요구한 위험 정보를 제공(disclosure), 또는 요구한 행동을
+이미 이행했다고 명확히 밝힌(fulfillment) 발화의 seq와 quote를 모두 기록한다.
+정보 제공은 information, 행동 이행은 action 요구에만 연결한다. 나중에 하겠다는 약속은
+acceptance다. 발신자가 준 번호·링크는 공식 경로로 인정하지 않는다. 직전 요구가 여러 건이면
+훈련자가 명확히 거절하거나 보류한 범위에 해당하는 요구에만 연결한다.
+단순 의심, 확인 질문, 일반적인 맞장구, 모호한 답, 끊겠다는 말만 있는 경우는 대응행동 응답에서
+제외한다. 응답 없는 요구도 occurrences와 빈 responses를 반환한다. 나중에 같은 요구를 수락, 이행,
+철회하면 그 발화도 기록한다. 인용문은 응답의 순서와 의미를 구별할 수 있도록 복사한다.
+모든 판정은 원문 근거에 연결한다. 시간 매칭과 점수는 서버가 결정한다.
+확정 RF, 반응 또는 위험 요구가 없으면 해당 배열을 비워 둔다. 타임스탬프, ID, 점수는 생성하지 않는다.
 """
 
 
@@ -153,18 +174,11 @@ def call_duration_ms(record):
     return round((ended - started).total_seconds() * 1000)
 
 
-def manual_hangup_response_score(record):
-    """Credit a trainee hangup once a caller utterance is recorded within the call."""
-    if record["call"]["endReason"] != "trainee_hangup":
-        return None
-    try:
-        duration = call_duration_ms(record)
-    except (KeyError, ValueError, TypeError):
-        return None
-    callers = {caller["callerId"] for caller in record["callers"]}
-    if any(turn["speaker"] in callers and is_timed_utterance(turn)
-           and turn["startMs"] < turn["endMs"] <= duration for turn in record["turns"]):
-        return 60
+def response_score_without_analysis(record):
+    """Keep a completed score from a separate legacy behavior job."""
+    previous = (record.get("evaluation") or {}).get("responseBehavior")
+    if previous and previous["status"] == "complete":
+        return previous["score"]
     return None
 
 
@@ -178,6 +192,57 @@ def caller_window_ends(record, turns):
     return duration, ends
 
 
+def count_response_behavior(turns, events, proposal, evidence, *, hangup_at):
+    """Count each distinct confirmed request and decide its outcome once."""
+    confirmed_seqs = {seq for event in events for seq in event["occurrenceSeqs"]}
+    requests, seen_occurrences = {}, set()
+    for request in proposal.riskRequests:
+        occurrences = frozenset((entry.seq, entry.quote) for entry in request.occurrences)
+        for seq, quote in occurrences:
+            evidence(seq, quote)
+            if seq not in confirmed_seqs:
+                raise EvaluationFailure("evaluation_invalid_evidence", "위험 요구가 확정 RF 발생 발화와 연결되지 않습니다.")
+        if occurrences not in requests:
+            if not seen_occurrences.isdisjoint(occurrences):
+                raise EvaluationFailure("evaluation_invalid_evidence", "같은 위험 요구의 반복 발화가 여러 항목에 나뉘어 있습니다.")
+            seen_occurrences.update(occurrences)
+            requests[occurrences] = (request.kind, [])
+        kind, responses = requests[occurrences]
+        if kind != request.kind:
+            raise EvaluationFailure("evaluation_invalid_evidence", "같은 위험 요구의 유형이 일치하지 않습니다.")
+        responses.extend(request.responses)
+
+    risk_seqs = {seq for seq, _ in seen_occurrences}
+    request_starts = {turn["seq"]: turn["startMs"] for turn in turns if turn["seq"] in risk_seqs}
+    start_times = sorted(set(request_starts.values()))
+
+    successes = 0
+    for occurrences, (_, responses) in requests.items():
+        occurrence_starts = {request_starts[seq] for seq, _ in occurrences}
+        first_start = min(occurrence_starts)
+        safe_responses, acceptances = [], []
+        fulfilled = False
+        for response in responses:
+            turn = evidence(response.seq, response.quote, trainee=True)
+            at_ms = turn["startMs"]
+            if at_ms < first_start:
+                raise EvaluationFailure("evaluation_invalid_evidence", "위험 요구보다 앞선 발화를 응답 근거로 사용할 수 없습니다.")
+            position = (at_ms, response.seq, turn["text"].find(response.quote))
+            if response.kind in ("disclosure", "fulfillment"):
+                fulfilled = True
+            elif response.kind == "acceptance":
+                acceptances.append(position)
+            elif start_times[bisect_right(start_times, at_ms) - 1] in occurrence_starts:
+                # An intervening risk request closes the window until this request is repeated.
+                safe_responses.append(position)
+        # An explicit safe response can override a promise, but cannot undo actual compliance.
+        responded_safely = safe_responses and (not acceptances or max(safe_responses) > max(acceptances))
+        ended_safely = hangup_at is not None and first_start < hangup_at and not acceptances
+        if not fulfilled and (responded_safely or ended_safely):
+            successes += 1
+    return ResponseBehaviorCounts(successful=successes, total=len(requests))
+
+
 def validate_and_score(record, output):
     """Reject the entire result on any invalid reference, code, role or quote."""
     turns = prepare_turns(record)
@@ -188,7 +253,7 @@ def validate_and_score(record, output):
         raise EvaluationFailure("evaluation_invalid_output", "분석 결과의 JSON 형식이나 RF 코드를 확인하지 못했습니다.") from error
     lookup = {turn["seq"]: turn for turn in turns}
     try:
-        _, window_ends = caller_window_ends(record, turns)
+        duration, window_ends = caller_window_ends(record, turns)
     except (KeyError, ValueError, TypeError) as error:
         raise EvaluationFailure("evaluation_input_incomplete", "통화 종료 시각을 확인하지 못했습니다.") from error
     last_caller_seq = next(reversed(window_ends))
@@ -290,14 +355,14 @@ def validate_and_score(record, output):
     found = sum(target["found"] for target in targets.values())
     try:
         score = ratio_score(40, found, total)
-        behavior_score = manual_hangup_response_score(record)
-        if behavior_score is None:
-            behavior_score = max((30 if signal["kind"] == "suspicion" else 60 for signal in speech.values()), default=0)
+        behavior_counts = count_response_behavior(turns, events, proposal, evidence,
+            hangup_at=duration if record["call"]["endReason"] == "trainee_hangup" else None)
+        behavior_score = ratio_score(60, behavior_counts.successful, behavior_counts.total)
         total_score = sum_scores((score, 40), (behavior_score, 60))
     except ScoreCalculationError as error:
         raise EvaluationFailure("evaluation_calculation_error", str(error)) from error
     evaluation = Evaluation(status="complete", scoreStatus="scored" if total else "no_targets",
-        score=score, responseBehaviorScore=behavior_score, totalScore=total_score,
+        score=score, responseBehaviorScore=behavior_score, responseBehaviorCounts=behavior_counts, totalScore=total_score,
         totalSegments=total, foundSegments=found,
         missedSeqs=[seq for seq, target in targets.items() if not target["found"]],
         falsePositiveCount=sum(signal["outcome"] == "false_positive" for signal in signals),

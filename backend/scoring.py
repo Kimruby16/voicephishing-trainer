@@ -28,7 +28,7 @@ def checked_score(score, maximum):
 
 
 def ratio_score(maximum, success, total):
-    if maximum not in (20, 40):
+    if maximum not in (20, 40, 60):
         raise ScoreCalculationError("평가 항목의 배점이 올바르지 않습니다.")
     validate_counts(success, total)
     checked_score(0, maximum)

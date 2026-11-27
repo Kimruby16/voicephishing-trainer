@@ -135,6 +135,7 @@ export type Evaluation = {
   score: number | null
   maxScore: number
   responseBehaviorScore: number | null
+  responseBehaviorCounts?: { successful: number; total: number } | null
   totalScore: number | null
   responseBehavior: ResponseBehaviorEvaluation | null
   totalSegments: number | null

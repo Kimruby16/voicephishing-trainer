@@ -10,9 +10,12 @@ from response_behavior import combine_behavior, evaluate_behavior_components, to
 from scoring import ScoreCalculationError, ratio_score, sum_scores
 
 
-@pytest.mark.parametrize("success,total,score", [(1, 1, 40), (0, 1, 0), (3, 5, 24), (2, 3, 26.7), (0, 0, None)])
-def test_success_ratio_and_no_targets(success, total, score):
-    assert ratio_score(40, success, total) == score
+@pytest.mark.parametrize("maximum,success,total,score", [
+    (40, 1, 1, 40), (40, 0, 1, 0), (40, 3, 5, 24), (40, 2, 3, 26.7), (40, 0, 0, None),
+    (60, 3, 5, 36), (60, 2, 7, 17.1), (60, 0, 0, None),
+])
+def test_success_ratio_and_no_targets(maximum, success, total, score):
+    assert ratio_score(maximum, success, total) == score
 
 
 @pytest.mark.parametrize("success,total", [(2, 1), (1, 0), (-1, 1), (0, -1), (True, 1), (1.0, 2), (None, 2), (1, None), (1, True), ("1", 2)])

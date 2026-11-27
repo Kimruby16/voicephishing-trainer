@@ -279,7 +279,8 @@ def test_button_only_does_not_award_suspicion_or_refusal():
     record["buttonPressEvents"] = [{"eventId": "P1", "pressedAtMs": 1000}]
     record["redFlagEvents"], record["evaluation"] = validate_and_score(record, {"redFlagEvents": [
         {"rfCode": "RF25", "countAtSeq": 1, "occurrenceSeqs": [1],
-         "evidence": [{"seq": 1, "quote": record["turns"][0]["text"]}]}], "recognitionExpressions": []})
+         "evidence": [{"seq": 1, "quote": record["turns"][0]["text"]}]}],
+        "recognitionExpressions": [], "riskRequests": []})
     output = behavior_proposal(record)
     output["traineeAssessments"][0]["substantive"] = False
     result = validate_and_score_behavior(record, output)

@@ -655,12 +655,16 @@ def test_finish_durable_file_overlap_and_identical_retry(service):
     assert not list(directory.glob("*.tmp"))
 
 
-def test_manual_hangup_saves_and_reports_unconfigured_evaluation(service):
+@pytest.mark.parametrize("trainee_spoke", [True, False])
+def test_manual_hangup_saves_without_scores_if_evaluation_is_unconfigured(service, trainee_spoke):
     client, root = service
     data, headers, url = connect(client)
     directory = root / data["recording"]["trainingId"]
     origin = time.time_ns() // 1_000_000 - 2500
-    write_json(directory / "capture.json", captured(origin))
+    source = captured(origin)
+    if not trainee_spoke:
+        source["turns"] = source["turns"][:1]
+    write_json(directory / "capture.json", source)
 
     payload = finish_payload(origin, "trainee_hangup")
     assert client.post(url + "/finish", json=payload, headers=headers).status_code == 202
@@ -668,7 +672,8 @@ def test_manual_hangup_saves_and_reports_unconfigured_evaluation(service):
     assert saved["record"]["call"]["endReason"] == "trainee_hangup"
     evaluation = saved["record"]["evaluation"]
     assert evaluation["status"] == "not_configured"
-    assert evaluation["responseBehaviorScore"] == 60
+    assert evaluation["responseBehaviorScore"] is None
+    assert evaluation["responseBehaviorCounts"] is None
     assert evaluation["totalScore"] is None
     assert saved["record"]["buttonPressEvents"] == [{"eventId": "P1", "pressedAtMs": 500}]
 
@@ -752,7 +757,7 @@ def test_client_capture_manual_hangup_after_one_greeting(service, monkeypatch, p
         assert client.post(url + "/token", headers=headers).status_code == 200
     else:
         _, headers, url = connect(client)
-    analyze = AsyncMock(return_value={"redFlagEvents": [], "recognitionExpressions": []})
+    analyze = AsyncMock(return_value={"redFlagEvents": [], "recognitionExpressions": [], "riskRequests": []})
     monkeypatch.setattr(client.app.state.store, "analyzer", SimpleNamespace(configured=True, analyze=analyze))
     origin = time.time_ns() // 1_000_000 - 2500
     turn = {"speaker": "C1", "text": "안녕하세요.", "startMs": 0, "endMs": 400}
@@ -768,7 +773,8 @@ def test_client_capture_manual_hangup_after_one_greeting(service, monkeypatch, p
     else:
         pytest.fail("직접 종료 평가가 완료되지 않았습니다.")
     assert record["evaluation"]["scoreStatus"] == "no_targets"
-    assert record["evaluation"]["responseBehaviorScore"] == 60
+    assert record["evaluation"]["responseBehaviorScore"] is None
+    assert record["evaluation"]["responseBehaviorCounts"] == {"successful": 0, "total": 0}
     assert record["evaluation"]["totalScore"] is None
     assert record["buttonPressEvents"] == []
     analyze.assert_awaited_once_with([{"seq": 1, **turn}])

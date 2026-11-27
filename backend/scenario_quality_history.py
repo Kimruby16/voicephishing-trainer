@@ -37,6 +37,7 @@ class SavedRun(BaseModel):
     ruleVersion: str
     judgmentSource: str
     model: str | None
+    promptVersion: str | None = None
     completedAt: AwareDatetime
     status: str
     totalScore: Score | None
@@ -99,6 +100,7 @@ def read_history(training_id: UUID, directory: Path, record_path: Path) -> dict:
             "ruleVersion": run.ruleVersion,
             "judgmentSource": run.judgmentSource,
             "model": run.model,
+            "promptVersion": run.promptVersion,
         })
     return {"trainingId": str(training_id), "currentSourceStatus": source_status,
             "runs": history, "skippedResultFiles": skipped}

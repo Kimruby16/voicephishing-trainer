@@ -13,8 +13,23 @@ from evaluation import GeminiAnalyzer, SYSTEM_INSTRUCTION, evaluation_thinking
 from record_store import read_json, write_json
 from server import create_app
 from settings import CALLER, SCENARIO, Settings
-from test_evaluation import assert_unknown_counts, proposal, sample
+from test_evaluation import assert_unknown_counts, proposal, risk_request, sample
 from text_models import model_configured
+
+
+def combined_sample():
+    record = sample()
+    record["turns"][3]["text"] += " 그 전에는 송금하지 않을게요. OTP는 훈련용 값입니다."
+    return record
+
+
+def combined_proposal():
+    return proposal() | {"riskRequests": [
+        risk_request([(1, "신분증 사진")], [(2, "신분증은 못 보내요.", "refusal")]),
+        risk_request([(1, "OTP를 보내주세요.")], [(4, "OTP는 훈련용 값입니다.", "disclosure")]),
+        risk_request([(3, "지정 계좌로 송금하세요.")],
+            [(4, "공식 번호로 확인할게요. 그 전에는 송금하지 않을게요.", "verification")], kind="action"),
+    ]}
 
 
 @contextmanager
@@ -32,7 +47,7 @@ def provider(monkeypatch, *, status=200, delay=0, output=None, finish_reason="ST
             code = status[min(len(requests) - 1, len(status) - 1)] if isinstance(status, tuple) else status
             time.sleep(delay)
             data = ({"candidates": [{"content": {"role": "model", "parts": [
-                {"text": output if output is not None else json.dumps(proposal(), ensure_ascii=False)}]},
+                {"text": output if output is not None else json.dumps(combined_proposal(), ensure_ascii=False)}]},
                 "finishReason": finish_reason}],
                 "usageMetadata": {"promptTokenCount": 20, "candidatesTokenCount": 10, "totalTokenCount": 30}}
                 if code == 200 else {"error": {"code": code, "message": "private provider detail", "status": "UNAVAILABLE"}})
@@ -83,8 +98,8 @@ def test_actual_sdk_serializes_single_request_and_reads_structured_output(monkey
     monkeypatch.setenv("RF_EVALUATION_MODEL", f"models/{model}")
     with provider(monkeypatch) as requests:
         analyzer = GeminiAnalyzer(Settings.from_env())
-        output = asyncio.run(analyzer.analyze(sample()["turns"]))
-        assert json.loads(output) == proposal()
+        output = asyncio.run(analyzer.analyze(combined_sample()["turns"]))
+        assert json.loads(output) == combined_proposal()
         assert len(requests) == 1
         request = requests[0]
         assert request["path"] == f"/v1beta/models/{model}:generateContent"
@@ -92,11 +107,12 @@ def test_actual_sdk_serializes_single_request_and_reads_structured_output(monkey
         config = request["body"]["generationConfig"]
         assert config["response_mime_type"] == "application/json"
         assert config["response_json_schema"]["title"] == "AnalysisProposal"
+        assert "riskRequests" in config["response_json_schema"]["required"]
         assert config["thinkingConfig"] == thinking_config
         assert config["maxOutputTokens"] == 8192
         assert request["body"]["system_instruction"]["parts"][0]["text"].startswith(SYSTEM_INSTRUCTION)
         turns = json.loads(request["body"]["contents"][0]["parts"][0]["text"])["turns"]
-        assert turns == sample()["turns"]
+        assert turns == combined_sample()["turns"]
         assert set(request["body"]) == {"contents", "system_instruction", "generationConfig"}
 
 
@@ -117,7 +133,7 @@ def test_evaluation_thinking_uses_budget_for_older_models():
     (200, 0, None, "CONTINUATION", "evaluation_invalid_output"),
     (200, 0, None, "FINISH_REASON_UNSPECIFIED", "evaluation_invalid_output"),
     (200, 0, None, None, "evaluation_invalid_output"),
-    (200, 0, '{"redFlagEvents": [{"rfCode":"RF25","countAtSeq":1,"occurrenceSeqs":[1],"evidence":[{"seq":1,"quote":"fabricated"}]}],"recognitionExpressions":[]}', "STOP", "evaluation_invalid_evidence"),
+    (200, 0, '{"redFlagEvents": [{"rfCode":"RF25","countAtSeq":1,"occurrenceSeqs":[1],"evidence":[{"seq":1,"quote":"fabricated"}]}],"recognitionExpressions":[],"riskRequests":[]}', "STOP", "evaluation_invalid_evidence"),
 ])
 def test_finish_http_pipeline_and_provider_failures_preserve_record(
         tmp_path, monkeypatch, status, delay, output, finish_reason, expected_code):
@@ -133,7 +149,7 @@ def test_finish_http_pipeline_and_provider_failures_preserve_record(
             headers = {"Authorization": "Bearer " + recording["recordToken"]}
             url = "/api/training/" + recording["trainingId"]
             directory = tmp_path / recording["trainingId"]
-            original = sample()
+            original = combined_sample()
             origin = time.time_ns() // 1_000_000 - 30000
             write_json(directory / "capture.json", {"startedAtUnixMs": origin,
                 "callers": [{**CALLER, "joinedAtMs": 0}], "issues": [], "turns": original["turns"]})
@@ -158,7 +174,8 @@ def test_finish_http_pipeline_and_provider_failures_preserve_record(
             assert len(requests) == expected_requests
             if expected_code is None:
                 assert evaluation["score"] == 40
-                assert evaluation["responseBehaviorScore"] == 60 and evaluation["totalScore"] == 100
+                assert evaluation["responseBehaviorScore"] == 40 and evaluation["totalScore"] == 80
+                assert evaluation["responseBehaviorCounts"] == {"successful": 2, "total": 3}
                 assert evaluation["responseBehavior"] is None
                 assert len(record["redFlagEvents"]) == 2
                 assert client.post(url + "/retry", headers=headers).status_code == 202

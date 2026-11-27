@@ -38,8 +38,7 @@ export type ResultRedFlag = {
   found: boolean
 }
 
-// scored: 점수 있음 / no_targets: 수상한 말이 없어 점수 미산정 / unavailable: 기록 문제·오류로 평가 못 함
-export type ResultStatus = 'scored' | 'no_targets' | 'unavailable'
+export type ResultStatus = 'scored' | 'no_targets' | 'no_behavior_targets' | 'unavailable'
 
 // 완료된 결과: 서버 평가가 끝나면 localStorage에 저장한다.
 export type TrainingResult = {
@@ -50,6 +49,9 @@ export type TrainingResult = {
   redFlags: ResultRedFlag[]
   // 100점 만점 (evaluation.totalScore). 산정되지 않았으면 null
   score: number | null
+  detectionScore?: number | null
+  responseBehaviorScore?: number | null
+  responseBehaviorCounts?: { successful: number; total: number } | null
   startedAt: string
   endedAt: string
 }

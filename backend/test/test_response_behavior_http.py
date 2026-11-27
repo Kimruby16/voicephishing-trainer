@@ -16,6 +16,7 @@ from response_behavior import GeminiBehaviorAnalyzer, SYSTEM_INSTRUCTION, prepar
 from scenario_quality import caller_turn_seqs, select_record
 from server import create_app
 from settings import CALLER, SCENARIO, Settings
+from test_evaluation import risk_request
 
 
 @contextmanager
@@ -24,7 +25,9 @@ def behavior_provider(monkeypatch, *, behavior_status=200, delay=0, behavior_out
     original = behavior_record()
     rf_output = {"redFlagEvents": [{key: event[key] for key in ("rfCode", "occurrenceSeqs", "evidence")}
         | {"countAtSeq": event["confirmedAtSeq"]} for event in original["redFlagEvents"]],
-        "recognitionExpressions": [{"seq": seq, "quote": original["turns"][seq-1]["text"], "kind": "refusal"} for seq in (2, 4)]}
+        "recognitionExpressions": [{"seq": seq, "quote": original["turns"][seq-1]["text"], "kind": "refusal"} for seq in (2, 4)],
+        "riskRequests": [risk_request([(1, "문자로 온 금융 OTP를 저에게 알려주세요.")], [(2, "OTP는 못 알려드려요.", "refusal")]),
+                         risk_request([(3, "지정 계좌로 송금하세요.")], [(4, "송금은 안 해요.", "refusal")], kind="action")]}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_args):

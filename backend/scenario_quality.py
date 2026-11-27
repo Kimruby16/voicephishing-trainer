@@ -1,5 +1,6 @@
-"""Input gate for a manually requested scenario-quality evaluation."""
+"""Run a manually requested scenario-quality evaluation on a saved recording."""
 import argparse
+import asyncio
 import hashlib
 import json
 from datetime import datetime, timezone
@@ -10,11 +11,14 @@ from pydantic import ValidationError
 
 from models import TrainingRecord
 from record_store import write_json
+from scenario_quality_analysis import ScenarioQualityAnalyzer, analyze_scenario
+from scenario_quality_prompts import PROMPT_VERSION
 from scenario_quality_scoring import score_judgments
 
 
 RESULTS_DIR = Path(__file__).resolve().parent / "data" / "scenario-quality"
 RULE_VERSION = "scenario-quality-v1-draft"
+ANALYSIS_RULE_VERSION = "scenario-quality-v2-cr"
 TRANSCRIPT_ISSUES = {"unknown_speaker", "transcript_missing", "caller_transcript_missing"}
 
 
@@ -86,8 +90,10 @@ def source_input_hash(record: TrainingRecord, rule_version: str) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
-def save_result(directory: Path, record: TrainingRecord, result: dict, started_at: str) -> dict:
+def save_result(directory: Path, record: TrainingRecord, result: dict, started_at: str, *,
+                judgment_source: str = "mock", model: str | None = None) -> dict:
     evaluation_id = str(uuid4())
+    rule_version = ANALYSIS_RULE_VERSION if model is not None else RULE_VERSION
     document = {
         **result,
         "resultSchemaVersion": 1,
@@ -97,12 +103,12 @@ def save_result(directory: Path, record: TrainingRecord, result: dict, started_a
             "schemaVersion": record.schemaVersion,
             "scenario": record.scenario.model_dump(),
             "rfRuleVersion": record.evaluation.ruleVersion,
-            "inputHash": source_input_hash(record, RULE_VERSION),
+            "inputHash": source_input_hash(record, rule_version),
         },
-        "ruleVersion": RULE_VERSION,
-        "judgmentSource": "mock",
-        "model": None,
-        "promptVersion": None,
+        "ruleVersion": rule_version,
+        "judgmentSource": judgment_source,
+        "model": model,
+        "promptVersion": PROMPT_VERSION if model is not None else None,
         "startedAt": started_at,
         "completedAt": datetime.now(timezone.utc).isoformat(),
     }
@@ -111,17 +117,19 @@ def save_result(directory: Path, record: TrainingRecord, result: dict, started_a
     return {**document, "resultPath": str(path.resolve())}
 
 
-def evaluate_selected(record: TrainingRecord, judgments_path: Path | None) -> dict:
+def evaluate_selected(record: TrainingRecord, judgments_path: Path | None, *,
+                      analyzer: ScenarioQualityAnalyzer | None = None) -> dict:
+    evaluation_requested = judgments_path is not None or analyzer is not None
     try:
         check_transcript(record)
     except QualityInputError as exc:
         code = str(exc)
         if code == "no_targets":
             result = {"status": code, "callerUtteranceCount": 0, "callerTurnSeqs": []}
-            if judgments_path is not None:
+            if evaluation_requested:
                 result.update(score_judgments([], None))
             return result
-        if judgments_path is None:
+        if not evaluation_requested:
             return {"status": code}
         return {"status": "input_incomplete", "code": code, "totalScore": None,
                 "metrics": {k: {"status": "input_incomplete", "score": None} for k in ("C", "R", "N")}}
@@ -129,21 +137,56 @@ def evaluate_selected(record: TrainingRecord, judgments_path: Path | None) -> di
     seqs = caller_turn_seqs(record)
     result = {"status": "record_selected", "trainingId": str(record.trainingId),
               "callerUtteranceCount": len(seqs), "callerTurnSeqs": seqs}
-    if judgments_path is None:
+    if not evaluation_requested:
         return result
-    try:
-        judgments = json.loads(judgments_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError):
-        return {**result, **score_judgments(seqs, None), "code": "unreadable_judgments"}
-    return {**result, **score_judgments(seqs, judgments, source_turns=record.turns)}
+    imported = None
+    unreadable = False
+    if judgments_path is not None:
+        try:
+            imported = json.loads(judgments_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            unreadable = True
+    if analyzer is None:
+        if unreadable:
+            return {**result, **score_judgments(seqs, None), "code": "unreadable_judgments"}
+        return {**result, **score_judgments(seqs, imported, source_turns=record.turns)}
+
+    judgments, analysis = asyncio.run(analyze_scenario(record.turns, seqs, analyzer))
+    if isinstance(imported, dict):
+        judgments["N"] = imported.get("N")
+    result.update(score_judgments(seqs, judgments, source_turns=record.turns))
+    result["analysis"] = analysis
+    n = result["metrics"]["N"]
+    if judgments_path is None:
+        n.update(status="not_evaluated")
+        n.pop("code", None)
+    elif unreadable:
+        n["code"] = "unreadable_judgments"
+    for metric, details in analysis.items():
+        item = result["metrics"][metric]
+        if "code" in details:
+            item.update(code=details["code"], evaluatedCount=None)
+            item.pop("errors", None)
+        elif "errors" in item:
+            failed = {turn["seq"]: turn["code"] for turn in details["turns"] if turn["status"] == "error"}
+            for error in item["errors"]:
+                if error["code"] == "missing_seq" and error["seq"] in failed:
+                    error["code"] = failed[error["seq"]]
+            item["code"] = item["errors"][0]["code"]
+    return result
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="선택한 훈련 기록의 RF 상태와 평가 대상 발언을 확인합니다.")
+    parser = argparse.ArgumentParser(description="RF가 완료된 기록의 시나리오 품질을 사후 평가합니다.")
     parser.add_argument("record", type=Path, help="서버에 저장된 record.json 경로")
-    parser.add_argument("--judgments", type=Path, help="각 판정에 evidence 인용 목록(seq, speaker, quote)을 포함한 C·R·N JSON 경로")
+    parser.add_argument("--analyze", action="store_true", help="설정된 텍스트 모델로 C·R을 판정합니다.")
+    parser.add_argument("--model", help="--analyze에 사용할 모델 이름 (기본값은 SCENARIO_QUALITY_MODEL)")
+    parser.add_argument("--judgments", type=Path,
+                        help="원문 근거가 있는 판정 JSON 경로 (--analyze와 함께 쓰면 N을 읽음)")
     parser.add_argument("--results-dir", type=Path, default=RESULTS_DIR, help="실행별 평가 JSON 저장 폴더")
     args = parser.parse_args()
+    if args.model and not args.analyze:
+        parser.error("--model requires --analyze")
     started_at = datetime.now(timezone.utc).isoformat()
     try:
         raw = json.loads(args.record.read_text(encoding="utf-8"))
@@ -154,15 +197,22 @@ def main() -> int:
     except (OSError, UnicodeError, json.JSONDecodeError):
         print(json.dumps({"status": "unreadable_record"}))
         return 1
-    result = evaluate_selected(record, args.judgments)
-    if args.judgments is not None:
+    analyzer = ScenarioQualityAnalyzer.from_env(args.model) if args.analyze else None
+    result = evaluate_selected(record, args.judgments, analyzer=analyzer)
+    if args.judgments is not None or analyzer is not None:
+        source = "mock"
+        if analyzer is not None:
+            source = "model+file" if args.judgments is not None else "model"
         try:
-            result = save_result(args.results_dir, record, result, started_at)
+            result = save_result(args.results_dir, record, result, started_at, judgment_source=source,
+                                 model=analyzer.model if analyzer is not None else None)
         except (OSError, UnicodeError):
             print(json.dumps({**result, "evaluationStatus": result["status"], "status": "save_failed"}))
             return 1
     print(json.dumps(result))
-    return 0 if result["status"] in {"record_selected", "complete"} else 1
+    cr_complete = (analyzer is not None and args.judgments is None and result["status"] == "partial"
+                   and all(result["metrics"][key]["status"] == "complete" for key in ("C", "R")))
+    return 0 if result["status"] in {"record_selected", "complete"} or cr_complete else 1
 
 
 if __name__ == "__main__":

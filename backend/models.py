@@ -182,9 +182,28 @@ class RecognitionProposal(InputModel):
     kind: RecognitionKind
 
 
+class RiskRequestResponseProposal(Evidence):
+    kind: Literal["refusal", "verification", "acceptance", "disclosure", "fulfillment"]
+
+
+class RiskRequestGroupProposal(InputModel):
+    kind: Literal["information", "action"]
+    occurrences: list[Evidence] = Field(min_length=1, max_length=100)
+    responses: list[RiskRequestResponseProposal] = Field(max_length=2000)
+
+    @model_validator(mode="after")
+    def check_response_kinds(self):
+        if self.kind == "action" and any(response.kind == "disclosure" for response in self.responses):
+            raise ValueError("Disclosure evidence must refer to an information request")
+        if self.kind == "information" and any(response.kind == "fulfillment" for response in self.responses):
+            raise ValueError("Fulfillment evidence must refer to an action request")
+        return self
+
+
 class AnalysisProposal(InputModel):
     redFlagEvents: list[RedFlagProposal] = Field(max_length=2000)
     recognitionExpressions: list[RecognitionProposal] = Field(max_length=2000)
+    riskRequests: list[RiskRequestGroupProposal] = Field(max_length=2000)
 
 
 class RedFlagEvent(InputModel):
@@ -348,6 +367,17 @@ class ResponseBehaviorEvaluation(BaseModel):
     refusalEvaluation: RefusalResult = Field(default_factory=RefusalResult)
 
 
+class ResponseBehaviorCounts(BaseModel):
+    successful: Annotated[StrictInt, Field(ge=0)]
+    total: Annotated[StrictInt, Field(ge=0)]
+
+    @model_validator(mode="after")
+    def check_counts(self):
+        if self.successful > self.total:
+            raise ValueError("Successful responses cannot exceed risk requests")
+        return self
+
+
 class Evaluation(BaseModel):
     status: Literal["not_started", "processing", "complete", "input_incomplete", "not_configured", "error"] = "not_started"
     scoreStatus: Literal["pending", "scored", "no_targets", "unavailable"] = "pending"
@@ -362,6 +392,7 @@ class Evaluation(BaseModel):
     maxScore: Literal[40] = 40
     score: Annotated[FiniteFloat, Field(ge=0, le=40)] | None = None
     responseBehaviorScore: Annotated[float, Field(ge=0, le=60)] | None = None
+    responseBehaviorCounts: ResponseBehaviorCounts | None = None
     totalScore: Annotated[float, Field(ge=0, le=100)] | None = None
     responseBehavior: ResponseBehaviorEvaluation | None = None
     totalSegments: Milliseconds | None = None

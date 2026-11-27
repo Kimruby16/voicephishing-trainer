@@ -31,13 +31,18 @@ export function toResult(id: string, record: TrainingRecord): TrainingResult {
       ? 'scored'
       : evaluation?.status === 'complete' && evaluation.scoreStatus === 'no_targets'
         ? 'no_targets'
-        : 'unavailable'
+        : evaluation?.status === 'complete' && evaluation.responseBehaviorCounts?.total === 0
+          ? 'no_behavior_targets'
+          : 'unavailable'
   return {
     id,
     scenarioId: record.scenario.scenarioId,
     status,
     redFlags,
     score: evaluation?.totalScore ?? null,
+    detectionScore: evaluation?.score ?? null,
+    responseBehaviorScore: evaluation?.responseBehaviorScore ?? null,
+    responseBehaviorCounts: evaluation?.responseBehaviorCounts ?? null,
     startedAt: record.call.startedAt,
     endedAt: record.call.endedAt,
   }

@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import pytest
 
-from evaluation import EvaluationFailure, manual_hangup_response_score, validate_and_score
+from evaluation import EvaluationFailure, validate_and_score
 from models import TrainingRecord
 from record_store import RecordStore, build_record, read_json, write_json
 from settings import CALLER, SCENARIO, Settings
@@ -14,6 +14,7 @@ from settings import CALLER, SCENARIO, Settings
 
 def assert_unknown_counts(evaluation):
     assert all(evaluation[key] is None for key in ("totalSegments", "foundSegments", "falsePositiveCount"))
+    assert evaluation["responseBehaviorCounts"] is None
 
 
 def sample():
@@ -37,11 +38,20 @@ def proposal():
         {"rfCode": "RF25", "countAtSeq": 1, "occurrenceSeqs": [1], "evidence": [{"seq": 1, "quote": "신분증 사진과 OTP를 보내주세요."}]},
         {"rfCode": "RF18", "countAtSeq": 3, "occurrenceSeqs": [3], "evidence": [{"seq": 3, "quote": "지정 계좌로 송금하세요."}]}],
         "recognitionExpressions": [{"seq": 2, "quote": "신분증은 못 보내요.", "kind": "refusal"},
-                                   {"seq": 4, "quote": "공식 번호로 확인할게요.", "kind": "verification"}]}
+                                   {"seq": 4, "quote": "공식 번호로 확인할게요.", "kind": "verification"}],
+        "riskRequests": []}
+
+
+def risk_request(occurrences, responses=(), *, kind="information"):
+    return {"kind": kind, "occurrences": [{"seq": seq, "quote": quote} for seq, quote in occurrences],
+            "responses": [{"seq": seq, "quote": quote, "kind": kind} for seq, quote, kind in responses]}
 
 
 def test_button_speech_duplicates_two_targets_and_preserves_original():
     record, output = sample(), proposal()
+    output["riskRequests"] = [risk_request([(1, "신분증 사진")]),
+                              risk_request([(1, "OTP를 보내주세요.")]),
+                              risk_request([(3, "지정 계좌로 송금하세요.")], kind="action")]
     record["buttonPressEvents"] = [{"eventId": "P1", "pressedAtMs": 1000}, {"eventId": "P2", "pressedAtMs": 8500}]
     before = copy.deepcopy(record)
     events, result = validate_and_score(record, output)
@@ -49,6 +59,7 @@ def test_button_speech_duplicates_two_targets_and_preserves_original():
     assert [event["eventId"] for event in events] == ["rf-1", "rf-2"]
     assert result["score"] == 40
     assert result["totalScore"] == 100 and result["responseBehaviorScore"] == 60
+    assert result["responseBehaviorCounts"] == {"successful": 3, "total": 3}
     assert result["totalSegments"] == result["foundSegments"] == 2
     assert [event["outcome"] for event in result["recognitionEvents"]] == ["found", "duplicate", "found", "false_positive"]
     assert result["falsePositiveCount"] == 1
@@ -101,7 +112,8 @@ def repeated_action():
     record["turns"][1].update(startMs=2500, endMs=14000, text="안내 내용을 확인하고 있습니다. 잠시만 기다려주세요.")
     record["turns"][2].update(startMs=15000, endMs=17000, text="OTP를 보내주세요.")
     output = {"redFlagEvents": [{"rfCode": "RF25", "countAtSeq": 1, "occurrenceSeqs": [1, 3],
-        "evidence": [{"seq": seq, "quote": "OTP를 보내주세요."} for seq in (1, 3)]}], "recognitionExpressions": []}
+        "evidence": [{"seq": seq, "quote": "OTP를 보내주세요."} for seq in (1, 3)]}],
+        "recognitionExpressions": [], "riskRequests": []}
     return record, output
 
 
@@ -289,7 +301,7 @@ def test_condition_completed_after_trainee_turn_counts_at_completion():
     record["turns"][2]["text"] = "저한테 보내주세요."
     output = {"redFlagEvents": [{"rfCode": "RF25", "countAtSeq": 3, "occurrenceSeqs": [3],
         "evidence": [{"seq": 1, "quote": "신분증 사진을"}, {"seq": 3, "quote": "저한테 보내주세요."}]}],
-        "recognitionExpressions": []}
+        "recognitionExpressions": [], "riskRequests": []}
     events, result = validate_and_score(record, output)
     assert events[0]["countAtSeq"] == 3
     assert result["missedSeqs"] == [3]
@@ -304,19 +316,20 @@ def test_same_code_distinct_actions_remain_distinct_and_exact_duplicate_deduplic
     assert result["totalSegments"] == 2
 
 
-@pytest.mark.parametrize(("end_reason", "response_score"), [("completed", 0), ("trainee_hangup", 60)])
-def test_no_targets_is_completed_and_unscored_with_false_positives(end_reason, response_score):
+@pytest.mark.parametrize("end_reason", ["completed", "trainee_hangup"])
+def test_no_targets_is_completed_and_unscored_with_false_positives(end_reason):
     record = sample()
     record["call"]["endReason"] = end_reason
     record["turns"] = record["turns"][:1]
     record["turns"][0]["text"] = "안녕하세요."
     record["buttonPressEvents"] = [{"eventId": "P1", "pressedAtMs": 1}]
-    events, result = validate_and_score(record, {"redFlagEvents": [], "recognitionExpressions": []})
+    events, result = validate_and_score(record, {"redFlagEvents": [], "recognitionExpressions": [], "riskRequests": []})
     assert events == []
     assert result["status"] == "complete"
     assert result["scoreStatus"] == "no_targets"
     assert result["score"] is None
-    assert result["responseBehaviorScore"] == response_score
+    assert result["responseBehaviorScore"] is None
+    assert result["responseBehaviorCounts"] == {"successful": 0, "total": 0}
     assert result["totalScore"] is None
     assert result["totalSegments"] == result["foundSegments"] == 0
     assert result["falsePositiveCount"] == 1
@@ -328,7 +341,7 @@ def test_specific_court_mail_check_replaces_same_general_action_only():
     record["turns"][0]["text"] = "법원 등기 반송됐으니 사건조회 화면을 확인하세요. 제 신분증도 확인하세요."
     output = {"redFlagEvents": [
         {"rfCode": code, "countAtSeq": 1, "occurrenceSeqs": [1], "evidence": [{"seq": 1, "quote": "사건조회 화면을 확인하세요."}]}
-        for code in ("RF02", "RF27")], "recognitionExpressions": []}
+        for code in ("RF02", "RF27")], "recognitionExpressions": [], "riskRequests": []}
     output["redFlagEvents"].append({"rfCode": "RF02", "countAtSeq": 1, "occurrenceSeqs": [1],
         "evidence": [{"seq": 1, "quote": "제 신분증도 확인하세요."}]})
     events, result = validate_and_score(record, output)
@@ -349,43 +362,185 @@ def test_score_is_rounded_to_one_decimal_without_false_positive_penalty():
     assert result["falsePositiveCount"] == 1
 
 
-@pytest.mark.parametrize("kind,score", [(None, 0), ("suspicion", 30), ("refusal", 60),
-                                       ("verification", 60), ("termination", 60)])
-def test_behavior_uses_one_safe_action_without_a_second_proposal(kind, score):
+@pytest.mark.parametrize("kind,suspicious,score", [
+    (None, False, 0), (None, True, 0), ("refusal", False, 20), ("refusal", True, 20),
+    ("verification", False, 20), ("termination", False, 0),
+])
+def test_behavior_counts_only_safe_responses_to_distinct_requests(kind, suspicious, score):
     record, output = sample(), proposal()
     record["call"]["endReason"] = "completed"
     action_quotes = {"refusal": "신분증은 못 보내요.", "verification": "공식 번호로 확인할게요.",
                      "termination": "이 통화는 끊을게요."}
-    record["turns"][1]["text"] = f"보이스피싱 같아요. {action_quotes.get(kind, '')}".strip()
-    output["recognitionExpressions"] = []
+    expressions = []
+    if suspicious:
+        expressions.append({"seq": 2, "quote": "보이스피싱 같아요.", "kind": "suspicion"})
     if kind is not None:
-        output["recognitionExpressions"].append({"seq": 2, "quote": "보이스피싱 같아요.", "kind": "suspicion"})
-        if kind != "suspicion":
-            output["recognitionExpressions"].append({"seq": 2, "quote": action_quotes[kind], "kind": kind})
+        expressions.append({"seq": 2, "quote": action_quotes[kind], "kind": kind})
+    record["turns"][1]["text"] = " ".join(item["quote"] for item in expressions) or "네."
+    output["recognitionExpressions"] = expressions
+    responses = [(2, action_quotes[kind], kind)] if kind in ("refusal", "verification") else []
+    output["riskRequests"] = [risk_request([(1, "신분증 사진")], responses),
+                              risk_request([(1, "OTP를 보내주세요.")]),
+                              risk_request([(3, "지정 계좌로 송금하세요.")], kind="action")]
     _, result = validate_and_score(record, output)
-    assert len(result["recognitionEvents"]) == int(kind is not None)
+    assert len(result["recognitionEvents"]) == int(bool(expressions))
     assert result["responseBehaviorScore"] == score
-    assert result["totalScore"] == score + (20 if kind else 0)
+    assert result["totalScore"] == score + (20 if expressions else 0)
 
 
-@pytest.mark.parametrize("reason,score", [("trainee_hangup", 60), ("completed", 0)])
+@pytest.mark.parametrize("at_ms,score", [(4500, 30), (7999, 30), (8000, 0), (8500, 0)])
+def test_refusal_window_ends_at_next_actual_risk_request(at_ms, score):
+    record, output = sample(), proposal()
+    record["call"]["endReason"] = "completed"
+    record["turns"][0]["text"] = "신분증 사진을 보내주세요."
+    record["turns"][1].update(startMs=at_ms, endMs=at_ms + 500)
+    record["turns"][2]["text"] = "저는 검사입니다."
+    record["turns"][4]["text"] = "지정 계좌로 송금하세요."
+    output["redFlagEvents"][0]["evidence"][0]["quote"] = record["turns"][0]["text"]
+    output["redFlagEvents"][1].update(countAtSeq=5, occurrenceSeqs=[5],
+                                     evidence=[{"seq": 5, "quote": "지정 계좌로 송금하세요."}])
+    output["redFlagEvents"].append({"rfCode": "RF01", "countAtSeq": 3, "occurrenceSeqs": [3],
+                                    "evidence": [{"seq": 3, "quote": "저는 검사입니다."}]})
+    output["recognitionExpressions"] = []
+    output["riskRequests"] = [risk_request([(1, "신분증 사진")], [(2, "신분증은 못 보내요.", "refusal")]),
+                              risk_request([(5, "지정 계좌로 송금하세요.")], kind="action")]
+    _, result = validate_and_score(record, output)
+    assert result["responseBehaviorScore"] == score
+
+
+@pytest.mark.parametrize("first,second,end_reason,score", [
+    ("refusal", "refusal", "completed", 60),
+    ("refusal", "acceptance", "completed", 0),
+    ("refusal", "disclosure", "trainee_hangup", 0),
+    ("acceptance", "disclosure", "trainee_hangup", 0),
+    ("disclosure", "refusal", "completed", 0),
+    ("acceptance", "refusal", "completed", 60),
+])
+def test_repeated_request_counts_once_and_later_acceptance_cancels_refusal(first, second, end_reason, score):
+    record, output = repeated_action()
+    record["call"]["endReason"] = end_reason
+    quotes = {"refusal": "OTP는 못 알려드려요.", "acceptance": "OTP는 알려드릴게요.",
+              "disclosure": "OTP는 테스트용 값이에요."}
+    record["turns"][1]["text"] = quotes[first]
+    record["turns"][2]["text"] = "문자 인증번호를 알려주세요."
+    record["turns"].append({"seq": 4, "speaker": "trainee", "startMs": 17500, "endMs": 18500, "text": quotes[second]})
+    output["redFlagEvents"][0]["evidence"][1]["quote"] = record["turns"][2]["text"]
+    occurrences = [(1, "OTP를 보내주세요."), (3, "문자 인증번호를 알려주세요.")]
+    output["riskRequests"] = [risk_request(occurrences, [(2, quotes[first], first), (4, quotes[second], second)])]
+    output["riskRequests"].append(risk_request(list(reversed(occurrences)), [(4, quotes[second], second)]))
+    _, result = validate_and_score(record, output)
+    assert result["responseBehaviorScore"] == score
+    assert result["responseBehaviorCounts"]["total"] == 1
+
+
+@pytest.mark.parametrize("end_reason,suspicious,score", [
+    ("trainee_hangup", True, 20), ("completed", True, 0), ("completed", False, 0),
+])
+def test_hangup_does_not_rescue_accepted_requests(end_reason, suspicious, score):
+    record, output = sample(), proposal()
+    record["call"]["endReason"] = end_reason
+    record["turns"][1]["text"] = "신분증은 보내드릴게요. OTP는 알려드릴게요."
+    if suspicious:
+        record["turns"][1]["text"] += " 보이스피싱 같아요."
+    output["recognitionExpressions"] = [{"seq": 2, "quote": "보이스피싱 같아요.", "kind": "suspicion"}] if suspicious else []
+    output["riskRequests"] = [risk_request([(1, "신분증 사진")], [(2, "신분증은 보내드릴게요.", "acceptance")]),
+                              risk_request([(1, "OTP를 보내주세요.")], [(2, "OTP는 알려드릴게요.", "acceptance")]),
+                              risk_request([(3, "지정 계좌로 송금하세요.")], kind="action")]
+    _, result = validate_and_score(record, output)
+    assert result["responseBehaviorScore"] == score
+
+
+@pytest.mark.parametrize("action_kind,action_quote", [("acceptance", "송금할게요."), ("fulfillment", "송금했어요.")])
+def test_disclosure_and_action_compliance_fail_only_their_requests(action_kind, action_quote):
+    record, output = sample(), proposal()
+    record["turns"][1]["text"] = "신분증 사진은 보내드릴게요. 여기 훈련용 신분증 사진입니다."
+    record["turns"][3]["text"] = action_quote
+    output["recognitionExpressions"] = []
+    identity_request = risk_request([(1, "신분증 사진")], [
+        (2, "신분증 사진은 보내드릴게요.", "acceptance"),
+        (2, "여기 훈련용 신분증 사진입니다.", "disclosure"),
+    ])
+    output["riskRequests"] = [
+        identity_request, copy.deepcopy(identity_request),
+        risk_request([(1, "OTP를 보내주세요.")]),
+        risk_request([(3, "지정 계좌로 송금하세요.")], [(4, action_quote, action_kind)], kind="action"),
+    ]
+    _, result = validate_and_score(record, output)
+    assert result["responseBehaviorScore"] == 20
+    assert result["responseBehaviorCounts"] == {"successful": 1, "total": 3}
+
+
+@pytest.mark.parametrize("kinds", [("refusal", "acceptance"), ("acceptance", "refusal")])
+def test_late_acceptance_cancels_success_but_late_refusal_cannot_restore_it(kinds):
+    record, output = sample(), proposal()
+    record["call"]["endReason"] = "completed"
+    record["turns"][0]["text"] = "신분증 사진을 보내주세요."
+    quotes = {"refusal": "신분증은 못 보내요.", "acceptance": "신분증은 보내드릴게요."}
+    first, second = kinds
+    record["turns"][1]["text"] = quotes[first]
+    record["turns"][3]["text"] = quotes[second]
+    output["redFlagEvents"][0]["evidence"][0]["quote"] = record["turns"][0]["text"]
+    output["recognitionExpressions"] = []
+    output["riskRequests"] = [
+        risk_request([(1, "신분증 사진")], [
+            (2, quotes[first], first), (4, quotes[second], second)]),
+        risk_request([(3, "지정 계좌로 송금하세요.")], kind="action"),
+    ]
+    _, result = validate_and_score(record, output)
+    assert result["responseBehaviorScore"] == 0
+
+
+def test_suspicion_alone_does_not_create_behavior_targets():
+    record, output = sample(), proposal()
+    record["call"]["endReason"] = "completed"
+    record["turns"] = record["turns"][:2]
+    record["turns"][0]["text"] = "안녕하세요."
+    record["turns"][1]["text"] = "보이스피싱 같아요."
+    output.update(redFlagEvents=[], recognitionExpressions=[{"seq": 2, "quote": "보이스피싱 같아요.", "kind": "suspicion"}])
+    _, result = validate_and_score(record, output)
+    assert result["score"] is result["totalScore"] is None
+    assert result["responseBehaviorScore"] is None
+
+
+@pytest.mark.parametrize("occurrence,response", [
+    ((5, "오후 2시에 다시 통화할까요?"), None),
+    ((1, "원문에 없는 요구"), None),
+    ((1, "신분증 사진"), (3, "지정 계좌로 송금하세요.", "acceptance")),
+    ((3, "지정 계좌로 송금하세요."), (2, "신분증은 못 보내요.", "refusal")),
+])
+def test_risk_request_and_response_require_valid_confirmed_evidence(occurrence, response):
+    output = proposal()
+    output["riskRequests"] = [risk_request([occurrence], [response] if response else [])]
+    with pytest.raises(EvaluationFailure) as failure:
+        validate_and_score(sample(), output)
+    assert failure.value.code == "evaluation_invalid_evidence"
+
+
+@pytest.mark.parametrize("reason,score", [("trainee_hangup", 60), ("completed", 0), ("interrupted", 0)])
 @pytest.mark.parametrize("button, detection_score", [(False, 0), (True, 20)])
-def test_manual_hangup_after_caller_turn_is_a_safe_action(reason, score, button, detection_score):
+def test_only_manual_hangup_resolves_all_preceding_unanswered_requests(reason, score, button, detection_score):
     record, output = sample(), proposal()
     record["call"]["endReason"] = reason
     record["buttonPressEvents"] = [{"eventId": "P1", "pressedAtMs": 1000}] if button else []
     output["recognitionExpressions"] = []
+    output["riskRequests"] = [risk_request([(1, "신분증 사진")]),
+                              risk_request([(3, "지정 계좌로 송금하세요.")], kind="action")]
     _, result = validate_and_score(record, output)
     assert result["score"] == detection_score
     assert result["responseBehaviorScore"] == score
     assert result["totalScore"] == detection_score + score
 
 
-@pytest.mark.parametrize("change", [{"text": " "}, {"endMs": None}, {"startMs": 30001, "endMs": 31000}])
-def test_manual_hangup_requires_a_recorded_caller_turn_in_the_call(change):
-    record = sample()
-    record["turns"] = [record["turns"][0] | change]
-    assert manual_hangup_response_score(record) is None
+def test_confirmed_threat_without_request_preserves_detection_but_has_no_behavior_score():
+    record, output = sample(), proposal()
+    record["turns"][0]["text"] = "저는 검사입니다."
+    output["redFlagEvents"] = [{"rfCode": "RF01", "countAtSeq": 1, "occurrenceSeqs": [1],
+                               "evidence": [{"seq": 1, "quote": "저는 검사입니다."}]}]
+    _, result = validate_and_score(record, output)
+    assert result["scoreStatus"] == "scored"
+    assert result["score"] == 40
+    assert result["responseBehaviorScore"] is result["totalScore"] is None
+    assert result["responseBehaviorCounts"] == {"successful": 0, "total": 0}
 
 
 @pytest.mark.parametrize("change", [
@@ -398,6 +553,9 @@ def test_manual_hangup_requires_a_recorded_caller_turn_in_the_call(change):
     lambda p: p["redFlagEvents"][0].update(evidence=[{"seq": 2, "quote": "신분증은 못 보내요."}]),
     lambda p: p["recognitionExpressions"][0].update(seq=1, quote="OTP"),
     lambda p: p["recognitionExpressions"][0].update(quote="원문에 없는 말"),
+    lambda p: p.pop("riskRequests"),
+    lambda p: p["riskRequests"].append(risk_request([(3, "지정 계좌로 송금하세요.")],
+        [(4, "공식 번호로 확인할게요.", "disclosure")], kind="action")),
     lambda p: p.update(score=40),
 ])
 def test_bad_model_result_rejected_as_a_whole(change):
@@ -450,6 +608,7 @@ def test_durable_evaluation_preserves_transcript_is_idempotent_and_retry_replace
         analyzer = Analyzer(error=TimeoutError())
         store = RecordStore(Settings(data_dir=tmp_path), analyzer=analyzer)
         record = sample()
+        record["evaluation"]["responseBehaviorScore"] = 60  # A provisional score saved by an older release.
         training_id = record["trainingId"]
         path = store.directory(training_id) / "record.json"
         write_json(path, record)
@@ -460,7 +619,7 @@ def test_durable_evaluation_preserves_transcript_is_idempotent_and_retry_replace
             assert failed["turns"] == record["turns"]
             assert failed["evaluation"]["code"] == "evaluation_timeout"
             assert failed["evaluation"]["score"] is None
-            assert failed["evaluation"]["responseBehaviorScore"] == 60
+            assert failed["evaluation"]["responseBehaviorScore"] is None
             assert failed["evaluation"]["totalScore"] is None
             assert_unknown_counts(failed["evaluation"])
             assert analyzer.calls == 1
@@ -603,7 +762,7 @@ def test_input_incomplete_skips_provider_and_provider_errors_are_sanitized(tmp_p
             await store.evaluation_tasks[training_id]
             evaluation = read_json(path)["evaluation"]
             assert evaluation["status"] == "input_incomplete"
-            assert evaluation["responseBehaviorScore"] == 60
+            assert evaluation["responseBehaviorScore"] is None
             assert_unknown_counts(evaluation)
             assert analyzer.calls == 0
             record["capture"]["issues"] = []

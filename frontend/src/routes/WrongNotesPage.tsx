@@ -36,7 +36,7 @@ function WrongNotesPage() {
                 {results.length - index}회차 · {formatDate(result.endedAt)}
               </span>
               <span className={page.itemTitle}>
-                {result.status === 'scored' ? (
+                {result.status === 'scored' || result.status === 'no_behavior_targets' ? (
                   <>
                     {total}개 중 <em>{found}개</em> 찾았어요
                   </>

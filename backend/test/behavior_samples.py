@@ -11,7 +11,8 @@ def record_with(turns, rf_specs, recognized=()):
     lookup = {turn["seq"]: turn for turn in record["turns"]}
     proposal = {"redFlagEvents": [{"rfCode": code, "countAtSeq": occurrences[0], "occurrenceSeqs": occurrences,
         "evidence": [{"seq": seq, "quote": lookup[seq]["text"]} for seq in occurrences]} for code, occurrences in rf_specs],
-        "recognitionExpressions": [{"seq": seq, "quote": lookup[seq]["text"], "kind": "refusal"} for seq in recognized]}
+        "recognitionExpressions": [{"seq": seq, "quote": lookup[seq]["text"], "kind": "refusal"} for seq in recognized],
+        "riskRequests": []}
     record["redFlagEvents"], record["evaluation"] = validate_and_score(record, proposal)
     return record
 

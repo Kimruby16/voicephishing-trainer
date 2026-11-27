@@ -50,7 +50,16 @@ function TrainingResultView({ result, onNext, onRetry }: TrainingResultViewProps
               <br />
               <em>수상한 말이 없었어요</em>
             </h1>
-            <p className={styles.noticeSub}>그래서 이번에는 점수를 매기지 않았어요</p>
+            <p className={styles.noticeSub}>
+              {result.responseBehaviorCounts?.total === 0 ? '탐지·대응행동·총점 미산정' : '탐지 점수와 총점 미산정'}
+            </p>
+          </>
+        )}
+        {result.status === 'no_behavior_targets' && (
+          <>
+            <h1 className={styles.notice}>이번 통화에는 <em>위험한 요구가 없었어요</em></h1>
+            <p className={styles.noticeSub}>대응행동과 총점 미산정</p>
+            <p className={styles.noticeSub}>수상한 말 찾기 {result.detectionScore} / 40점</p>
           </>
         )}
         {result.status === 'unavailable' && (
@@ -64,6 +73,12 @@ function TrainingResultView({ result, onNext, onRetry }: TrainingResultViewProps
               {onRetry ? '잠시 문제가 생겼어요. 다시 평가해 볼 수 있어요' : '통화 기록에 문제가 있어 점수를 매기지 못했어요'}
             </p>
           </>
+        )}
+        {result.responseBehaviorScore != null && (
+          <p className={styles.noticeSub}>
+            대응행동 {result.responseBehaviorScore} / 60점
+            {result.responseBehaviorCounts && ` · ${result.responseBehaviorCounts.total}개 중 ${result.responseBehaviorCounts.successful}개 안전 대응`}
+          </p>
         )}
       </div>
 

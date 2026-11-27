@@ -10,7 +10,7 @@ class TurnCitation(Evidence):
     speaker: str
 
 
-def _check_citations(metric: str, seq: int, raw: object, turns: dict[int, Turn]) -> list[dict]:
+def verify_citations(metric: str, seq: int, raw: object, turns: dict[int, Turn]) -> list[dict]:
     if not isinstance(raw, list) or not raw:
         raise ValueError("missing_evidence")
     citations = []
@@ -81,17 +81,18 @@ def _metric(metric: str, targets: set[int], rows: object, turns: dict[int, Turn]
             continue
         if turns is not None:
             try:
-                verified[seq] = _check_citations(metric, seq, row.get("evidence"), turns)
+                evidence = verify_citations(metric, seq, row.get("evidence"), turns)
             except ValueError as error:
                 errors.append({"seq": seq, "code": str(error)})
                 continue
+            verified[seq] = {"seq": seq, field: value, "evidence": evidence}
+            if isinstance(row.get("reason"), str) and row["reason"].strip():
+                verified[seq]["reason"] = row["reason"]
         values[seq] = value
 
     result["evaluatedCount"] = len(values)
     if turns is not None:
-        result["verifiedEvidence"] = [
-            {"seq": seq, field: values[seq], "evidence": refs} for seq, refs in sorted(verified.items())
-        ]
+        result["verifiedEvidence"] = [verified[seq] for seq in sorted(verified)]
     errors.extend({"seq": seq, "code": "missing_seq"} for seq in sorted(targets - seen))
     if errors:
         return {**result, "code": errors[0]["code"], "errors": errors}, None
