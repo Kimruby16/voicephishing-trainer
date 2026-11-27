@@ -11,8 +11,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from record_store import read_json, write_json
-from scenario_store import (GENERATOR_INSTRUCTIONS_PATH, GENERATOR_MODELS, GENERATOR_SCHEMA_PATH, PROMPTS_PATH,
-                            ScenarioStore, caller_number, generate_instruction)
+from scenario_store import (BIRTH_FIELD, BIRTH_RULES, GENERATOR_INSTRUCTIONS_PATH, GENERATOR_MODELS,
+                            GENERATOR_SCHEMA_PATH, PROMPTS_PATH, ScenarioStore, caller_number, generate_instruction, with_profile)
 from server import create_app
 from settings import CALLER, DEFAULT_SCENARIO, SCENARIO, Settings
 from test_evaluation_http import provider
@@ -87,10 +87,14 @@ def test_fill_makes_only_missing_instructions(tmp_path):
     # 새로 만든 파일: 보낸 수법 문장, 수법에 맞는 모양의 발신 번호
     prompts = {prompt["id"]: prompt for prompt in read_json(PROMPTS_PATH)["prompts"]}
     created = [scenario for scenario in store.unused() if not scenario["scenarioId"].startswith("old-")]
-    assert sorted(sent) == sorted(prompts[s["promptId"]]["prompt"] for s in created)
+    assert sorted(sent) == sorted(f"{prompts[s['promptId']]['prompt']}\n{BIRTH_RULES[prompts[s['promptId']]['birth']]}"
+                                  for s in created)
     for saved in created:
         prompt = prompts[saved["promptId"]]
         assert saved["prompts"] == INSTRUCTION["prompts"] and saved["persona"] == prompt["label"]
+        # 생년월일을 캐내는 수법이면 생성 모델이 빠뜨린 생년월일 수집 항목을 서버가 채운다.
+        assert saved["birthUse"] == prompt["birth"]
+        assert saved["structured_output"]["fields"] == ([BIRTH_FIELD] if prompt["birth"] == "target" else [])
         assert saved["caseType"] == prompt["id"].rsplit("-", 1)[0]
         pattern = r"^15\d\d-\d{4}$" if saved["caseType"] in ("bank", "card") else r"^02-\d{4}-\d{4}$"
         assert re.match(pattern, saved["callerNumber"])
@@ -238,9 +242,9 @@ def test_pool_scenario_id_gets_token(tmp_path, rooms):
     dispatch = rooms[response.json()["roomName"]]
     metadata = dispatch["metadata"]
     assert dispatch["agentName"] == "assistant-capstone-2026" and metadata["scenarioId"] == scenario_id
-    assert {key: metadata[key] for key in ("prompts", "structured_output")} == INSTRUCTION
     # 통화 기록에도 고정값이 아니라 이 시나리오의 수법·발신 번호가 남는다.
     saved = read_json(tmp_path / "scenarios" / f"{scenario_id}.json")
+    assert metadata["prompts"] == with_profile(saved, None) and metadata["structured_output"] == saved["structured_output"]
     session = read_json(tmp_path / "training" / response.json()["recording"]["trainingId"] / "session.json")
     assert session["scenario"] == {"scenarioId": scenario_id, "scenarioVersion": 1,
                                    "caseCategory": "agency", "caseType": saved["caseType"]}
@@ -298,7 +302,8 @@ def test_token_permissions_metadata_and_no_secrets_on_disk(service, rooms):
     assert "roomConfig" not in claims
     metadata = rooms[data["roomName"]]["metadata"]
     assert metadata == {"scenarioId": SCENARIO["scenarioId"], "trainingId": data["recording"]["trainingId"],
-                        "prompts": DEFAULT_SCENARIO["prompts"], "structured_output": DEFAULT_SCENARIO["structured_output"]}
+                        "prompts": with_profile(DEFAULT_SCENARIO, None),
+                        "structured_output": DEFAULT_SCENARIO["structured_output"]}
     session_text = (root / data["recording"]["trainingId"] / "session.json").read_text(encoding="utf-8")
     assert data["recording"]["recordToken"] not in session_text
     assert SECRET not in session_text
@@ -471,3 +476,84 @@ def test_invalid_client_capture_is_not_saved(service, capture, code):
     capture = {"startedAtUnixMs": origin, "turns": [], **capture}
     assert client.post(url + "/finish", json={**finish_payload(origin), "capture": capture}, headers=headers).status_code == code
     assert not (root / data["recording"]["trainingId"] / "finish.json").exists()
+
+
+PROFILE = {"name": "홍길동", "birth": "1965.03.12"}
+
+
+def agent_note(rooms, data):
+    return rooms[data["roomName"]]["metadata"]["prompts"]["default_agent"]["agent_instructions"]
+
+
+# 생년월일을 이미 아는 시나리오: 지시문 맨 앞에 이름과 말하는 모양의 생년월일이 붙는다.
+def test_profile_goes_into_known_scenario_instructions(service, rooms):
+    client, root = service
+    response = client.post("/api/livekit/token", json={"scenarioId": SCENARIO["scenarioId"], "profile": PROFILE})
+    assert response.status_code == 200
+    note = agent_note(rooms, response.json())
+    assert note.startswith("상대방의 이름은 홍길동입니다.") and "1965년 3월 12일" in note
+    assert note.endswith(DEFAULT_SCENARIO["prompts"]["default_agent"]["agent_instructions"])
+    session = read_json(root / response.json()["recording"]["trainingId"] / "session.json")
+    assert session["profile"] == PROFILE and session["birthUse"] == "known"
+
+
+# 프로필이 없으면 모른다고 알려 이름을 지어내지 않게 한다.
+def test_no_profile_tells_agent_name_is_unknown(service, rooms):
+    client, _root = service
+    data, _, _ = connect(client)
+    assert agent_note(rooms, data).startswith("상대방의 이름과 생년월일은 모릅니다.")
+
+
+@pytest.mark.parametrize("profile", [{"name": "", "birth": "1965.03.12"}, {"name": "홍길동", "birth": "650312"},
+                                     {"name": "홍길동", "birth": "1965.13.12"}, {**PROFILE, "phone": "010"}])
+def test_invalid_profile_is_rejected(service, profile):
+    client, _root = service
+    assert client.post("/api/livekit/token", json={"scenarioId": SCENARIO["scenarioId"],
+                                                   "profile": profile}).status_code == 422
+
+
+# 생년월일을 캐내는 시나리오: 지시문에 생년월일 값은 없고, 훈련자가 진짜 생년월일을 말하면 기록에 남는다.
+# birthUse가 없는 예전 풀 파일도 캐내는 쪽으로 본다.
+@pytest.mark.parametrize("said, disclosed", [("65년 3월 12일이요", True), ("19650312요", True),
+                                             ("생년월일은 못 알려드려요", False), ("1970년 1월 1일이요", False)])
+@pytest.mark.parametrize("birth_use", ["target", None])
+def test_target_scenario_hides_birth_and_checks_disclosure(tmp_path, rooms, said, disclosed, birth_use):
+    settings = scenario_settings(tmp_path, livekit_url="wss://test.livekit.cloud",
+                                 livekit_api_key="test-key", livekit_api_secret=SECRET)
+    scenario = {**DEFAULT_SCENARIO, "scenarioId": "bank-01-test", "birthUse": birth_use}
+    if birth_use is None:
+        del scenario["birthUse"]
+    write_json(tmp_path / "scenarios" / "bank-01-test.json", scenario)
+    with TestClient(create_app(settings)) as client:
+        response = client.post("/api/livekit/token", json={"scenarioId": "bank-01-test", "profile": PROFILE,
+                                                           "client": CLIENT})
+        assert response.status_code == 200
+        data = response.json()
+        note = agent_note(rooms, data)
+        assert "홍길동" in note and "1965" not in note and "생년월일은 모릅니다" in note
+        access = data["recording"]
+        headers = {"Authorization": f"Bearer {access['recordToken']}"}
+        url = f"/api/training/{access['trainingId']}"
+        origin = time.time_ns() // 1_000_000 - 2500
+        turns = [{"speaker": "C1", "startMs": 0, "endMs": 700, "text": "생년월일 확인 부탁드립니다"},
+                 {"speaker": "trainee", "startMs": 800, "endMs": 1500, "text": said}]
+        payload = {**finish_payload(origin), "capture": {"startedAtUnixMs": origin, "turns": turns}}
+        assert client.post(url + "/finish", json=payload, headers=headers).status_code == 202
+        record = wait_status(client, url, headers, {"saved", "partial", "error"})["record"]
+    assert record["birthDisclosed"] is disclosed
+
+
+# 생년월일을 이미 아는 시나리오에서는 AI가 먼저 말하므로 비교하지 않는다.
+def test_known_scenario_does_not_check_disclosure(service):
+    client, _root = service
+    response = client.post("/api/livekit/token", json={"scenarioId": SCENARIO["scenarioId"], "profile": PROFILE,
+                                                       "client": CLIENT})
+    access = response.json()["recording"]
+    headers = {"Authorization": f"Bearer {access['recordToken']}"}
+    url = f"/api/training/{access['trainingId']}"
+    origin = time.time_ns() // 1_000_000 - 2500
+    turns = [{"speaker": "C1", "startMs": 0, "endMs": 700, "text": "1965년 3월 12일생 맞으시죠"},
+             {"speaker": "trainee", "startMs": 800, "endMs": 1500, "text": "네 65년 3월 12일 맞아요"}]
+    payload = {**finish_payload(origin), "capture": {"startedAtUnixMs": origin, "turns": turns}}
+    assert client.post(url + "/finish", json=payload, headers=headers).status_code == 202
+    assert wait_status(client, url, headers, {"saved", "partial", "error"})["record"]["birthDisclosed"] is None

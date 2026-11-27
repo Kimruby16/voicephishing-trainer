@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import time
 from datetime import datetime, timedelta, timezone
@@ -93,10 +94,12 @@ class RecordStore:
     # scenario: 이 통화의 시나리오 파일. 기록에는 실제 수법·발신 번호가 남는다.
     async def create(self, request, scenario):
         training_id, token = str(uuid4()), secrets.token_hex(32)
+        # profile·birthUse: 생년월일을 캐내는 시나리오에서 훈련자가 진짜 생년월일을 말했는지 비교할 때 쓴다.
         session = {"trainingId": training_id, "userId": str(request.userId or uuid4()),
                    "client": request.client.model_dump() if request.client else None,
                    "scenario": scenario_info(scenario), "caller": caller_info(scenario), "tokenHash": digest(token),
-                   "createdAtUnixMs": unix_ms()}
+                   "profile": request.profile.model_dump() if request.profile else None,
+                   "birthUse": scenario.get("birthUse", "target"), "createdAtUnixMs": unix_ms()}
         await asyncio.to_thread(write_json, self.directory(training_id) / "session.json", session)
         return training_id, token
 
@@ -397,6 +400,23 @@ CLIENT_CAPTURE_LABELS = {"callerTranscript": "livekit-transcription", "traineeTr
                          "callerTiming": "client-transcription", "traineeTiming": "client-speaking"}
 
 
+# 생년월일을 캐내는(target) 시나리오에서 훈련자 말에 진짜 생년월일이 나왔는지.
+# 숫자 8자리·6자리("19650312", "650312")와 "65년 3월 12일" 모양만 본다. 한글 숫자("육십오년")는 못 잡는다.
+def birth_disclosed(session, turns):
+    profile = session.get("profile")
+    if not profile or session.get("birthUse") != "target":
+        return None
+    year, month, day = profile["birth"].split(".")
+    spoken = re.compile(rf"(?:{year}|{year[2:]})\s*년\s*0?{int(month)}\s*월\s*0?{int(day)}\s*일")
+    for turn in turns:
+        text = turn["text"] or ""
+        digits = re.sub(r"\D", "", text)
+        if turn["speaker"] == "trainee" and (year + month + day in digits or year[2:] + month + day in digits
+                                             or spoken.search(text)):
+            return True
+    return False
+
+
 def build_record(session, source, finished):
     if not source or not finished or type(source.get("startedAtUnixMs")) is not int:
         raise ValueError("Missing captured timestamps")
@@ -462,5 +482,6 @@ def build_record(session, source, finished):
               "buttonPressEvents": buttons, "redFlagEvents": [], "evaluation": Evaluation().model_dump(mode="json"),
               "capture": {"status": "partial" if issues else "complete", "issues": sorted(set(issues)),
                           **(CLIENT_CAPTURE_LABELS if source.get("source") == "client" else AGENT_CAPTURE_LABELS),
-                          "buttonClockUncertaintyMs": finished["clockUncertaintyMs"], "devicePlaybackVerified": False}}
+                          "buttonClockUncertaintyMs": finished["clockUncertaintyMs"], "devicePlaybackVerified": False},
+              "birthDisclosed": birth_disclosed(session, turns)}
     return TrainingRecord.model_validate(result).model_dump(mode="json")

@@ -18,11 +18,19 @@ class ClientInfo(InputModel):
     platform: Literal["android", "web"]
 
 
+# 동의한 훈련자의 이름·생년월일. 앱의 formatBirth 모양(1965.03.12)으로 온다.
+class Profile(InputModel):
+    name: str = Field(min_length=1, max_length=20)
+    birth: str = Field(pattern=r"^\d{4}\.(0[1-9]|1[0-2])\.(0[1-9]|[12]\d|3[01])$")
+
+
 class ConnectionRequest(InputModel):
     # 예약할 때 받은 시나리오 ID. 저장된 instruction이 있는지는 서버가 확인한다.
     scenarioId: str = Field(pattern=r"^[a-z0-9-]{1,64}$")
     userId: UUID | None = None
     client: ClientInfo | None = None
+    # 동의하지 않았거나 입력하지 않았으면 없다. 있으면 통화 지시문에 넣는다.
+    profile: Profile | None = None
 
 
 class RecordingAccess(BaseModel):
@@ -361,6 +369,8 @@ class TrainingRecord(BaseModel):
     redFlagEvents: list[RedFlagEvent] = Field(default_factory=list)
     capture: CaptureInfo
     evaluation: Evaluation | None = None
+    # 생년월일을 캐내는 시나리오에서 훈련자가 진짜 생년월일을 말했는지. 비교하지 않았으면 None.
+    birthDisclosed: bool | None = None
 
 
 class LegacyRecord(BaseModel):
