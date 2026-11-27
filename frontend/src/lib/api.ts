@@ -1,5 +1,6 @@
 import { isDevMode } from './devMode.ts'
 import { isNative } from './native.ts'
+import type { Profile } from './settingsStorage.ts'
 import type { EndReason, TrainingRecord } from '../types/record.ts'
 
 // 백엔드(backend/server.py) 호출 모음. 요청·응답 원본 정의: backend/models.py
@@ -86,13 +87,15 @@ export const getNextScenario = () =>
   request<NextScenario>('/api/scenarios/next', { signal: AbortSignal.timeout(5000) })
 
 // 서버는 scenarioId로 시나리오를 찾아 my-agent에 전달한다.
-export async function requestToken(scenarioId: string) {
+// profile: 동의하고 입력한 이름·생년월일. 있으면 서버가 통화 지시문에 넣는다.
+export async function requestToken(scenarioId: string, profile: Profile | null) {
   const startedAt = Date.now()
   const token = await request<TokenResponse>('/api/livekit/token', {
     method: 'POST',
     body: JSON.stringify({
       scenarioId,
       client: { appVersion: APP_VERSION, buildType: isDevMode() ? 'dev' : 'release', platform: isNative ? 'android' : 'web' },
+      ...(profile ? { profile } : {}),
     }),
   })
   const receivedAt = Date.now()

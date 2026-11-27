@@ -41,8 +41,8 @@ function ConsentSheet({ onAgree, onClose }: ConsentSheetProps) {
               <tr>
                 <th scope="row">수집 목적</th>
                 <td>
-                  훈련 전화에서 상대방이 이용자의 이름과 생년월일을 말하게 하여, 실제 보이스피싱과 같은 상황에서
-                  연습하기 위함
+                  훈련 전화에서 상대방이 이용자의 이름을 부르고 생년월일을 먼저 말하거나 물어보게 하여, 실제
+                  보이스피싱과 같은 상황에서 연습하기 위함
                 </td>
               </tr>
               <tr>
@@ -53,7 +53,9 @@ function ConsentSheet({ onAgree, onClose }: ConsentSheetProps) {
                 <td>
                   <strong className={styles.period}>앱 삭제 또는 설정에서 삭제할 때까지</strong>
                   <br />
-                  <span className={styles.note}>(이 휴대폰에만 보관)</span>
+                  <span className={styles.note}>
+                    (휴대폰에 보관. 통화 내용이 담긴 서버의 훈련 기록은 삭제를 요청하면 파기)
+                  </span>
                 </td>
               </tr>
             </tbody>
@@ -63,8 +65,8 @@ function ConsentSheet({ onAgree, onClose }: ConsentSheetProps) {
             <strong>모든 훈련을 이용할 수 있으며</strong>, 상대방이 이름을 부르지 않는 일반 훈련으로 진행됩니다.
           </p>
           <p className={styles.notice}>
-            훈련 전화를 만들 때 서버를 거쳐 Google(Gemini)에 전달되며, 해외 서버에 일시적으로 저장될 수 있습니다.
-            훈련 기록에는 이름과 생년월일이 가려진 채로 저장됩니다.
+            훈련 전화를 만들 때 서버를 거쳐 Google(Gemini)과 LiveKit에 전달되며, 해외 서버에 일시적으로 저장될 수
+            있습니다. 통화 내용에 이름과 생년월일이 나오면 그대로 서버의 훈련 기록에 저장됩니다.
           </p>
         </div>
 

@@ -52,7 +52,7 @@ export function loadProfileConsent() {
   }
 }
 
-type Profile = { name: string; birth: string }
+export type Profile = { name: string; birth: string }
 
 // 이름·생년월일. 이 휴대폰에만 저장한다.
 export const saveProfile = (profile: Profile) => saveText(PROFILE_KEY, JSON.stringify(profile))
