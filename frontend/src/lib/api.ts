@@ -52,7 +52,8 @@ export type FinishBody = {
   endedAtUnixMs: number
   buttonPressEvents: ButtonPress[]
   clockUncertaintyMs: number
-  capture?: { startedAtUnixMs: number; turns: CaptureTurn[] }
+  // collectedPda: 통화 중 상대방이 받아 낸 PDA 코드(값은 보내지 않는다). 하나도 없으면 생략한다.
+  capture?: { startedAtUnixMs: number; turns: CaptureTurn[]; collectedPda?: string[] }
 }
 
 export type RecordStatus = {

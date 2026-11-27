@@ -86,16 +86,17 @@ function SettingsPage() {
             </span>
           </ListItem>
           {consented && (
-            <>
-              <ListItem onClick={() => setConsentOpen(true)} leading={<ItemIcon src="/assets/icons/settings-consent.svg" />}>
-                <span className={page.itemTitle}>동의 내용 다시 보기</span>
-                <span className={page.itemSub}>개인정보 수집·이용 동의</span>
-              </ListItem>
-              <ListItem onClick={() => setDeleteOpen(true)} leading={<ItemIcon src="/assets/icons/settings-delete.svg" />}>
-                <span className={page.itemTitle}>내 정보 지우기</span>
-                <span className={page.itemSub}>맞춤 훈련을 그만할 때</span>
-              </ListItem>
-            </>
+            <ListItem onClick={() => setConsentOpen(true)} leading={<ItemIcon src="/assets/icons/settings-consent.svg" />}>
+              <span className={page.itemTitle}>동의 내용 다시 보기</span>
+              <span className={page.itemSub}>개인정보 수집·이용 동의</span>
+            </ListItem>
+          )}
+          {/* 이전 동의서(v1)로 저장한 정보는 다시 동의하지 않아도 지울 수 있어야 한다. */}
+          {(consented || loadProfile() !== null) && (
+            <ListItem onClick={() => setDeleteOpen(true)} leading={<ItemIcon src="/assets/icons/settings-delete.svg" />}>
+              <span className={page.itemTitle}>내 정보 지우기</span>
+              <span className={page.itemSub}>맞춤 훈련을 그만할 때</span>
+            </ListItem>
           )}
         </div>
       </section>
@@ -129,7 +130,7 @@ function SettingsPage() {
               내 정보를 <em>지울까요?</em>
             </>
           }
-          description="이름·생년월일과 동의 기록이 지워져요"
+          description="이름·생년월일, 통화에서 알아낸 정보와 동의 기록이 지워져요"
           actions={
             <>
               <Button
