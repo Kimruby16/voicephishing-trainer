@@ -7,7 +7,7 @@ import { loadResults } from '../lib/resultStorage.ts'
 import { loadRandomCall, saveRandomCall } from '../lib/settingsStorage.ts'
 import { requestNotificationPermission } from '../lib/notification.ts'
 import { syncCallSchedule } from '../lib/callSchedule.ts'
-import { getNextScenario } from '../lib/api.ts'
+import { getNextScenario, type NextScenario } from '../lib/api.ts'
 import { DEFAULT_CALLER_NUMBER, DEFAULT_SCENARIO_ID } from '../mocks/scenario.ts'
 import styles from './HomePage.module.scss'
 
@@ -29,6 +29,10 @@ const bubbles = [
   { top: 399, left: 54, size: 11, opacity: 0.54 },
 ]
 
+// 홈 화면이 열릴 때 미리 요청해 둔 시나리오. 서버는 요청을 받고 만들기 시작하므로, 누를 때까지의 시간만큼 생성이 앞선다.
+// 탭을 오갈 때마다 새로 만들지 않도록 쓰기 전까지 모듈에 둔다.
+let prefetched: Promise<NextScenario> | null = null
+
 // 이번 주 월요일 0시 이후에 끝낸 훈련 수
 const countThisWeek = () => {
   const monday = new Date()
@@ -42,21 +46,29 @@ function HomePage() {
   const [sceneRef, scale] = useFitScale<HTMLDivElement>(SCENE_HEIGHT)
   const [weeklyCount] = useState(countThisWeek)
   const [randomCall, setRandomCall] = useState(loadRandomCall)
-  // 시나리오를 받는 동안 버튼을 막아, 연타로 서버에서 두 개를 꺼내지 않게 한다.
+  // 시나리오를 받는 동안 버튼을 막아, 연타로 서버에 두 번 요청하지 않게 한다.
   const [starting, setStarting] = useState(false)
   // 시나리오를 받는 사이 홈을 떠났으면(화면 이동·예약 전화 수신) 훈련 화면으로 보내지 않는다.
   const onHome = useRef(true)
   useEffect(() => {
     onHome.current = true
+    if (!prefetched) {
+      prefetched = getNextScenario()
+      // 누르기 전에 실패해도 처리되지 않은 거부로 남지 않게 한다. 누를 때 기본 시나리오로 바꾼다.
+      prefetched.catch(() => {})
+    }
     return () => {
       onHome.current = false
     }
   }, [])
 
-  // 서버에서 안 쓴 시나리오를 하나 받아 훈련을 시작한다. 받지 못하면(서버 꺼짐 등) 기본 시나리오.
+  // 미리 받아 둔 시나리오로 훈련을 시작한다. 받지 못하면(서버 꺼짐 등) 기본 시나리오.
   const startTraining = async () => {
     setStarting(true)
-    const scenario = await getNextScenario().catch((error) => {
+    // 미리 받기가 실패했으면(앱을 막 켜서 네트워크가 없었음 등) 누를 때 다시 요청한다.
+    const pending = prefetched?.catch(() => getNextScenario()) ?? getNextScenario()
+    prefetched = null
+    const scenario = await pending.catch((error) => {
       console.warn('[scenario] 훈련 시나리오를 받지 못해 기본 시나리오로 시작', error)
       return { scenarioId: DEFAULT_SCENARIO_ID, callerNumber: DEFAULT_CALLER_NUMBER }
     })

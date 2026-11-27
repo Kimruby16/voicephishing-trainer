@@ -1,6 +1,6 @@
 import { isDevMode } from './devMode.ts'
 import { isNative } from './native.ts'
-import type { Profile } from './settingsStorage.ts'
+import { scenarioRequest, type Profile } from './settingsStorage.ts'
 import type { EndReason, TrainingRecord } from '../types/record.ts'
 
 // 백엔드(backend/server.py) 호출 모음. 요청·응답 원본 정의: backend/models.py
@@ -75,8 +75,9 @@ async function request<T>(path: string, init: RequestInit = {}, access?: Recordi
 
 const trainingPath = (access: RecordingAccess) => `/api/training/${access.trainingId}`
 
-// 다음 "아무때나 전화"의 시나리오 (FCM 대신 앱이 예약할 때 서버에 묻는다)
-// scenarioId는 받기 버튼에서 토큰 요청에 보내고, 번호는 수신 화면에 띄운다.
+// 다음 훈련 전화의 시나리오 (FCM 대신 앱이 예약할 때·홈 화면이 열릴 때 서버에 묻는다)
+// 동의했으면 나이대와 이미 아는 항목의 코드를 보내 이 이용자에 맞춘 시나리오를 받는다. 서버는 ID를 바로 주고 뒤에서 만든다.
+// scenarioId는 수신 화면에서 기록 준비 요청에 보내고, 번호는 수신 화면에 띄운다.
 // 모르는 번호로 오는 전화라 이름은 없다. 화면의 이름 자리에 번호가 뜬다.
 export type NextScenario = {
   scenarioId: string
@@ -85,18 +86,23 @@ export type NextScenario = {
 
 // 서버가 꺼져 있거나 닿지 않을 때 오래 붙잡혀 있지 않도록 5초에서 끊는다.
 export const getNextScenario = () =>
-  request<NextScenario>('/api/scenarios/next', { signal: AbortSignal.timeout(5000) })
+  request<NextScenario>('/api/scenarios/next', {
+    method: 'POST', body: JSON.stringify(scenarioRequest()), signal: AbortSignal.timeout(5000),
+  })
 
 // 수신 화면이 떠 있는 동안 기록만 미리 만든다. 방·에이전트는 받기 뒤 requestToken에서 만든다.
 // 서버는 scenarioId로 시나리오를 찾아 my-agent에 넘길 값을 만든다.
 // profile: 동의하고 입력한 이름·생년월일. 있으면 서버가 통화 지시문에 넣는다.
-export const prepareTraining = (scenarioId: string, profile: Profile | null) =>
+// knownPda: 동의한 휴대폰에 쌓인 지난 통화의 수집 정보. 서버는 지시문의 자리표시자({PDA-006})를 채울 때만 쓴다.
+// 시나리오가 아직 만들어지는 중이면 서버가 8초까지 기다렸다 답한다.
+export const prepareTraining = (scenarioId: string, profile: Profile | null, knownPda: Record<string, string>) =>
   request<RecordingAccess>('/api/training', {
     method: 'POST',
     body: JSON.stringify({
       scenarioId,
       client: { appVersion: APP_VERSION, buildType: isDevMode() ? 'dev' : 'release', platform: isNative ? 'android' : 'web' },
       ...(profile ? { profile } : {}),
+      ...(Object.keys(knownPda).length > 0 ? { knownPda } : {}),
     }),
     // 울리는 동안 보낸 요청이 멈추면 받기가 계속 기다리지 않고 다시 요청하게 끊는다.
     signal: AbortSignal.timeout(10000),
