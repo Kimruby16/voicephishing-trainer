@@ -10,7 +10,7 @@
 | 개발자 앱 | `devDebug` | `com.voicephishing.trainer.dev` | 개발자모드 | 있음 |
 
 **앱을 나눈 이유: 지금은 로그인이 없어서 사용자 정보만으로 개발자인지 알 수 없다.**
-앱은 이름·생년월일(선택)만 기기에 저장하고 계정이나 로그인 정보를 받지 않는다. 그래서 "이 사람이 개발자인가"를 사용자 정보로 판단할 방법이 없고, 처음부터 설치한 앱으로 구분한다.
+앱은 이름·생년월일(선택)만 받고(기기에 저장하고, 통화할 때 서버로 보내 지시문에 넣는다) 계정이나 로그인 정보를 받지 않는다. 그래서 "이 사람이 개발자인가"를 사용자 정보로 판단할 방법이 없고, 처음부터 설치한 앱으로 구분한다.
 
 | 방법 | 이 프로젝트에서의 차이 |
 | --- | --- |
@@ -59,11 +59,11 @@ npx cap sync android   # 빌드 결과를 안드로이드 프로젝트로 복사
 | --- | --- |
 | 웹 코드 (`frontend/src`, `public`) | `npm run build` → `npx cap sync android` → `npx cap run android --flavor user`. `cap run`만 하면 예전 빌드가 설치된다 |
 | Kotlin·Android 설정 (`frontend/android`) | `npx cap run android --flavor user`만 |
-| 에이전트 (`backend/agent.py`) | `agent.py dev`를 껐다 다시 켠다. 앱은 다시 설치하지 않아도 된다 |
+| 에이전트 (`my-agent/`) | `my-agent/`에서 `lk agent deploy`로 LiveKit Cloud에 다시 배포한다. [LiveKit 배포 안내](https://docs.livekit.io/deploy/agents/) |
 
 ### 에뮬레이터에서 훈련 통화하기
 
-훈련 통화는 PC의 백엔드 API(`server.py`, 3001번)와 에이전트(`agent.py dev`)가 켜져 있어야 한다. 에뮬레이터 안의 `127.0.0.1`은 에뮬레이터 자신이라, 켤 때마다 PC 포트로 넘겨준다.
+PC에서는 백엔드 API(`server.py`, 3001번)를 실행한다. my-agent는 LiveKit Cloud에서 통화를 받는다. 에뮬레이터 안의 `127.0.0.1`은 에뮬레이터 자신이라, 켤 때마다 PC 포트로 넘겨준다.
 
 ```powershell
 # "emulator-5554  device"가 보이면 연결됨
@@ -97,7 +97,7 @@ npx cap sync android   # 빌드 결과를 안드로이드 프로젝트로 복사
 
 ### 통화 종료
 
-- AI가 대화를 마무리하거나(작별 인사), 통화가 7분을 넘으면 AI 쪽에서 끊는다. 종료 조건은 [agent.py](../backend/agent.py)에서 확인한다.
+- my-agent가 종료 도구(`EndCallTool`)로 LiveKit 방을 삭제하면 통화가 끝난다. 앱에서도 접속 후 7분 30초가 지나거나 훈련자가 종료 버튼을 누르면 끊는다. [my-agent/src/agent.py](../my-agent/src/agent.py) · [useTrainingFlow.ts의 `MAX_CALL_MS`](../frontend/src/hooks/useTrainingFlow.ts)
 - 끊기면 통화 종료 화면에 "해당 전화는 AI로 생성된 모의 전화였습니다" 문구가 보이고, 3초 뒤 같은 안내 음성(`public/assets/audio/call-notice.mp3`, 약 3.2초)이 나온 다음 분석 중 화면으로 넘어간다. 끊긴 직후에 바로 틀면 폰이 통화용 소리 설정에서 돌아오는 중이라 음성이 잘려서 기다린다.
 - 안내 음성은 튜토리얼 통화 음성과 같은 ElevenLabs 목소리(Jaewon)로 만들었다. 만든 스크립트: `etc/additional-development/tutorial-audio/generate_notice.py` (`etc`는 git에 없음).
 

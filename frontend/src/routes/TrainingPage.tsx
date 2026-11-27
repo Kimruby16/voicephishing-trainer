@@ -36,8 +36,6 @@ function TrainingPage() {
   } = useTrainingFlow()
   const [redFlagCount, setRedFlagCount] = useState(0)
   const [micAsk, setMicAsk] = useState<MicAsk | null>(null)
-  // LiveKit 재연결을 3번 실패하면 띄운다. (LiveKit 연결 시 true로 바꾸는 부분을 붙인다)
-  const [reconnectOpen, setReconnectOpen] = useState(false)
 
   const phase = session?.phase
   const calling = phase === 'calling'
@@ -157,35 +155,6 @@ function TrainingPage() {
             <Button size="medium" className={styles.permissionButtonPrimary} onClick={goHome}>
               홈으로
             </Button>
-          }
-        />
-      )}
-
-      {calling && reconnectOpen && (
-        <Modal
-          title={
-            <>
-              현재 연결이 <em>원활하지 않습니다</em>
-            </>
-          }
-          description="끝내도 언제든 다시 할 수 있어요"
-          actions={
-            <>
-              <Button
-                variant="secondary"
-                size="medium"
-                onClick={() => {
-                  setReconnectOpen(false)
-                  quit()
-                }}
-              >
-                훈련 중단
-              </Button>
-              {/* 재연결: LiveKit 연결 시 다시 연결하는 동작을 붙인다 */}
-              <Button size="medium" onClick={() => setReconnectOpen(false)}>
-                재연결
-              </Button>
-            </>
           }
         />
       )}
