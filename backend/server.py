@@ -246,14 +246,19 @@ def create_app(settings: Settings | None = None, *, analyzer=None, behavior_anal
                                 session: Annotated[dict, Depends(authorized)]):
         directory = store.directory(str(training_id))
         if not await asyncio.to_thread((directory / "finish.json").exists):
-            raise HTTPException(409, "통화가 끝난 뒤에 볼 수 있습니다.")
+            raise HTTPException(409, "통화 종료 기록이 저장된 뒤에 볼 수 있습니다.")
         scenario = await asyncio.to_thread(scenarios.get, session["scenario"]["scenarioId"])
         if scenario is None:
             raise HTTPException(404, "시나리오를 찾을 수 없습니다.")
         profile = Profile.model_validate(session["profile"]) if session.get("profile") else None
         prompts = with_profile(scenario, profile, body.knownPda)
+        # 기본 시나리오로 바꿨으면 요청한 시나리오 파일(생성 실패 이유가 남아 있음)도 같이 준다.
+        requested = session.get("requestedScenarioId")
         return {"scenario": scenario,
-                "jobMetadata": job_metadata(scenario, session["trainingId"], prompts) if prompts else None}
+                "jobMetadata": job_metadata(scenario, session["trainingId"], prompts) if prompts else None,
+                "fallbackReason": session.get("fallbackReason"),
+                "requestedScenario": await asyncio.to_thread(read_json, scenarios.root / f"{requested}.json")
+                if requested else None}
 
     @app.post("/api/training/{training_id}/retry", status_code=202, response_model=RecordStatus)
     async def retry(training_id: UUID, _session: Annotated[dict, Depends(authorized)]):

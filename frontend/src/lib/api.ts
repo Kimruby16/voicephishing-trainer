@@ -147,6 +147,9 @@ export type TrainingScenario = {
     prompts: { default_agent: { agent_instructions: string; greeting_instructions: string } } & Record<string, unknown>
     structured_output: unknown
   } | null
+  // 요청한 시나리오 대신 기본 시나리오로 연결했으면 그 이유와 요청한 시나리오 파일
+  fallbackReason: string | null
+  requestedScenario: Record<string, unknown> | null
 }
 
 export const getTrainingScenario = (access: RecordingAccess, knownPda: Record<string, string>) =>

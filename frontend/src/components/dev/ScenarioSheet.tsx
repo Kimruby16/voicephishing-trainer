@@ -62,8 +62,14 @@ function ScenarioSheet({ access, knownPda, onClose }: Props) {
               ) : (
                 <p className={styles.text}>수집 정보가 통화 준비 때와 달라 job metadata를 다시 만들지 못했어요.</p>
               )}
-              <h3 className={styles.label}>생성된 시나리오 파일</h3>
+              <h3 className={styles.label}>{data.fallbackReason ? '연결한 기본 시나리오 파일' : '생성된 시나리오 파일'}</h3>
               <pre className={styles.code}>{json(data.scenario)}</pre>
+              {data.fallbackReason && (
+                <>
+                  <h3 className={styles.label}>요청한 시나리오 파일 (기본 시나리오로 바꾼 이유: {data.fallbackReason})</h3>
+                  <pre className={styles.code}>{json(data.requestedScenario)}</pre>
+                </>
+              )}
             </>
           )}
         </div>
