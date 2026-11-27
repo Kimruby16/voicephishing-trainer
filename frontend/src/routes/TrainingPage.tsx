@@ -9,8 +9,10 @@ import CallEnded from '../components/training/CallEnded.tsx'
 import TrainingResultView from '../components/training/TrainingResultView.tsx'
 import TrainingPaused from '../components/training/TrainingPaused.tsx'
 import TrainingAnalyzing from '../components/training/TrainingAnalyzing.tsx'
+import ScenarioSheet from '../components/dev/ScenarioSheet.tsx'
 import Modal from '../components/ui/Modal.tsx'
 import Button from '../components/ui/Button.tsx'
+import { isDevMode } from '../lib/devMode.ts'
 import { isNative, stopRinging } from '../lib/native.ts'
 import { hasMicrophone, openAppSettings, requestMicrophone } from '../lib/permissions.ts'
 import styles from './TrainingPage.module.scss'
@@ -26,6 +28,8 @@ function TrainingPage() {
     endedAt,
     result,
     retryable,
+    access,
+    knownPda,
     callError,
     accept,
     hangUp,
@@ -36,6 +40,8 @@ function TrainingPage() {
   } = useTrainingFlow()
   const [redFlagCount, setRedFlagCount] = useState(0)
   const [micAsk, setMicAsk] = useState<MicAsk | null>(null)
+  // 결과 화면의 "자세히 보기" 시트 (개발자 모드)
+  const [detailsOpen, setDetailsOpen] = useState(false)
 
   const phase = session?.phase
   const calling = phase === 'calling'
@@ -118,6 +124,16 @@ function TrainingPage() {
       {phase === 'analyzing' && <TrainingAnalyzing />}
       {phase === 'result' && result && (
         <TrainingResultView result={result} onNext={goHome} onRetry={retryable ? retryEvaluation : undefined} />
+      )}
+      {phase === 'result' && result && access && isDevMode() && (
+        <div className={styles.dev}>
+          <Button variant="secondary" size="medium" onClick={() => setDetailsOpen(true)}>
+            자세히 보기
+          </Button>
+        </div>
+      )}
+      {phase === 'result' && access && detailsOpen && (
+        <ScenarioSheet access={access} knownPda={knownPda} onClose={() => setDetailsOpen(false)} />
       )}
       {phase === 'paused' && <TrainingPaused onConfirm={goHome} />}
 

@@ -135,6 +135,26 @@ export const finishTraining = (access: RecordingAccess, body: FinishBody) =>
 
 export const getTraining = (access: RecordingAccess) => request<RecordStatus>(trainingPath(access), {}, access)
 
+// 훈련 후 자세히 보기 (개발자 모드): 이 통화의 시나리오 파일과 my-agent에 넘긴 job metadata.
+// 서버는 값이 채워진 지시문을 남기지 않아서, 준비 때 보낸 수집 정보(knownPda)를 다시 보내 같은 값을 만든다.
+// 통화가 끝난 뒤(/finish 뒤)에만 준다.
+export type TrainingScenario = {
+  scenario: Record<string, unknown> & { persona: string; caseType: string; callerNumber: string }
+  // 수집 정보가 준비 때와 달라 자리표시자를 채우지 못하면 null
+  jobMetadata: {
+    scenarioId: string
+    trainingId: string
+    prompts: { default_agent: { agent_instructions: string; greeting_instructions: string } } & Record<string, unknown>
+    structured_output: unknown
+  } | null
+}
+
+export const getTrainingScenario = (access: RecordingAccess, knownPda: Record<string, string>) =>
+  request<TrainingScenario>(`${trainingPath(access)}/scenario`, {
+    method: 'POST',
+    body: JSON.stringify(Object.keys(knownPda).length > 0 ? { knownPda } : {}),
+  }, access)
+
 // 기록 저장·평가 실패 후 재시도
 export const retryTraining = (access: RecordingAccess) =>
   request<RecordStatus>(`${trainingPath(access)}/retry`, { method: 'POST' }, access)

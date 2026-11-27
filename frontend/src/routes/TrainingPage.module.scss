@@ -1,3 +1,5 @@
+@use '../styles/variables' as *;
+
 // 마이크 필요 팝업: 튜토리얼 마이크·알림 허용 팝업과 같은 디자인
 .permissionButton {
   width: 130px;
@@ -20,4 +22,9 @@
 :global([role="dialog"]):has(.permissionButton) {
   max-width: 350px;
   padding: 33px 22px 29px;
+}
+
+// 개발자 모드에서만 보이는 "자세히 보기". 오답노트 상세의 개발자 버튼과 같은 자리
+.dev {
+  padding: 12px $side-padding 20px;
 }

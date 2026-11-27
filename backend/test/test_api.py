@@ -278,6 +278,32 @@ def test_generated_scenario_fills_placeholders_when_preparing(tmp_path, rooms):
     assert "jobMetadata" not in session and "수원시" not in json.dumps(session, ensure_ascii=False)
 
 
+# 훈련 후 자세히 보기: 통화가 끝난 뒤에만, 준비 때와 같은 수집 정보를 보내면 방에 넘긴 job metadata와 똑같이 나온다.
+def test_training_scenario_details_rebuild_job_metadata(tmp_path, rooms):
+    async def fetch(*_args):
+        return PLACEHOLDER_INSTRUCTION
+
+    settings = call_settings(tmp_path)
+    known = {"PDA-006": "수원시"}
+    with TestClient(create_app(settings, scenarios=ScenarioStore(settings, fetch=fetch))) as client:
+        scenario_id = client.post("/api/scenarios/next", json={"knownPda": ["PDA-001", "PDA-006"]}).json()["scenarioId"]
+        access = client.post("/api/training", json={"scenarioId": scenario_id, "profile": PROFILE, "knownPda": known}).json()
+        headers = {"Authorization": f"Bearer {access['recordToken']}"}
+        url = f"/api/training/{access['trainingId']}"
+        room = client.post(url + "/token", headers=headers).json()["roomName"]
+        assert client.post(url + "/scenario", json={"knownPda": known}).status_code == 404
+        assert client.post(url + "/scenario", json={"knownPda": known}, headers=headers).status_code == 409
+        origin = time.time_ns() // 1_000_000 - 2500
+        assert client.post(url + "/finish", json=finish_payload(origin), headers=headers).status_code == 202
+        response = client.post(url + "/scenario", json={"knownPda": known}, headers=headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["jobMetadata"] == rooms[room]["metadata"]
+    assert data["scenario"] == read_json(tmp_path / "scenarios" / f"{scenario_id}.json")
+    # 다시 만든 값은 서버에 남지 않는다.
+    assert "수원시" not in (tmp_path / "training" / access["trainingId"] / "session.json").read_text(encoding="utf-8")
+
+
 # 자리표시자가 있는데 채울 이용자 정보가 오지 않으면(그사이 내 정보를 지움) 기본 시나리오로 연결한다.
 def test_missing_trainee_info_for_placeholder_connects_default(tmp_path, rooms):
     async def fetch(*_args):
