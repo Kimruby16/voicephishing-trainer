@@ -1,5 +1,6 @@
 import asyncio
 import json
+import random
 import re
 import time
 from pathlib import Path
@@ -14,8 +15,9 @@ from fastapi.testclient import TestClient
 
 from models import ConnectionResponse, RecordingAccess
 from record_store import read_json, write_json
-from scenario_store import (BIRTH_FIELD, BIRTH_RULES, GENERATOR_INSTRUCTIONS_PATH, GENERATOR_MODELS,
-                            GENERATOR_SCHEMA_PATH, PROMPTS_PATH, ScenarioStore, caller_number, generate_instruction, with_profile)
+import scenario_store
+from scenario_store import (CASES, GENERATOR_INSTRUCTIONS_PATH, GENERATOR_MODELS, GENERATOR_SCHEMA_PATH, TARGET_FIELDS,
+                            ScenarioStore, caller_number, generate_instruction, generation_input, pick_case, with_profile)
 from server import create_app
 from settings import CALLER, DEFAULT_SCENARIO, SCENARIO, Settings
 from test_evaluation_http import provider
@@ -54,17 +56,29 @@ def prepare_training(client):
 # 다음 전화 시나리오: 시나리오 생성이 꺼져 있으면 기본 시나리오의 ID와 발신 번호를 준다.
 def test_next_scenario_without_generator_gives_default(service):
     client, _root = service
-    response = client.get("/api/scenarios/next")
+    response = client.post("/api/scenarios/next", json={"ageGroup": "60대", "knownPda": ["PDA-001"]})
     assert response.status_code == 200
     assert response.json() == {"scenarioId": SCENARIO["scenarioId"], "callerNumber": CALLER["displayNumber"]}
+
+
+# 시나리오 요청에는 나이대와 코드만 온다. 값이나 틀린 모양은 받지 않는다.
+@pytest.mark.parametrize("body", [{"ageGroup": "육십대"}, {"ageGroup": "65세"}, {"knownPda": ["PDA-1"]},
+                                  {"knownPda": {"PDA-006": "수원시"}}, {"profile": {"name": "홍길동"}}])
+def test_next_scenario_rejects_values_and_bad_shapes(service, body):
+    client, _root = service
+    assert client.post("/api/scenarios/next", json=body).status_code == 422
+    assert client.post("/api/scenarios/next", content="{}").status_code == 415
 
 
 INSTRUCTION = {"prompts": {"default_agent": {"agent_instructions": "역할", "greeting_instructions": "첫마디"},
                            "user_data_task": {"task_instructions": "캐묻기"}},
                "structured_output": {"fields": []}}
+# 이용자 정보 자리표시자를 쓴 생성 결과
+PLACEHOLDER_INSTRUCTION = {**INSTRUCTION, "prompts": {**INSTRUCTION["prompts"], "default_agent": {
+    "agent_instructions": "{PDA-001} 님, {PDA-006} 쪽 건으로", "greeting_instructions": "{PDA-001} 님 건으로 연락드렸어요."}}}
 
 
-async def successful_fetch(_settings, _prompt):
+async def successful_fetch(_settings, _prompt, _placeholders=()):
     return INSTRUCTION
 
 
@@ -73,71 +87,181 @@ def scenario_settings(tmp_path, **values):
                     gemini_api_key="local-test-key", scenario_generation_enabled=True, **values)
 
 
-def unused_count(store):
-    return len(store.unused())
+def call_settings(tmp_path):
+    return scenario_settings(tmp_path, livekit_url="wss://test.livekit.cloud",
+                             livekit_api_key="test-key", livekit_api_secret=SECRET)
 
 
-# 안 쓴 instruction이 2개면 3개만 만들어 5개를 채우고, 5개면 더 만들지 않는다.
-def test_fill_makes_only_missing_instructions(tmp_path):
+# 시나리오를 요청하고 생성이 끝난 파일까지 받는다.
+def next_and_wait(store, *args):
+    async def run():
+        scenario = await store.next(*args)
+        return scenario, await store.wait(scenario["scenarioId"])
+    return asyncio.run(run())
+
+
+# 생성기 입력: 사례의 역할·패턴·요약, 이미 아는 항목은 자리표시자, 캐낼 항목은 허용 목록에서 아직 모르는 것 1~2개.
+@pytest.mark.parametrize("seed", range(6))
+def test_next_builds_generator_input_from_case_and_known_codes(tmp_path, monkeypatch, seed):
+    random.seed(seed)
     sent = []
 
-    async def fetch(_settings, prompt):
-        sent.append(prompt)
-        return INSTRUCTION
+    async def fetch(_settings, prompt, placeholders):
+        sent.append((json.loads(prompt), placeholders))
+        # 허용 목록 밖 항목(계좌 정보)은 버리고, 생성 모델이 쓴 설명은 남는다.
+        return {**INSTRUCTION, "structured_output": {"fields": [
+            {"name": "PDA-007", "type": "str", "description": "계좌번호"},
+            {"name": "PDA-006", "type": "str", "description": "모델이 쓴 지역 설명"}]}}
 
+    case = {**CASES[0], "age": "60대", "exposed": ["PDA-006", "PDA-007"]}
+    monkeypatch.setattr(scenario_store, "CASES", [case, {**CASES[1], "age": "20대"}])
     store = ScenarioStore(scenario_settings(tmp_path), fetch=fetch)
-    for index in range(2):
-        write_json(tmp_path / "scenarios" / f"old-{index}.json",
-                   {"scenarioId": f"old-{index}", "createdAtUnixMs": index, **INSTRUCTION})
+    scenario, ready = next_and_wait(store, "60대", ["PDA-001", "PDA-003", "PDA-009"])
 
-    async def run():
-        await store.fill()
-        await store.fill()
-    asyncio.run(run())
+    request, placeholders = sent[0]
+    assert request["role"].startswith(", ".join(case["impersonated"])) and case["pretext"] in request["role"]
+    assert request["php_patterns"] == list(dict.fromkeys(pattern["code"] for pattern in case["patterns"]))
+    assert request["phw_traits"] == [] and request["reference"]["summary"] == case["summary"]
+    known, target = request["known_pda"], request["target_pda"]
+    assert known["PDA-001"] == "{PDA-001}" and known["PDA-009"] == "{PDA-009}" and known["PDA-002"] == "60대"
+    assert placeholders == set(known) - {"PDA-002"}
+    assert 1 <= len(target) <= 2 and set(target) <= set(TARGET_FIELDS) and not set(target) & set(known)
+    # 사례에서 실제로 넘어간 항목(지역)을 먼저 고른다.
+    assert "PDA-006" in target
+    # 생년월일을 아는 이용자: 먼저 말하거나(known) 모르는 척 캐낸다(target).
+    assert ("PDA-003" in known) == (scenario["birthUse"] == "known") == ("PDA-003" not in target)
 
-    assert len(sent) == 3 and unused_count(store) == 5
-    # 새로 만든 파일: 보낸 수법 문장, 수법에 맞는 모양의 발신 번호
-    prompts = {prompt["id"]: prompt for prompt in read_json(PROMPTS_PATH)["prompts"]}
-    created = [scenario for scenario in store.unused() if not scenario["scenarioId"].startswith("old-")]
-    assert sorted(sent) == sorted(f"{prompts[s['promptId']]['prompt']}\n{BIRTH_RULES[prompts[s['promptId']]['birth']]}"
-                                  for s in created)
-    for saved in created:
-        prompt = prompts[saved["promptId"]]
-        assert saved["prompts"] == INSTRUCTION["prompts"] and saved["persona"] == prompt["label"]
-        # 생년월일을 캐내는 수법이면 생성 모델이 빠뜨린 생년월일 수집 항목을 서버가 채운다.
-        assert saved["birthUse"] == prompt["birth"]
-        assert saved["structured_output"]["fields"] == ([BIRTH_FIELD] if prompt["birth"] == "target" else [])
-        assert saved["caseType"] == prompt["id"].rsplit("-", 1)[0]
-        pattern = r"^15\d\d-\d{4}$" if saved["caseType"] in ("bank", "card") else r"^02-\d{4}-\d{4}$"
-        assert re.match(pattern, saved["callerNumber"])
+    assert ready["prompts"] == INSTRUCTION["prompts"] and ready["caseId"] == case["id"]
+    assert ready["caseType"] == case["caseType"] and ready["persona"] == case["impersonated"][0]
+    fields = {field["name"]: field["description"] for field in ready["structured_output"]["fields"]}
+    assert list(fields) == target and fields["PDA-006"] == "모델이 쓴 지역 설명"
+    assert all(fields[code] == TARGET_FIELDS[code] for code in target if code != "PDA-006")
+    pattern = r"^15\d\d-\d{4}$" if ready["caseType"] in ("bank", "card") else r"^02-\d{4}-\d{4}$"
+    assert re.match(pattern, scenario["callerNumber"]) and ready["callerNumber"] == scenario["callerNumber"]
 
 
-# 한 번 나간 instruction은 다시 나가지 않고, 안 쓴 게 없으면 기본 시나리오를 준다.
-def test_next_never_gives_same_instruction_twice(tmp_path):
-    store = ScenarioStore(scenario_settings(tmp_path), fetch=successful_fetch)
-
-    async def run():
-        await store.fill()
-        return [await store.next() for _ in range(6)]
-    given = asyncio.run(run())
-
-    ids = [scenario["scenarioId"] for scenario in given[:5]]
-    assert len(set(ids)) == 5 and DEFAULT_SCENARIO["scenarioId"] not in ids
-    for scenario_id in ids:
-        assert "issuedAtUnixMs" in read_json(tmp_path / "scenarios" / f"{scenario_id}.json")
-    assert given[5] is DEFAULT_SCENARIO and unused_count(store) == 0
+# 아무것도 모르면 생년월일과 하나 더, 다 알면 생년월일만 캐낸다. 값은 언제나 자리표시자다.
+def test_generation_input_targets_birth_when_nothing_else_is_left():
+    assert generation_input(CASES[0], None, set())["known_pda"] == {}
+    assert generation_input(CASES[0], None, set())["target_pda"][0] == "PDA-003"
+    assert len(generation_input(CASES[0], None, set())["target_pda"]) == 2
+    everything = generation_input(CASES[0], "60대", {"PDA-001", "PDA-003", *TARGET_FIELDS})
+    assert everything["target_pda"] == ["PDA-003"] and "PDA-003" not in everything["known_pda"]
 
 
-# 생성이 실패하면 파일을 남기지 않고, /next는 기본 시나리오를 준다.
+def test_pick_case_prefers_same_age_group(monkeypatch):
+    same, other = {**CASES[0], "age": "70대"}, {**CASES[1], "age": None}
+    monkeypatch.setattr(scenario_store, "CASES", [same, other])
+    assert all(pick_case("70대") is same for _ in range(20))
+    assert {id(pick_case("30대")) for _ in range(100)} == {id(same), id(other)}
+
+
+# 생성에 실패하면 받은 ID로 걸어도 기본 시나리오로 연결하고, 기록과 에이전트 메모가 같은 시나리오를 가리킨다.
 @pytest.mark.parametrize("error", [OSError("모든 Gemini 모델 실패"), ValueError("Empty instruction"), KeyError("prompts")])
-def test_failed_generation_leaves_no_file(tmp_path, error):
-    async def fetch(_settings, _prompt):
+def test_failed_generation_connects_default_scenario(tmp_path, rooms, error):
+    async def fetch(*_args):
         raise error
 
-    with TestClient(create_app(scenario_settings(tmp_path), scenarios=ScenarioStore(scenario_settings(tmp_path), fetch=fetch))) as client:
-        data = client.get("/api/scenarios/next").json()
-    assert data == {"scenarioId": SCENARIO["scenarioId"], "callerNumber": CALLER["displayNumber"]}
-    assert not list((tmp_path / "scenarios").glob("*.json"))
+    settings = call_settings(tmp_path)
+    with TestClient(create_app(settings, scenarios=ScenarioStore(settings, fetch=fetch))) as client:
+        scenario_id = client.post("/api/scenarios/next", json={}).json()["scenarioId"]
+        response = client.post("/api/livekit/token", json={"scenarioId": scenario_id})
+    assert scenario_id != SCENARIO["scenarioId"] and response.status_code == 200
+    metadata = rooms[response.json()["roomName"]]["metadata"]
+    assert metadata["scenarioId"] == SCENARIO["scenarioId"]
+    assert metadata["structured_output"] == DEFAULT_SCENARIO["structured_output"]
+    session = read_json(tmp_path / "training" / response.json()["recording"]["trainingId"] / "session.json")
+    assert session["scenario"] == SCENARIO and session["caller"]["persona"] == CALLER["persona"]
+
+
+# 생성이 늦으면 기다리다 기본 시나리오로 연결하고, 동시에 만드는 수를 넘으면 기본 시나리오를 준다.
+# 만드는 중이던 생성은 서버가 꺼질 때 멈춘다.
+def test_slow_generation_falls_back_and_stops_at_shutdown(tmp_path, monkeypatch):
+    monkeypatch.setattr(scenario_store, "WAIT_SECONDS", 0.05)
+    monkeypatch.setattr(scenario_store, "MAX_GENERATING", 1)
+    settings = call_settings(tmp_path)
+
+    async def check():
+        cancelled = asyncio.Event()
+
+        async def hang(*_args):
+            try:
+                await asyncio.Future()
+            finally:
+                cancelled.set()
+
+        app = create_app(settings, scenarios=ScenarioStore(settings, fetch=hang))
+        async with app.router.lifespan_context(app):
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://local") as client:
+                scenario_id = (await client.post("/api/scenarios/next", json={})).json()["scenarioId"]
+                assert scenario_id != SCENARIO["scenarioId"]
+                busy = await client.post("/api/scenarios/next", json={})
+                assert busy.json()["scenarioId"] == SCENARIO["scenarioId"]
+                response = await client.post("/api/training", json={"scenarioId": scenario_id})
+                assert response.status_code == 200
+                session = read_json(tmp_path / "training" / response.json()["trainingId"] / "session.json")
+                assert session["scenario"] == SCENARIO and not cancelled.is_set()
+        assert cancelled.is_set()
+
+    asyncio.run(check())
+
+
+# 받은 ID로 통화를 준비하면 생성이 끝나길 기다렸다가, 자리표시자를 이 훈련자의 값으로 채워 에이전트에 넘긴다.
+# 실제 값은 방 메모에만 들어가고 시나리오 파일에는 남지 않는다.
+def test_generated_scenario_fills_placeholders_when_preparing(tmp_path, rooms):
+    async def fetch(_settings, _prompt, _placeholders):
+        await asyncio.sleep(0.05)
+        return PLACEHOLDER_INSTRUCTION
+
+    settings = call_settings(tmp_path)
+    with TestClient(create_app(settings, scenarios=ScenarioStore(settings, fetch=fetch))) as client:
+        scenario_id = client.post("/api/scenarios/next", json={
+            "ageGroup": "60대", "knownPda": ["PDA-001", "PDA-003", "PDA-006"]}).json()["scenarioId"]
+        access = client.post("/api/training", json={
+            "scenarioId": scenario_id, "profile": PROFILE,
+            "knownPda": {"PDA-006": "수원시", "PDA-009": "여성"}}).json()
+        token = client.post(f"/api/training/{access['trainingId']}/token",
+                            headers={"Authorization": f"Bearer {access['recordToken']}"})
+    assert token.status_code == 200
+    metadata = rooms[token.json()["roomName"]]["metadata"]
+    agent = metadata["prompts"]["default_agent"]
+    assert metadata["scenarioId"] == scenario_id
+    assert agent["greeting_instructions"] == "홍길동 님 건으로 연락드렸어요."
+    assert agent["agent_instructions"].startswith("상대방의 이름은 홍길동입니다.")
+    assert agent["agent_instructions"].endswith("홍길동 님, 수원시 쪽 건으로")
+    saved = (tmp_path / "scenarios" / f"{scenario_id}.json").read_text(encoding="utf-8")
+    assert "{PDA-001}" in saved and "홍길동" not in saved and "수원시" not in saved
+    session = read_json(tmp_path / "training" / access["trainingId"] / "session.json")
+    assert session["scenario"]["scenarioId"] == scenario_id and "knownPda" not in session
+
+
+# 자리표시자가 있는데 채울 이용자 정보가 오지 않으면(그사이 내 정보를 지움) 기본 시나리오로 연결한다.
+def test_missing_trainee_info_for_placeholder_connects_default(tmp_path, rooms):
+    async def fetch(*_args):
+        return PLACEHOLDER_INSTRUCTION
+
+    settings = call_settings(tmp_path)
+    with TestClient(create_app(settings, scenarios=ScenarioStore(settings, fetch=fetch))) as client:
+        scenario_id = client.post("/api/scenarios/next", json={"knownPda": ["PDA-001", "PDA-006"]}).json()["scenarioId"]
+        response = client.post("/api/livekit/token", json={"scenarioId": scenario_id, "knownPda": {"PDA-006": "수원시"}})
+    assert response.status_code == 200
+    metadata = rooms[response.json()["roomName"]]["metadata"]
+    assert metadata["scenarioId"] == SCENARIO["scenarioId"]
+    assert metadata["prompts"] == with_profile(DEFAULT_SCENARIO, None, {"PDA-006": "수원시"})
+    session = read_json(tmp_path / "training" / response.json()["recording"]["trainingId"] / "session.json")
+    assert session["scenario"] == SCENARIO
+
+
+# 값은 JSON 문자열 안에 이스케이프해서 넣고, 지난 통화에서 알아낸 이름도 부른다. 직접 입력한 이름이 우선이다.
+def test_with_profile_fills_values_safely():
+    scenario = {"birthUse": "known", "prompts": {"default_agent": {"agent_instructions": "{PDA-001}/{PDA-006}"}}}
+    prompts = with_profile(scenario, None, {"PDA-001": "김\"철\\수", "PDA-006": "수원\n시"})
+    assert prompts["default_agent"]["agent_instructions"].endswith("김\"철\\수/수원\n시")
+    assert prompts["default_agent"]["agent_instructions"].startswith("상대방의 이름은 김\"철\\수입니다.")
+    profile = SimpleNamespace(name="홍길동", birth="1965.03.12")
+    filled = with_profile(scenario, profile, {"PDA-001": "김철수", "PDA-006": "수원시"})
+    assert filled["default_agent"]["agent_instructions"].endswith("홍길동/수원시")
+    assert with_profile(scenario, profile) is None
 
 
 # LiteLLM이 로컬 Gemini 대역에 요청한다. 첫 모델이 503이면 목록의 다음 모델에 지침·스키마를 보낸다.
@@ -165,9 +289,17 @@ def test_generate_instruction_falls_back_on_unparsable_response(monkeypatch):
         f"/v1beta/models/{model}:generateContent" for model in GENERATOR_MODELS[:2]]
 
 
-# HTTP 200이어도 덜 끝났거나 JSON이 깨졌거나 필드가 빠졌으면 다음 모델로 넘어간다.
+def broken_placeholders(text):
+    return json.dumps({**INSTRUCTION, "prompts": {**INSTRUCTION["prompts"], "default_agent": {
+        "agent_instructions": text, "greeting_instructions": "첫마디"}}})
+
+
+# HTTP 200이어도 덜 끝났거나 JSON이 깨졌거나 필드가 빠졌거나 채울 수 없는 자리표시자가 있으면 다음 모델로 넘어간다.
 @pytest.mark.parametrize(("text", "finish"), [(json.dumps(INSTRUCTION), "MAX_TOKENS"), ("{not json", "STOP"),
-                                              (json.dumps({"prompts": INSTRUCTION["prompts"]}), "STOP")])
+                                              (json.dumps({"prompts": INSTRUCTION["prompts"]}), "STOP"),
+                                              (broken_placeholders("{PDA-009} 님"), "STOP"),
+                                              (broken_placeholders("{고객명} 님"), "STOP"),
+                                              (broken_placeholders("{PDA-1} 님"), "STOP")])
 def test_generate_instruction_falls_back_on_bad_content(monkeypatch, text, finish):
     bad = json.dumps({"candidates": [{"content": {"role": "model", "parts": [{"text": text}]}, "finishReason": finish}]})
     with provider(monkeypatch, output=json.dumps(INSTRUCTION), raw=(bad.encode(),)) as requests:
@@ -175,7 +307,16 @@ def test_generate_instruction_falls_back_on_bad_content(monkeypatch, text, finis
     assert len(requests) == 2
 
 
-# Vercel 생성기 시절의 structured_output 없는 파일이나 fields가 깨진 파일은 내주지 않고, 풀을 새로 채운다.
+# 입력으로 준 자리표시자와 런타임 토큰({count})은 그대로 받는다.
+def test_generate_instruction_keeps_given_placeholders(monkeypatch):
+    output = json.dumps(PLACEHOLDER_INSTRUCTION | {"prompts": {**PLACEHOLDER_INSTRUCTION["prompts"],
+                                                               "user_data_task": {"task_instructions": "{count}개"}}})
+    with provider(monkeypatch, output=output) as requests:
+        result = asyncio.run(generate_instruction(Settings(gemini_api_key="local-test-key"), "수법", {"PDA-001", "PDA-006"}))
+    assert result == json.loads(output) and len(requests) == 1
+
+
+# Vercel 생성기 시절의 structured_output 없는 파일, fields가 깨진 파일, 아직 만드는 중인 파일은 내주지 않는다.
 @pytest.mark.parametrize("structured_output", [
     None, {}, {"schema_name": "x"}, {"fields": "PDA-007"}, {"fields": [{"name": "PDA-007"}]},
     {"fields": [{"name": "PDA-007", "type": "date", "description": "d"}]},
@@ -184,9 +325,7 @@ def test_legacy_instruction_without_structured_output_is_skipped(tmp_path, struc
     store = ScenarioStore(scenario_settings(tmp_path), fetch=successful_fetch)
     write_json(tmp_path / "scenarios" / "legacy-1.json",
                {"scenarioId": "legacy-1", **INSTRUCTION, "structured_output": structured_output})
-    assert store.get("legacy-1") is None and unused_count(store) == 0
-    asyncio.run(store.fill())
-    assert unused_count(store) == 5
+    assert store.get("legacy-1") is None
 
 
 # 모든 모델이 실패하면 OSError를 내서 ScenarioStore.create()가 로그만 남기게 한다.
@@ -198,55 +337,12 @@ def test_generate_instruction_raises_oserror_when_all_models_fail(monkeypatch):
     assert len(requests) == len(GENERATOR_MODELS)
 
 
-def test_refill_waits_in_background_until_server_shutdown(tmp_path, monkeypatch):
-    settings = scenario_settings(tmp_path)
-
-    async def check():
-        startup_filled = asyncio.Event()
-        requested = asyncio.Event()
-        cancelled = asyncio.Event()
-
-        async def pending_fetch(_settings, _prompt):
-            requested.set()
-            try:
-                await asyncio.Future()
-            finally:
-                cancelled.set()
-
-        store = ScenarioStore(settings, fetch=successful_fetch)
-        await store.fill()
-        store.fetch = pending_fetch
-        fill = store.fill
-
-        async def observed_fill():
-            await fill()
-            startup_filled.set()
-
-        monkeypatch.setattr(store, "fill", observed_fill)
-        app = create_app(settings, scenarios=store)
-        async with app.router.lifespan_context(app):
-            await asyncio.wait_for(startup_filled.wait(), timeout=2)
-            async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://local") as client:
-                for _ in range(5):
-                    response = await asyncio.wait_for(client.get("/api/scenarios/next"), timeout=2)
-                    assert response.json()["scenarioId"] != DEFAULT_SCENARIO["scenarioId"]
-                await asyncio.wait_for(requested.wait(), timeout=2)
-                response = await asyncio.wait_for(client.get("/api/scenarios/next"), timeout=2)
-                assert response.json()["scenarioId"] == DEFAULT_SCENARIO["scenarioId"]
-                assert not cancelled.is_set()
-        assert cancelled.is_set()
-
-    asyncio.run(check())
-
-
-# 풀에서 받은 시나리오 ID로 받기를 누르면 입장권이 나오고, agent 메모에 그 ID가 실린다.
-def test_pool_scenario_id_gets_token(tmp_path, rooms):
-    settings = scenario_settings(tmp_path, livekit_url="wss://test.livekit.cloud",
-                                 livekit_api_key="test-key", livekit_api_secret=SECRET)
+# 받은 시나리오 ID로 받기를 누르면 입장권이 나오고, agent 메모와 통화 기록에 그 시나리오가 실린다.
+def test_generated_scenario_id_gets_token(tmp_path, rooms):
+    settings = call_settings(tmp_path)
     store = ScenarioStore(settings, fetch=successful_fetch)
-    asyncio.run(store.fill())
     with TestClient(create_app(settings, scenarios=store)) as client:
-        scenario_id = client.get("/api/scenarios/next").json()["scenarioId"]
+        scenario_id = client.post("/api/scenarios/next", json={}).json()["scenarioId"]
         response = client.post("/api/livekit/token", json={"scenarioId": scenario_id})
     assert scenario_id != DEFAULT_SCENARIO["scenarioId"]
     assert response.status_code == 200
@@ -378,7 +474,7 @@ def test_prepare_training_requires_known_scenario(service):
 def test_prepare_training_requires_json_and_limits_body(service):
     client, _root = service
     assert client.post("/api/training", content="{}").status_code == 415
-    assert client.post("/api/training", content=" " * 1025, headers={"Content-Type": "application/json"}).status_code == 413
+    assert client.post("/api/training", content=" " * 4097, headers={"Content-Type": "application/json"}).status_code == 413
 
 
 def test_token_permissions_metadata_and_no_secrets_on_disk(service, rooms):
@@ -422,7 +518,7 @@ def test_input_limits_origins_and_methods(service):
     assert missing.status_code == 404 and "error" in missing.json()
     assert client.post("/api/livekit/token", content="bad", headers={"Content-Type": "application/json"}).status_code == 422
     assert client.post("/api/livekit/token", content="{}", headers={"Content-Type": "text/plain"}).status_code == 415
-    assert client.post("/api/livekit/token", content=" " * 1025, headers={"Content-Type": "application/json"}).status_code == 413
+    assert client.post("/api/livekit/token", content=" " * 4097, headers={"Content-Type": "application/json"}).status_code == 413
     bad = client.get("/api/health", headers={"Origin": "https://untrusted.example"})
     assert bad.status_code == 403 and "error" in bad.json()
     allowed = client.options("/api/livekit/token", headers={"Origin": "http://localhost:5173",

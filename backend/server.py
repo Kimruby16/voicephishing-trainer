@@ -15,10 +15,10 @@ from livekit import api
 from livekit.protocol.agent_dispatch import RoomAgentDispatch
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from models import ConnectionRequest, ConnectionResponse, FinishRequest, RecordingAccess, RecordStatus
+from models import ConnectionRequest, ConnectionResponse, FinishRequest, RecordingAccess, RecordStatus, ScenarioRequest
 from record_store import RecordStore, read_json, unix_ms, write_json
 from scenario_store import ScenarioStore, with_profile
-from settings import BACKEND, Settings
+from settings import BACKEND, DEFAULT_SCENARIO, Settings
 
 
 logger = logging.getLogger("voicephishing.server")
@@ -45,11 +45,12 @@ class RequestGuard:
             return await JSONResponse({"error": "허용되지 않은 앱 주소입니다."}, status_code=403)(scope, receive, no_cache)
         path = scope["path"]
         if scope["method"] == "POST":
-            preparation = path in ("/api/livekit/token", "/api/training")
+            preparation = path in ("/api/livekit/token", "/api/training", "/api/scenarios/next")
             json_required = preparation or path.endswith("/finish")
             if json_required and not headers.get(b"content-type", b"").lower().startswith(b"application/json"):
                 return await JSONResponse({"error": "JSON 요청이 필요합니다."}, status_code=415)(scope, receive, no_cache)
-            limit = 1024 if preparation else 256000
+            # 통화 준비에는 이름·생년월일과 휴대폰에 쌓인 수집 정보(한글 값 여러 개)가 실린다.
+            limit = 4096 if preparation else 256000
             parts, size = [], 0
             while True:
                 message = await receive()
@@ -90,22 +91,13 @@ def create_app(settings: Settings | None = None, *, analyzer=None, behavior_anal
     settings = settings or Settings.from_env()
     store = RecordStore(settings, analyzer=analyzer, behavior_analyzer=behavior_analyzer)
     scenarios = scenarios or ScenarioStore(settings)
-    filling = None
-
-    def refill_scenarios():
-        nonlocal filling
-        if filling is None or filling.done():
-            filling = asyncio.create_task(scenarios.fill())
 
     @asynccontextmanager
     async def lifespan(_app):
-        refill_scenarios()
         try:
             yield
         finally:
-            if filling is not None:
-                filling.cancel()
-                await asyncio.gather(filling, return_exceptions=True)
+            await scenarios.close()
             await store.close()
 
     app = FastAPI(title="Training call API", version="2.0.0", lifespan=lifespan,
@@ -140,14 +132,12 @@ def create_app(settings: Settings | None = None, *, analyzer=None, behavior_anal
     async def health():
         return {"ok": True}
 
-    # 앱이 "아무때나 전화"를 예약할 때·홈에서 훈련하기를 누를 때 어떤 시나리오로 걸지 묻는다 (FCM 대신).
-    # 미리 만들어 둔 안 쓴 instruction 하나를 바로 주고, 수신 화면에 띄울 발신 번호를 준다.
-    # (모르는 번호처럼 이름 없이 번호만. 안 쓴 게 없으면 기본 시나리오)
-    # 부족한 instruction은 백그라운드에서 채운다.
-    @app.get("/api/scenarios/next")
-    async def next_scenario():
-        scenario = await scenarios.next()
-        refill_scenarios()
+    # 앱이 "아무때나 전화"를 예약할 때·홈 화면이 열릴 때 어떤 시나리오로 걸지 묻는다 (FCM 대신).
+    # 이 이용자의 나이대·이미 아는 항목으로 시나리오 ID와 수신 화면에 띄울 발신 번호를 바로 주고,
+    # instruction은 뒤에서 만든다. (모르는 번호처럼 이름 없이 번호만. 생성이 꺼져 있으면 기본 시나리오)
+    @app.post("/api/scenarios/next")
+    async def next_scenario(body: ScenarioRequest):
+        scenario = await scenarios.next(body.ageGroup, body.knownPda or ())
         return {"scenarioId": scenario["scenarioId"], "callerNumber": scenario["callerNumber"]}
 
     def require_livekit_settings():
@@ -156,12 +146,19 @@ def create_app(settings: Settings | None = None, *, analyzer=None, behavior_anal
             raise HTTPException(503, "서버의 LiveKit URL과 API 키 설정을 확인해 주세요.")
 
     async def prepare(body: ConnectionRequest):
-        scenario = scenarios.get(body.scenarioId)
+        # 만드는 중이면 잠깐 기다리고, 만들지 못했으면 기본 시나리오가 온다.
+        scenario = await scenarios.wait(body.scenarioId)
         if scenario is None:
             logger.warning("입장권 요청 거절: 저장된 시나리오가 없음 (%s)", body.scenarioId)
             raise HTTPException(404, "시나리오를 찾을 수 없습니다.")
-        # my-agent는 prompts·structured_output으로 대화한다. 이름·생년월일은 지시문 맨 앞에 붙여 넘긴다.
-        return await store.create(body, scenario, with_profile(scenario, body.profile))
+        # my-agent는 prompts·structured_output으로 대화한다. 이름·생년월일은 지시문 맨 앞에 붙이고 자리표시자를 채워 넘긴다.
+        prompts = with_profile(scenario, body.profile, body.knownPda)
+        if prompts is None:
+            logger.warning("시나리오 %s의 자리표시자를 채울 이용자 정보가 없어 기본 시나리오로 연결합니다.", body.scenarioId)
+            scenario = DEFAULT_SCENARIO
+            prompts = with_profile(scenario, body.profile, body.knownPda)
+        # 기록(평가에 쓰는 scenario)과 에이전트 메모가 같은 시나리오를 가리키도록 바꾼 시나리오를 넘긴다.
+        return await store.create(body, scenario, prompts)
 
     async def issue(training_id, record_token):
         directory = store.directory(training_id)

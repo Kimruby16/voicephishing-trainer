@@ -25,6 +25,12 @@ class Profile(InputModel):
     birth: str = Field(pattern=r"^\d{4}\.(0[1-9]|1[0-2])\.(0[1-9]|[12]\d|3[01])$")
 
 
+# 사용자별 시나리오 요청 (#41). 동의한 이용자만 나이대와 이미 아는 항목의 코드를 보낸다. 실제 값은 보내지 않는다.
+class ScenarioRequest(InputModel):
+    ageGroup: str | None = Field(default=None, pattern=r"^[1-9]0대$")
+    knownPda: list[PDACode] | None = Field(default=None, max_length=38)
+
+
 class ConnectionRequest(InputModel):
     # 예약할 때 받은 시나리오 ID. 저장된 instruction이 있는지는 서버가 확인한다.
     scenarioId: str = Field(pattern=r"^[a-z0-9-]{1,64}$")
@@ -32,6 +38,8 @@ class ConnectionRequest(InputModel):
     client: ClientInfo | None = None
     # 동의하지 않았거나 입력하지 않았으면 없다. 있으면 통화 지시문에 넣는다.
     profile: Profile | None = None
+    # 휴대폰에 쌓인 지난 통화의 수집 정보 {"PDA-006": "수원시"}. 지시문의 자리표시자를 채울 때만 쓰고 저장하지 않는다.
+    knownPda: dict[PDACode, Annotated[str, Field(min_length=1, max_length=100)]] | None = Field(default=None, max_length=38)
 
 
 class RecordingAccess(BaseModel):

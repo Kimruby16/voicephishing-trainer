@@ -102,7 +102,7 @@ class RecordStore:
                    "scenario": scenario_info(scenario), "caller": caller_info(scenario), "tokenHash": digest(token),
                    "profile": request.profile.model_dump() if request.profile else None,
                    "birthUse": scenario.get("birthUse", "target"), "createdAtUnixMs": unix_ms(),
-                   "jobMetadata": json.dumps({"scenarioId": request.scenarioId, "trainingId": training_id,
+                   "jobMetadata": json.dumps({"scenarioId": scenario["scenarioId"], "trainingId": training_id,
                                               "prompts": prompts, "structured_output": scenario["structured_output"]})}
         await asyncio.to_thread(write_json, self.directory(training_id) / "session.json", session)
         return training_id, token

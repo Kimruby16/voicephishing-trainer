@@ -30,15 +30,20 @@ AI와의 실시간 모의 통화를 통해 보이스피싱 위험 신호를
 - 사용자가 "아무때나 전화오기"를 켜고 튜토리얼을 마친 경우에만
 
 ### 다음 전화 시나리오
-`GET /api/scenarios/next`
+`POST /api/scenarios/next`
 ```json
-{ "scenarioId": "nts-01-7363c0fe", "callerNumber": "02-2968-4122" }
+// 요청: 동의한 이용자만 나이대와 이미 아는 항목의 코드를 보낸다 (값은 보내지 않음). 동의하지 않았으면 {}
+{ "ageGroup": "60대", "knownPda": ["PDA-001", "PDA-003", "PDA-006"] }
+// 응답
+{ "scenarioId": "prosecutor-7363c0fe", "callerNumber": "02-2968-4122" }
 ```
-- 앱이 새 예약 시각을 고를 때와 홈에서 "보이스피싱 훈련하기"를 누를 때 부릅니다. 번호는 수신 화면의 이름 자리에(모르는 번호처럼 이름 없이), `scenarioId`는 받기 버튼의 토큰 요청에 씁니다.
-- 서버는 안 쓴 instruction을 5개 미리 만들어 `backend/data/scenarios/<scenarioId>.json`에 두고, 부를 때마다 하나를 꺼내 `issuedAtUnixMs`("나감")를 적고 바로 돌려줍니다. 한 번 나간 파일은 다시 나가지 않습니다. 통화할 때 agent가 이 instruction으로 역할과 첫마디를 정합니다.
-- 서버가 켜질 때와 이 요청을 받을 때, 안 쓴 게 5개보다 모자라면 모자란 만큼 백그라운드에서 동시에 만듭니다. `backend/scenarios/prompts.json`의 기관 사칭 수법 11개 중 하나를 골라 LiteLLM으로 시나리오를 만듭니다. 지침과 응답 형식은 `backend/scenarios/generator_instructions.md`·`generator_schema.json`에 있습니다. `backend/.env`의 `SCENARIO_MODELS`에 모델을 쉼표로 나열하면 30초씩 차례로 시도합니다. 비우면 `backend/scenario_store.py`의 기본 순서를 씁니다. 접두사 없는 모델은 Gemini로 처리하며 `GEMINI_API_KEY`를 씁니다. `openai/gpt-5`처럼 공급자 접두사를 붙이면 해당 키(`OPENAI_API_KEY` 등)를 설정합니다. 서버를 종료할 때 진행 중인 요청을 취소합니다.
+- 앱이 새 예약 시각을 고를 때와 홈 화면이 열릴 때 부릅니다. 번호는 수신 화면의 이름 자리에(모르는 번호처럼 이름 없이), `scenarioId`는 수신 화면의 기록 준비 요청(`POST /api/training`)에 씁니다.
+- 서버는 실사례(`backend/scenarios/cases.json`) 하나를 고르고(이용자 나이대와 같은 사례가 있으면 그중에서) ID·발신 번호를 바로 정해 돌려준 뒤, instruction은 백그라운드에서 만들어 `backend/data/scenarios/<scenarioId>.json`을 채웁니다. 생성기 입력은 사례의 사칭 대상·명분·패턴·요약과, 이미 아는 항목(`{PDA-001}` 같은 자리표시자와 나이대), 캐낼 항목(허용 목록 중 아직 모르는 1~2개: 생년월일·나이·사는 지역·성별·전화번호·체류 신분·국적)입니다. 수집 항목(`structured_output.fields`)은 캐낼 항목만 남깁니다.
+- 기록 준비 때 아직 만드는 중이면 8초까지 기다립니다. 생성이 실패했거나 늦거나, 자리표시자를 채울 이름·생년월일·수집 정보(`profile`, `knownPda`)가 오지 않으면 기본 시나리오로 연결합니다. 실제 값은 방 metadata의 지시문에만 채워 넣고 시나리오 파일에는 남기지 않습니다.
+- 사례는 피싱 사례 위키(structured)의 `wiki/cases.jsonl`·`exposures.jsonl`에서 전화(voice·mixed)로 기관·금융을 사칭한 사례만 뽑은 것입니다 (가족·메신저·대출 사기 제외, 번호·주소는 가림). 다시 뽑기: `cd backend && python build_cases.py <wiki 폴더>`
+- 지침과 응답 형식은 `backend/scenarios/generator_instructions.md`·`generator_schema.json`에 있습니다. `backend/.env`의 `SCENARIO_MODELS`에 모델을 쉼표로 나열하면 30초씩 차례로 시도합니다. 비우면 `backend/scenario_store.py`의 기본 순서를 씁니다. 접두사 없는 모델은 Gemini로 처리하며 `GEMINI_API_KEY`를 씁니다. `openai/gpt-5`처럼 공급자 접두사를 붙이면 해당 키(`OPENAI_API_KEY` 등)를 설정합니다. 동시에 10개까지 만들고, 넘으면 기본 시나리오를 줍니다. 서버를 종료할 때 진행 중인 요청을 취소합니다.
 - 번호는 기관 사칭이면 `02-XXXX-XXXX`, 은행·카드사면 `1588-XXXX` 같은 대표번호 모양입니다.
-- `SCENARIO_GENERATION_ENABLED=true`이고 목록에 키가 설정된 모델이 하나 이상 있으면 생성합니다. 생성이 꺼져 있거나 안 쓴 시나리오가 없으면 기본 시나리오(`backend/scenarios/default.json`, `scenario-prosecutor-01`)를 줍니다. 앱이 서버에 닿지 못하면 같은 기본값(`frontend/src/mocks/scenario.ts`)을 씁니다.
+- `SCENARIO_GENERATION_ENABLED=true`이고 목록에 키가 설정된 모델이 하나 이상 있으면 생성합니다. 생성이 꺼져 있으면 기본 시나리오(`backend/scenarios/default.json`, `scenario-prosecutor-01`)를 줍니다. 앱이 서버에 닿지 못하면 같은 기본값(`frontend/src/mocks/scenario.ts`)을 씁니다.
 
 ### 연동 시 교체할 임시 코드
 - `frontend/src/mocks/scenario.ts`: 기본 시나리오 ID·번호와 예방수칙 카드 (다음 전화 시나리오를 받지 못했을 때의 기본값으로 씀)
