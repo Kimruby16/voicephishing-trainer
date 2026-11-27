@@ -6,7 +6,7 @@
 
 ```text
 팀원 폰 앱 ─ https://내PC이름.xxxx.ts.net ─ (Tailscale Funnel) ─ 내 PC server.py :3001
-           └─ LiveKit Cloud ↔ 내 PC agent.py ↔ Gemini
+           └─ LiveKit Cloud ↔ my-agent (LiveKit Cloud) ↔ Gemini Live
 ```
 
 | 방법 | 차이 |
@@ -60,16 +60,15 @@ cd android
 
 ### 팀원이 테스트하는 동안
 
-| 창 | 실행 |
+| 구성 | 실행 |
 | --- | --- |
-| 1 | `backend`에서 `.\.venv\Scripts\python.exe server.py` |
-| 2 | `backend`에서 `.\.venv\Scripts\python.exe agent.py dev` |
+| 백엔드 | `backend`에서 `.\.venv\Scripts\python.exe server.py` |
 | Funnel | `--bg`로 켰으면 PC를 켜 둔 동안 유지된다. 상태 확인: `tailscale.exe funnel status` |
 
 ## 주의
 
-- **내 PC가 꺼지거나 서버·에이전트가 꺼지면 팀원 앱에서 통화가 안 된다.**
-- **주소를 아는 사람은 누구나 내 서버로 통화를 걸 수 있고, 비용은 내 Gemini·LiveKit 키로 나간다.** 주소는 팀 안에서만 공유하고, 테스트하지 않을 때는 끈다.
+- **팀원이 통화하는 동안 내 PC에서 백엔드와 Funnel을 켜 둔다.** my-agent는 LiveKit Cloud에서 실행된다.
+- **주소를 아는 사람은 누구나 내 서버로 통화를 걸 수 있고, 비용은 설정된 LiveKit·모델 계정에 청구된다.** 주소는 팀 안에서만 공유하고, 테스트하지 않을 때는 끈다.
   ```powershell
   & "C:\Program Files\Tailscale\tailscale.exe" funnel --https=443 off
   ```
