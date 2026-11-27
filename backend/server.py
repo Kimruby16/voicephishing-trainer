@@ -18,7 +18,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from models import ConnectionRequest, ConnectionResponse, FinishRequest, RecordStatus
 from record_store import RecordStore, unix_ms
-from scenario_store import ScenarioStore
+from scenario_store import ScenarioStore, with_profile
 from settings import BACKEND, Settings
 
 
@@ -164,9 +164,10 @@ def create_app(settings: Settings | None = None, *, analyzer=None, behavior_anal
         logger.info("입장권 발급: 시나리오 %s (%s, %s), 통화 기록 %s", scenario["scenarioId"],
                     scenario["caseType"], scenario["callerNumber"], training_id)
         room, participant = f"training-{uuid4()}", f"trainee-{uuid4()}"
-        # my-agent는 prompts·structured_output으로 대화한다.
+        # my-agent는 prompts·structured_output으로 대화한다. 이름·생년월일은 지시문 맨 앞에 붙여 넘긴다.
         metadata = json.dumps({"scenarioId": body.scenarioId, "trainingId": training_id,
-                               "prompts": scenario["prompts"], "structured_output": scenario["structured_output"]})
+                               "prompts": with_profile(scenario, body.profile),
+                               "structured_output": scenario["structured_output"]})
         try:
             await create_room(settings, room, metadata)
         except Exception as error:

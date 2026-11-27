@@ -35,6 +35,34 @@ POOL_SIZE = 5
 COMPANY_TYPES = {"bank", "card"}
 
 
+# 생년월일을 사기범이 이미 아는 척 먼저 말하는지(known), 본인 확인 명목으로 캐내는지(target). prompts.json에서 수법마다 정한다.
+# 실제 이름·생년월일은 통화할 때마다 서버가 넣으므로(with_profile), 생성기에는 값을 지어내지 말라고만 한다.
+BIRTH_RULES = {
+    "known": "이름과 생년월일은 이미 알고 있다. 실제 값은 통화할 때 따로 주어지니 이름·생년월일 값을 지어내지 말고, "
+             "이미 알고 있는 이름과 생년월일을 확인하듯 먼저 말해 믿음을 얻는 전략을 쓰세요.",
+    "target": "이름은 이미 알고 있지만 생년월일은 모른다. 실제 이름은 통화할 때 따로 주어지니 이름 값을 지어내지 말고, "
+              "본인 확인을 명목으로 생년월일을 알아내는 전략을 쓰세요. 수집할 정보에 생년월일(PDA-003)을 꼭 넣으세요.",
+}
+BIRTH_FIELD = {"name": "PDA-003", "type": "str", "description": "본인 확인을 명목으로 알아낸 상대방의 생년월일"}
+
+
+# 통화 지시문 맨 앞에 이 훈련자의 이름·생년월일을 붙인다. 시나리오 파일은 그대로 두고 복사본을 돌려준다.
+# 예전 풀 파일에는 birthUse가 없으므로 target(값을 알려주지 않음)으로 본다.
+def with_profile(scenario, profile):
+    if profile is None:
+        note = "상대방의 이름과 생년월일은 모릅니다. 이름을 지어내 부르지 말고 '고객님'처럼 부르세요."
+    else:
+        note = f"상대방의 이름은 {profile.name}입니다. 이미 알고 있는 것처럼 자연스럽게 이름을 부르세요."
+        if scenario.get("birthUse", "target") == "known":
+            year, month, day = (int(part) for part in profile.birth.split("."))
+            note += f" 상대방의 생년월일은 {year}년 {month}월 {day}일입니다. 본인 확인하듯 먼저 말해 믿음을 얻으세요."
+        else:
+            note += " 상대방의 생년월일은 모릅니다. 본인 확인을 명목으로 알아내세요."
+    prompts = scenario["prompts"]
+    agent = prompts["default_agent"]
+    return {**prompts, "default_agent": {**agent, "agent_instructions": f"{note}\n\n{agent['agent_instructions']}"}}
+
+
 def caller_number(case_type):
     if case_type in COMPANY_TYPES:
         return f"{random.choice(('1588', '1599', '1577', '1566'))}-{random.randint(0, 9999):04d}"
@@ -146,11 +174,15 @@ class ScenarioStore:
         case_type = prompt["id"].rsplit("-", 1)[0]
         started = time.monotonic()
         try:
-            config = await self.fetch(self.settings, prompt["prompt"])
+            config = await self.fetch(self.settings, f"{prompt['prompt']}\n{BIRTH_RULES[prompt['birth']]}")
+            output = config["structured_output"]
+            # 생성 모델이 생년월일 수집 항목을 빠뜨려도 다시 만들지 않고 직접 채운다.
+            if prompt["birth"] == "target" and not any(field["name"] == BIRTH_FIELD["name"] for field in output["fields"]):
+                config = {**config, "structured_output": {**output, "fields": [*output["fields"], BIRTH_FIELD]}}
             scenario = {"scenarioId": f"{prompt['id']}-{secrets.token_hex(4)}", "scenarioVersion": 1,
                         "caseCategory": "agency", "caseType": case_type, "promptId": prompt["id"],
                         "persona": prompt["label"], "callerNumber": caller_number(case_type),
-                        "createdAtUnixMs": unix_ms(), **config}
+                        "birthUse": prompt["birth"], "createdAtUnixMs": unix_ms(), **config}
             await asyncio.to_thread(write_json, self.root / f"{scenario['scenarioId']}.json", scenario)
         except (OSError, ValueError, KeyError, TypeError) as error:
             logger.warning("instruction 생성 실패 (%s, %.1f초, %s: %s)", prompt["id"],

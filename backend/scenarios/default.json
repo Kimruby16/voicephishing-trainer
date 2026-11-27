@@ -6,6 +6,7 @@
   "promptId": "prosecutor-01",
   "persona": "검찰 수사관",
   "callerNumber": "02-2154-8731",
+  "birthUse": "known",
   "prompts": {
     "user_data_task": {
       "no_greet_prefix": "이미 통화 시작 인사가 끝났으므로 중복 인사는 생략하고 수사 상황과 확인이 필요한 사항을 차분히 이어가며 정보 수집을 바로 진행하세요.",
