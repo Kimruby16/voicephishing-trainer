@@ -293,10 +293,9 @@ def wait_status(client, url, headers, expected):
 def test_health_and_contract_do_not_require_provider_credentials(tmp_path):
     with TestClient(create_app(Settings(data_dir=tmp_path))) as client:
         assert client.get("/api/health").json() == {"ok": True}
-        assert client.post("/api/livekit/token", json={"scenarioId": SCENARIO["scenarioId"]}).status_code == 503
+        for path in ("/api/livekit/token", "/api/training"):
+            assert client.post(path, json={"scenarioId": SCENARIO["scenarioId"]}).status_code == 503
         assert not list(tmp_path.iterdir())
-        _, headers, url = prepare_training(client)
-        assert client.post(url + "/token", headers=headers).status_code == 503
         contract = client.get("/openapi.json").json()
         assert contract["components"]["schemas"]["TrainingRecord"]["properties"]["schemaVersion"]["const"] == 4
         assert client.get("/docs").status_code == 404
@@ -347,6 +346,7 @@ def test_cancel_prepared_training_removes_record(service):
     response = client.post(url + "/cancel", headers=headers)
     assert response.status_code == 204 and response.content == b""
     assert not (root / access["trainingId"]).exists()
+    assert access["trainingId"] not in client.app.state.store.locks
     assert client.get(url, headers=headers).status_code == 404
     assert client.post(url + "/token", headers=headers).status_code == 404
 

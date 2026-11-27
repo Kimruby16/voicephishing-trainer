@@ -198,6 +198,8 @@ def create_app(settings: Settings | None = None, *, analyzer=None, behavior_anal
 
     @app.post("/api/training", response_model=RecordingAccess)
     async def prepare_training(body: ConnectionRequest):
+        # 통화할 수 없는 서버면 이름·생년월일이 든 기록을 쓰기 전에 거절한다 (/api/livekit/token과 같게).
+        require_livekit_settings()
         training_id, record_token = await prepare(body)
         return {"trainingId": training_id, "recordToken": record_token, "serverTimeUnixMs": unix_ms()}
 

@@ -304,7 +304,11 @@ export function useTrainingFlow() {
         void cancelTraining(recording).catch(() => {})
         return
       }
-      const { token, clock } = await requestToken(recording)
+      // 방을 못 만들었으면 이름·생년월일이 든 준비 기록을 지운다. 방이 있으면 서버가 409로 남긴다.
+      const { token, clock } = await requestToken(recording).catch((error: unknown) => {
+        void cancelTraining(recording).catch(() => {})
+        throw error
+      })
       mark('토큰 응답')
       if (!accepting.current) return
       const room = new Room()

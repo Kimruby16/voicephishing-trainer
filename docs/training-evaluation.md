@@ -35,12 +35,15 @@ npm run dev
 | 요청 | 용도 |
 |---|---|
 | `GET /api/health` | API 응답 확인 |
-| `POST /api/livekit/token` | 방 접속 토큰과 기록 접근 정보 발급 |
+| `POST /api/training` | 수신 화면에서 기록과 에이전트에 넘길 값을 미리 만들고 기록 접근 정보 발급 |
+| `POST /api/training/{id}/token` | 받기 뒤 방을 만들고 에이전트를 부른 뒤 방 접속 토큰 발급 |
+| `POST /api/training/{id}/cancel` | 받지 않은 전화의 준비 기록 삭제 |
+| `POST /api/livekit/token` | 이전 앱용. 준비와 토큰 발급을 한 요청으로 처리 |
 | `POST /api/training/{id}/finish` | 종료 시각·사유·버튼 원본·전사 저장 |
 | `GET /api/training/{id}` | 기록·평가 상태와 JSON 조회 |
 | `POST /api/training/{id}/retry` | 기록·평가 처리 재시도 |
 
-기록 API에는 토큰 응답의 `recording.recordToken`을 `Authorization: Bearer ...`로 전달한다. 전체 요청·응답 스키마는 `/openapi.json`에서 확인한다.
+기록 API에는 준비 응답(또는 토큰 응답의 `recording`)의 `recordToken`을 `Authorization: Bearer ...`로 전달한다. 전체 요청·응답 스키마는 `/openapi.json`에서 확인한다.
 
 버튼 원본은 `{eventId, pressedAtUnixMs}`이며, 기기 시계는 토큰 응답의 `serverTimeUnixMs`로 보정하고 `clockUncertaintyMs`를 남긴다. `/finish`의 재전송 본문은 최초 요청과 같아야 한다.
 

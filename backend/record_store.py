@@ -128,6 +128,8 @@ class RecordStore:
 
         async with self.locks.setdefault(training_id, asyncio.Lock()):
             await asyncio.to_thread(remove_record)
+        # 지운 기록은 다시 쓰이지 않으므로 받지 않은 전화마다 잠금이 쌓이지 않게 뺀다.
+        self.locks.pop(training_id, None)
 
     async def authorize(self, training_id, authorization):
         if not authorization or not authorization.startswith("Bearer "):

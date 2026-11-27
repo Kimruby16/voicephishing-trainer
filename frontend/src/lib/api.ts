@@ -97,6 +97,8 @@ export const prepareTraining = (scenarioId: string, profile: Profile | null) =>
       client: { appVersion: APP_VERSION, buildType: isDevMode() ? 'dev' : 'release', platform: isNative ? 'android' : 'web' },
       ...(profile ? { profile } : {}),
     }),
+    // 울리는 동안 보낸 요청이 멈추면 받기가 계속 기다리지 않고 다시 요청하게 끊는다.
+    signal: AbortSignal.timeout(10000),
   })
 
 // 받기 뒤: 준비한 기록으로 방을 만들고 에이전트를 부른 뒤 토큰을 받는다.
