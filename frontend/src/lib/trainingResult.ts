@@ -2,6 +2,7 @@ import type { EvaluationStatus, TrainingRecord } from '../types/record.ts'
 import type { TrainingResult } from '../types/training.ts'
 
 const isPending = (status: EvaluationStatus) => status === 'not_started' || status === 'processing'
+const canRetryStatus = (status?: EvaluationStatus) => status === 'error' || status === 'not_configured'
 
 // RF 평가와 대응행동 평가 중 하나라도 아직 진행 중이면 true.
 // input_incomplete·error·not_configured는 다시 바뀌지 않는 최종 상태라 기다리지 않는다.
@@ -9,13 +10,14 @@ export function isEvaluating(record: TrainingRecord) {
   const evaluation = record.evaluation
   if (!evaluation) return false
   if (isPending(evaluation.status)) return true
-  return evaluation.responseBehavior != null && isPending(evaluation.responseBehavior.status)
+  return evaluation.status === 'complete' && evaluation.responseBehavior != null && isPending(evaluation.responseBehavior.status)
 }
 
-// 일시 오류라 다시 평가하면 결과가 달라질 수 있는지. 기록 문제(input_incomplete)는 다시 해도 같다.
+// 서버 설정을 고친 뒤에는 not_configured로 저장된 평가도 다시 요청할 수 있다.
 export function canRetryEvaluation(record: TrainingRecord) {
   const evaluation = record.evaluation
-  return evaluation?.status === 'error' || evaluation?.responseBehavior?.status === 'error'
+  return canRetryStatus(evaluation?.status) ||
+    (evaluation?.status === 'complete' && canRetryStatus(evaluation.responseBehavior?.status))
 }
 
 // 서버 기록을 결과 화면·오답노트용으로 바꾼다. 카드는 RF마다(redFlagEvents 하나 = 카드 하나).

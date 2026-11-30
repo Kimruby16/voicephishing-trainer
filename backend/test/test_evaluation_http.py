@@ -129,6 +129,9 @@ def test_evaluation_thinking_uses_budget_for_older_models():
 @pytest.mark.parametrize("status,delay,output,finish_reason,expected_code", [
     (200, 0, None, "STOP", None),
     ((503, 200), 0, None, "STOP", None),
+    (401, 0, None, "STOP", "evaluation_provider_auth_error"),
+    (403, 0, None, "STOP", "evaluation_provider_permission_error"),
+    (404, 0, None, "STOP", "evaluation_provider_model_not_found"),
     (429, 0, None, "STOP", "evaluation_provider_rate_limited"),
     (503, 0, None, "STOP", "evaluation_provider_unavailable"),
     (200, 9, None, "STOP", "evaluation_timeout"),

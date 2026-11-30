@@ -3,6 +3,7 @@ import asyncio
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 import secrets
@@ -20,6 +21,9 @@ from response_behavior import (GeminiBehaviorAnalyzer, combine_behavior, compone
 from scoring import ScoreCalculationError
 from settings import AGENT_FINISH_POLL_MS, Settings, caller_info, scenario_info
 from text_models import litellm
+
+
+logger = logging.getLogger(__name__)
 
 
 def unix_ms():
@@ -202,6 +206,7 @@ class RecordStore:
                 return  # A stale poll may have queued this job; only /retry clears errors.
             source = await asyncio.to_thread(read_json, directory / "capture.json")
             if source is None:
+                logger.warning("통화 기록 %s: capture_missing", training_id)
                 await asyncio.to_thread(write_json, directory / "error.json", {
                     "code": "capture_missing", "error": "통화 전사를 받지 못했습니다. 통화를 다시 진행해 주세요."})
                 return
@@ -209,15 +214,17 @@ class RecordStore:
             finished = await asyncio.to_thread(read_json, directory / "finish.json")
             result = build_record(session, source, finished)
             if not self.analyzer.configured:
+                logger.warning("통화 평가 %s: evaluation_not_configured", training_id)
                 result["evaluation"] = Evaluation(status="not_configured", scoreStatus="unavailable",
-                    code="evaluation_not_configured", error="서버의 평가 모델 설정을 확인해 주세요.").model_dump(mode="json")
+                    code="evaluation_not_configured", error="서버의 평가 모델과 API 키 설정을 확인한 뒤 다시 평가해 주세요.").model_dump(mode="json")
             await asyncio.to_thread(write_json, directory / "record.json", result)
             if result["evaluation"]["status"] == "not_started":
                 self.schedule_evaluation(training_id)
         except asyncio.CancelledError:
             raise
-        except Exception:
+        except Exception as error:
             # Do not return source data, file paths, or provider credentials in errors.
+            logger.warning("통화 기록 %s: record_processing_failed (%s)", training_id, type(error).__name__)
             await asyncio.to_thread(write_json, directory / "error.json", {
                 "code": "record_processing_failed", "error": "통화 JSON을 저장하지 못했습니다. 원본 기록을 확인하고 다시 시도해 주세요."})
 
@@ -315,10 +322,11 @@ class RecordStore:
                            responseBehaviorScore=response_score_without_analysis(record)).model_dump(mode="json")
         record["evaluation"] = state
         await asyncio.to_thread(write_json, path, record)
+        provider_status = None
         try:
             turns = prepare_turns(record)
             if not self.analyzer.configured:
-                raise EvaluationFailure("evaluation_not_configured", "서버의 평가 모델 설정을 확인해 주세요.")
+                raise EvaluationFailure("evaluation_not_configured", "서버의 평가 모델과 API 키 설정을 확인한 뒤 다시 평가해 주세요.")
             async with timeout(self.settings.evaluation_timeout_seconds):
                 output = await self.analyzer.analyze(turns)
             events, result = validate_and_score(record, output)
@@ -337,13 +345,22 @@ class RecordStore:
         except (asyncio.TimeoutError, TimeoutError, litellm.Timeout):
             state.update(status="error", scoreStatus="unavailable", code="evaluation_timeout",
                          error="평가 제한 시간을 초과했습니다. 다시 시도해 주세요.")
+        except litellm.APIConnectionError:
+            state.update(status="error", scoreStatus="unavailable", code="evaluation_provider_connection_error",
+                         error="평가 서버가 모델 API에 연결하지 못했습니다. 서버 네트워크를 확인한 뒤 다시 평가해 주세요.")
         except Exception as error:
             # Provider bodies can include transcript fragments and credentials.
+            provider_status = getattr(error, "status_code", None)
             code, message = {
+                401: ("evaluation_provider_auth_error", "평가 모델 API 키 인증에 실패했습니다. 서버의 키 설정을 확인해 주세요."),
+                403: ("evaluation_provider_permission_error", "평가 모델 API 접근이 거부됐습니다. 서버의 키 권한을 확인해 주세요."),
+                404: ("evaluation_provider_model_not_found", "평가 모델 API에서 모델을 찾지 못했습니다. 서버의 모델 설정을 확인해 주세요."),
                 429: ("evaluation_provider_rate_limited", "평가 모델의 요청 한도에 도달했습니다. 잠시 뒤 다시 평가해 주세요."),
                 503: ("evaluation_provider_unavailable", "평가 서비스가 일시적으로 응답하지 못했습니다."),
-            }.get(getattr(error, "status_code", None), ("evaluation_provider_error", "평가 요청에 실패했습니다. 다시 시도해 주세요."))
+            }.get(provider_status, ("evaluation_provider_error", "평가 요청에 실패했습니다. 다시 시도해 주세요."))
             state.update(status="error", scoreStatus="unavailable", code=code, error=message)
+        if state["code"]:
+            logger.warning("통화 평가 %s: %s (API 상태 %s)", training_id, state["code"], provider_status)
         state.update(model=self.settings.evaluation_model, startedAt=iso_time(started),
                      completedAt=iso_time(unix_ms()), latencyMs=round((time.monotonic() - clock) * 1000))
         record["evaluation"] = state
