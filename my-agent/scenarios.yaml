@@ -17,6 +17,8 @@ scenarios:
       once in Korean, then ends the conversation.
     tags:
       feature: end_call
+    userdata:
+      config: config.json
   - id: SCN_N8vaM4rKq2Xj
     label: Ends the call after all mock answers
     instructions: |
