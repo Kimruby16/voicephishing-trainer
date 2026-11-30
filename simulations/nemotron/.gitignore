@@ -1,0 +1,4 @@
+# Generated runtime simulation inputs (snapshotted per run under backend/data/nemotron-sim/runs/<run_id>/)
+personas.json
+training_scenarios.json
+scenarios.yaml
