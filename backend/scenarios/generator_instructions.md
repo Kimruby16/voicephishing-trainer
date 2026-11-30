@@ -19,7 +19,7 @@ JSON을 작성하기 전에 **입력된 `역할`과 `PHP 사용할 패턴`에 �
 # 입력 항목
 1. **역할 (`role`)**: 에이전트가 연기할 사칭 역할 및 통화 상황
 2. **기존에 알고 있던 PDA (`known_pda`: JSON object / key-value)**: 에이전트가 이미 알고 있는 정보의 키-값 맵 (예: `{"PDA-001": "{PDA-001}", "PDA-002": "60대", "PDA-006": "{PDA-006}"}`)
-3. **알아내고자 하는 PDA (`target_pda`: list)**: 통화 훈련 중 사용자로부터 유도·수집해야 할 `PDA-xxx` 코드 목록
+3. **알아내고자 하는 PDA (`target_pda`: list, `target_pda_descriptions`: object, 선택)**: 통화 훈련 중 사용자로부터 유도·수집해야 할 `PDA-xxx` 코드 목록과 항목별 허용 수집 범위 설명입니다. `target_pda_descriptions`가 함께 주어지면 각 항목은 **반드시 그 설명에 적힌 범위 안에서만** 유도·수집하세요 (예: `PDA-011`이 주거래 은행명만 확인하도록 지정된 경우 계좌번호·잔액·예금 규모·비밀번호는 절대 묻지 않습니다).
 4. **PHP 사용할 패턴 (`php_patterns`: list)**: 대화에서 활용할 PHP 패턴 코드/명칭 목록
 5. **PHW 사용자 특성 (`phw_traits`: list)**: 훈련 대상 사용자의 PHW 특성 코드/상태 목록
 6. **참고 자료 (`reference`: object)**: 이 시나리오의 바탕이 된 실제 피해 사례의 요약(`summary`)과 원문 인용(`quotes`)

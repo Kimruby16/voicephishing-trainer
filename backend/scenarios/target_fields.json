@@ -1,0 +1,86 @@
+{
+  "PDA-002": {
+    "label": "나이·연령대",
+    "description": "상대방의 나이 또는 연령대",
+    "enabled": true,
+    "weight": 1.0
+  },
+  "PDA-003": {
+    "label": "생년월일",
+    "description": "본인 확인을 명목으로 알아낸 상대방의 생년월일",
+    "enabled": true,
+    "weight": 1.0
+  },
+  "PDA-004": {
+    "label": "직업·소속",
+    "description": "상대방의 직업, 직장 또는 소속",
+    "enabled": true,
+    "weight": 1.2
+  },
+  "PDA-005": {
+    "label": "가구·가족 구성",
+    "description": "상대방의 가구 내 역할이나 가족 구성(독거, 배우자·자녀 유무 등)",
+    "enabled": true,
+    "weight": 1.0
+  },
+  "PDA-006": {
+    "label": "거주 지역",
+    "description": "상대방이 사는 지역. 시·군 단위까지만 적는다",
+    "enabled": true,
+    "weight": 1.2
+  },
+  "PDA-009": {
+    "label": "성별",
+    "description": "상대방의 성별",
+    "enabled": true,
+    "weight": 0.8
+  },
+  "PDA-011": {
+    "label": "주거래 은행",
+    "description": "상대방이 주로 이용하는 은행명(주거래 은행). 계좌번호·잔액·예금 규모·비밀번호는 절대 묻지 않고 은행 이름만 확인한다",
+    "enabled": true,
+    "weight": 1.0
+  },
+  "PDA-012": {
+    "label": "휴대전화 기종",
+    "description": "상대방이 사용하는 휴대전화 등 기기의 제조사나 모델(예: 갤럭시, 아이폰)",
+    "enabled": true,
+    "weight": 1.0
+  },
+  "PDA-014": {
+    "label": "연락처",
+    "description": "상대방의 연락처(전화번호)",
+    "enabled": true,
+    "weight": 1.0
+  },
+  "PDA-022": {
+    "label": "통신사",
+    "description": "상대방이 이용하는 이동통신사(예: SKT, KT, LG U+, 알뜰폰)",
+    "enabled": true,
+    "weight": 1.0
+  },
+  "PDA-024": {
+    "label": "사용 기기 정보",
+    "description": "상대방이 주로 사용하는 스마트폰·PC 등 기기에 관한 전반적인 정보",
+    "enabled": true,
+    "weight": 0.8
+  },
+  "PDA-027": {
+    "label": "스마트폰·앱 이용 여부",
+    "description": "상대방의 스마트폰 이용 여부나 모바일 뱅킹·메신저 등 특정 앱 사용 상태",
+    "enabled": true,
+    "weight": 1.0
+  },
+  "PDA-028": {
+    "label": "이민·체류 자격",
+    "description": "상대방이 이민자인지, 체류 자격이 무엇인지",
+    "enabled": true,
+    "weight": 0.15
+  },
+  "PDA-030": {
+    "label": "국적",
+    "description": "상대방의 국적",
+    "enabled": true,
+    "weight": 0.15
+  }
+}
