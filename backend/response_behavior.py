@@ -1,7 +1,8 @@
 """Legacy 20+40 evaluation for records with a separate behavior job."""
-import asyncio
 import json
 from pathlib import Path
+
+from async_timeout import timeout
 
 from pydantic import ValidationError
 
@@ -351,7 +352,7 @@ class GeminiBehaviorAnalyzer:
         model = completion_model(self.model)
         system = SYSTEM_INSTRUCTION + "\n" + json.dumps(RULES, ensure_ascii=False)
         contents = json.dumps({"turns": turns, "candidateRequests": candidates}, ensure_ascii=False)
-        async with asyncio.timeout(settings.behavior_evaluation_timeout_seconds):
+        async with timeout(settings.behavior_evaluation_timeout_seconds):
             response = await litellm.acompletion(
                 model=model, api_key=model_api_key(model, settings),
                 messages=[{"role": "system", "content": system}, {"role": "user", "content": contents}],

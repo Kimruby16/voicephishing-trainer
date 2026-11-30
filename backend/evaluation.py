@@ -5,6 +5,7 @@ from bisect import bisect_right
 from datetime import datetime
 from pathlib import Path
 
+from async_timeout import timeout
 from pydantic import ValidationError
 
 from models import AnalysisProposal, Evaluation, ResponseBehaviorCounts
@@ -115,7 +116,7 @@ class GeminiAnalyzer:
         response_format = {"type": "json_schema", "json_schema": {
             "name": "AnalysisProposal", "schema": gemini_response_schema(AnalysisProposal)}}
         # Retry an explicit service-unavailable response once within the original deadline.
-        async with asyncio.timeout(settings.evaluation_timeout_seconds):
+        async with timeout(settings.evaluation_timeout_seconds):
             for attempt in range(2):
                 try:
                     response = await litellm.acompletion(

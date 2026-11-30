@@ -22,7 +22,7 @@ def model_configured(model, settings):
     if provider not in litellm.provider_list:
         return False
     if provider == "gemini":
-        return bool(settings.gemini_api_key)
+        return bool(settings.gemini_api_key) and not settings.gemini_api_key.startswith("your-")
     return litellm.validate_environment(model)["keys_in_environment"]
 
 

@@ -37,7 +37,7 @@ async def check(samples, settings, *, stop_on_quota=False):
                 falseRecognition=sorted(recognition - expected_recognition))
         except EvaluationFailure as error:
             result.update(status="error", code=error.code)
-        except (TimeoutError, litellm.Timeout):
+        except (asyncio.TimeoutError, TimeoutError, litellm.Timeout):
             result.update(status="error", code="evaluation_timeout")
         except Exception as error:
             if stop_on_quota and getattr(error, "status_code", None) == 429:

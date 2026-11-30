@@ -52,6 +52,7 @@ export type TrainingResult = {
   detectionScore?: number | null
   responseBehaviorScore?: number | null
   responseBehaviorCounts?: { successful: number; total: number } | null
+  unavailableMessage?: string | null
   startedAt: string
   endedAt: string
 }

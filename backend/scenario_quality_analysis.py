@@ -4,6 +4,7 @@ import json
 import os
 from typing import Annotated, Literal, TypeVar
 
+from async_timeout import timeout
 from dotenv import load_dotenv
 from pydantic import Field, StrictBool, StrictStr, StringConstraints, ValidationError
 
@@ -99,16 +100,16 @@ class ScenarioQualityAnalyzer:
                     {"role": "user", "content": json.dumps(data, ensure_ascii=False)}]
         response_format = {"type": "json_schema", "json_schema": {
             "name": proposal.__name__, "schema": gemini_response_schema(proposal)}}
-        timeout = self.settings.evaluation_timeout_seconds
+        timeout_seconds = self.settings.evaluation_timeout_seconds
         async with self._slots:
             try:
-                async with asyncio.timeout(timeout):
+                async with timeout(timeout_seconds):
                     response = await litellm.acompletion(
                         model=self.model, api_key=model_api_key(self.model, self.settings), messages=messages,
-                        response_format=response_format, timeout=timeout, num_retries=0, drop_params=True,
+                        response_format=response_format, timeout=timeout_seconds, num_retries=0, drop_params=True,
                         **completion_token_limit(self.model, 8192),
                     )
-            except (TimeoutError, litellm.Timeout):
+            except (asyncio.TimeoutError, TimeoutError, litellm.Timeout):
                 raise ValueError("model_timeout") from None
             except litellm.ContextWindowExceededError:
                 raise ValueError("input_limit") from None

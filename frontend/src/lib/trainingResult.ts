@@ -43,6 +43,7 @@ export function toResult(id: string, record: TrainingRecord): TrainingResult {
     detectionScore: evaluation?.score ?? null,
     responseBehaviorScore: evaluation?.responseBehaviorScore ?? null,
     responseBehaviorCounts: evaluation?.responseBehaviorCounts ?? null,
+    unavailableMessage: status === 'unavailable' ? evaluation?.error ?? evaluation?.responseBehavior?.error ?? null : null,
     startedAt: record.call.startedAt,
     endedAt: record.call.endedAt,
   }

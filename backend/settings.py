@@ -46,7 +46,7 @@ class Settings:
             agent_name=os.getenv("LIVEKIT_AGENT_NAME", "assistant-capstone-2026"),
             allowed_origins=tuple(value.strip() for value in os.getenv("ALLOWED_ORIGINS", DEFAULT_ORIGINS).split(",") if value.strip()),
             host=os.getenv("HOST", "127.0.0.1"), port=int(os.getenv("PORT", "3001")),
-            gemini_api_key=os.getenv("GEMINI_API_KEY", ""),
+            gemini_api_key=os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY", ""),
             evaluation_model=os.getenv("RF_EVALUATION_MODEL", DEFAULT_EVALUATION_MODEL),
             evaluation_timeout_seconds=float(os.getenv("RF_EVALUATION_TIMEOUT_SECONDS", "60")),
             evaluation_thinking_budget=int(os.getenv("RF_EVALUATION_THINKING_BUDGET", "-1")),

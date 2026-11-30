@@ -70,15 +70,9 @@ function TrainingResultView({ result, onNext, onRetry }: TrainingResultViewProps
               <em>평가하지 못했어요</em>
             </h1>
             <p className={styles.noticeSub}>
-              {onRetry ? '잠시 문제가 생겼어요. 다시 평가해 볼 수 있어요' : '통화 기록에 문제가 있어 점수를 매기지 못했어요'}
+              {result.unavailableMessage ?? (onRetry ? '잠시 문제가 생겼어요. 다시 평가해 볼 수 있어요' : '통화 기록에 문제가 있어 점수를 매기지 못했어요')}
             </p>
           </>
-        )}
-        {result.responseBehaviorScore != null && (
-          <p className={styles.noticeSub}>
-            대응행동 {result.responseBehaviorScore} / 60점
-            {result.responseBehaviorCounts && ` · ${result.responseBehaviorCounts.total}개 중 ${result.responseBehaviorCounts.successful}개 안전 대응`}
-          </p>
         )}
       </div>
 

@@ -11,6 +11,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import UUID, uuid4
 
+from async_timeout import timeout
+
 from models import Evaluation, FinishRequest, ResponseBehaviorEvaluation, TrainingRecord
 from evaluation import EvaluationFailure, GeminiAnalyzer, prepare_turns, response_score_without_analysis, validate_and_score
 from response_behavior import (GeminiBehaviorAnalyzer, combine_behavior, component_error,
@@ -317,7 +319,7 @@ class RecordStore:
             turns = prepare_turns(record)
             if not self.analyzer.configured:
                 raise EvaluationFailure("evaluation_not_configured", "서버의 평가 모델 설정을 확인해 주세요.")
-            async with asyncio.timeout(self.settings.evaluation_timeout_seconds):
+            async with timeout(self.settings.evaluation_timeout_seconds):
                 output = await self.analyzer.analyze(turns)
             events, result = validate_and_score(record, output)
             record["redFlagEvents"] = events
@@ -332,7 +334,7 @@ class RecordStore:
             status = {"evaluation_input_incomplete": "input_incomplete",
                       "evaluation_not_configured": "not_configured"}.get(error.code, "error")
             state.update(status=status, scoreStatus="unavailable", code=error.code, error=error.message)
-        except (TimeoutError, litellm.Timeout):
+        except (asyncio.TimeoutError, TimeoutError, litellm.Timeout):
             state.update(status="error", scoreStatus="unavailable", code="evaluation_timeout",
                          error="평가 제한 시간을 초과했습니다. 다시 시도해 주세요.")
         except Exception as error:
@@ -404,7 +406,7 @@ class RecordStore:
                 turns, candidates = prepare_behavior_input(record)
                 if not self.behavior_analyzer.configured:
                     raise EvaluationFailure("behavior_not_configured", "서버의 대응행동 평가 설정을 확인해 주세요.")
-                async with asyncio.timeout(self.settings.behavior_evaluation_timeout_seconds):
+                async with timeout(self.settings.behavior_evaluation_timeout_seconds):
                     output = await self.behavior_analyzer.analyze(turns, candidates)
                 state = evaluate_behavior_components(record, output, previous=state)
         except asyncio.CancelledError:
@@ -415,7 +417,7 @@ class RecordStore:
             status = ("input_incomplete" if error.code in ("evaluation_input_incomplete", "behavior_input_incomplete")
                       else "not_configured" if error.code == "behavior_not_configured" else "error")
             state = self.behavior_error_state(status, error.code, error.message, previous=state)
-        except (TimeoutError, litellm.Timeout):
+        except (asyncio.TimeoutError, TimeoutError, litellm.Timeout):
             state = self.behavior_error_state("error", "behavior_timeout", "대응행동 평가 제한 시간을 초과했습니다. 다시 시도해 주세요.", previous=state)
         except Exception:
             state = self.behavior_error_state("error", "behavior_provider_error", "대응행동 평가 요청에 실패했습니다. 다시 시도해 주세요.", previous=state)

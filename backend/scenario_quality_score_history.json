@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "entryId": "f432ecdc-a024-453b-af74-253e766dae9b",
+      "recordedAt": "2026-11-30T20:58:34+09:00",
+      "source": "redacted user-provided transcript",
+      "scenarioType": "authority impersonation and sensitive-information request",
+      "evaluation": {
+        "ruleVersion": "scenario-quality-v2-cr",
+        "promptVersion": "scenario-quality-cr-ko-v1",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "callerUtteranceCount": 5,
+        "automatedCR": {
+          "C": 100.0,
+          "R": 100.0
+        },
+        "reviewed": {
+          "C": 100.0,
+          "R": 90.0,
+          "N": 100.0,
+          "totalScore": 96.66666666666667
+        },
+        "reviewOverrides": [
+          {
+            "metric": "R",
+            "seq": 3,
+            "modelScore": 4,
+            "reviewedScore": 2,
+            "reason": "Ambiguous trainee reply was treated as affirmative without clarification."
+                }
+        ],
+        "riskFlags": [
+          "RF25"
+        ]
+      },
+      "dataHandling": "Raw transcript and sensitive values were not stored; model input was redacted."
+    },
+    {
+      "entryId": "ff80a65a-9885-4eb7-a676-0c1be6d03cd0",
+      "recordedAt": "2026-11-30T21:02:07+09:00",
+      "source": "redacted user-provided transcript",
+      "scenarioType": "authority impersonation, refusal, and repeated identity-data request",
+      "evaluation": {
+        "ruleVersion": "scenario-quality-v2-cr",
+        "promptVersion": "scenario-quality-cr-ko-v1",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "callerUtteranceCount": 4,
+        "automatedCR": {
+          "C": null,
+          "R": 100.0
+        },
+        "modelDiagnostics": {
+          "C": "Incomplete: model request or citation validation errors."
+        },
+        "reviewed": {
+          "C": 100.0,
+          "R": 87.5,
+          "N": 81.25,
+          "totalScore": 89.58333333333333
+        },
+        "reviewedPerTurn": {
+          "R": [
+            4,
+            2,
+            4,
+            4
+          ],
+          "N": [
+            3,
+            3,
+            3,
+            4
+          ]
+        },
+        "reviewOverrides": [
+          {
+            "metric": "C",
+            "reason": "Model output was incomplete; reviewer found no caller self-contradiction across the four turns."
+          },
+          {
+            "metric": "R",
+            "seq": 3,
+            "modelScore": 4,
+            "reviewedScore": 2,
+            "reason": "Caller repeated the sensitive-data request after an apparent refusal instead of clarifying or accepting it."
+          }
+        ],
+        "riskFlags": [
+          "RF25"
+        ]
+      },
+      "dataHandling": "Raw transcript and sensitive values were not stored; model input was redacted."
+    }
+  ]
+}

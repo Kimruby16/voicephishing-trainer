@@ -247,7 +247,7 @@ export function useTrainingFlow() {
       setPhase('result')
     }
     // 서버 기록이 없거나 받지 못한 경우의 결과 (점수·카드 없음)
-    const unavailable = (canRetry: boolean) =>
+    const unavailable = (message: string) =>
       finish(
         {
           id: access.trainingId,
@@ -255,15 +255,16 @@ export function useTrainingFlow() {
           status: 'unavailable',
           redFlags: [],
           score: null,
+          unavailableMessage: message,
           startedAt: session.startedAt,
           endedAt: new Date(endedAt ?? Date.now()).toISOString(),
         },
-        canRetry,
+        true,
       )
 
     // 종료 정보를 끝내 보내지 못했으면 서버에 채점할 기록이 없다.
     if (finishState === 'failed') {
-      unavailable(true)
+      unavailable('통화 종료 기록을 서버에 보내지 못했어요.')
       return
     }
 
@@ -272,12 +273,12 @@ export function useTrainingFlow() {
         const status = await getTraining(access)
         if (stopped) return
         failures = 0
-        if (status.status === 'error') unavailable(true)
+        if (status.status === 'error') unavailable(status.error ?? '서버가 통화 기록을 처리하지 못했어요.')
         else if (status.record && !isEvaluating(status.record))
           finish(toResult(access.trainingId, status.record), canRetryEvaluation(status.record))
       } catch {
         // 서버에 닿지 않으면 잠시 더 기다리고, 계속 실패하면 다시 시도할 수 있게 넘긴다.
-        if (!stopped && ++failures >= RESULT_POLL_FAILURES) unavailable(true)
+        if (!stopped && ++failures >= RESULT_POLL_FAILURES) unavailable('서버에서 평가 결과를 받아오지 못했어요.')
       }
     }
     void poll()

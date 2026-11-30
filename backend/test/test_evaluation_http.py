@@ -93,8 +93,11 @@ def test_unknown_model_provider_is_not_configured():
     ("gemini-3.5-flash-lite", {"thinkingLevel": "low", "includeThoughts": False}),
     ("gemini-2.5-flash-lite", {"thinkingBudget": -1, "includeThoughts": False}),
 ])
-def test_actual_sdk_serializes_single_request_and_reads_structured_output(monkeypatch, model, thinking_config):
-    monkeypatch.setenv("GEMINI_API_KEY", "local-test-key")
+@pytest.mark.parametrize("new_key,expected_key", [("", "legacy-test-key"), ("local-test-key", "local-test-key")])
+def test_actual_sdk_serializes_single_request_and_reads_structured_output(
+        monkeypatch, model, thinking_config, new_key, expected_key):
+    monkeypatch.setenv("GOOGLE_API_KEY", "legacy-test-key")
+    monkeypatch.setenv("GEMINI_API_KEY", new_key)
     monkeypatch.setenv("RF_EVALUATION_MODEL", f"models/{model}")
     with provider(monkeypatch) as requests:
         analyzer = GeminiAnalyzer(Settings.from_env())
@@ -103,7 +106,7 @@ def test_actual_sdk_serializes_single_request_and_reads_structured_output(monkey
         assert len(requests) == 1
         request = requests[0]
         assert request["path"] == f"/v1beta/models/{model}:generateContent"
-        assert request["api_key"] == "local-test-key"
+        assert request["api_key"] == expected_key
         config = request["body"]["generationConfig"]
         assert config["response_mime_type"] == "application/json"
         assert config["response_json_schema"]["title"] == "AnalysisProposal"

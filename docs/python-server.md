@@ -18,6 +18,7 @@ if (-not (Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
 ```
 
 `.env`의 LiveKit URL·API Key·Secret은 my-agent가 배포된 프로젝트의 값을 쓴다. 서버는 기본 `LIVEKIT_AGENT_NAME`인 `assistant-capstone-2026`으로 my-agent를 호출한다. 백엔드의 시나리오 생성과 텍스트 평가는 LiteLLM을 사용하며 모델별 공급자 키를 읽는다.
+Gemini는 `GEMINI_API_KEY`를 우선 읽고, 이 값이 없으면 기존 `.env`의 `GOOGLE_API_KEY`를 사용한다. `RF_EVALUATION_MODEL`을 지정하면 백엔드를 업데이트해도 이 설정이 기본 모델보다 우선한다.
 프런트엔드는 별도 터미널에서 `npm run dev`로 실행한다. [앱 실행 안내](training-evaluation.md#구성과-실행)
 기본 API는 `http://127.0.0.1:3001`, 저장 위치는 `backend/data/training/<trainingId>/record.json`이다.
 **공유 저장 경로당 API 인스턴스 1개·worker 1개로만 운영한다.** 통화별 잠금은 API 프로세스 안에서만 공유한다. 직접 Uvicorn을 실행할 때도 `--workers 1`을 사용한다.

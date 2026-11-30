@@ -133,7 +133,8 @@ export const finishTraining = (access: RecordingAccess, body: FinishBody) =>
     method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(10000),
   }, access)
 
-export const getTraining = (access: RecordingAccess) => request<RecordStatus>(trainingPath(access), {}, access)
+export const getTraining = (access: RecordingAccess) =>
+  request<RecordStatus>(trainingPath(access), { signal: AbortSignal.timeout(10000) }, access)
 
 // 훈련 후 자세히 보기 (개발자 모드): 이 통화의 시나리오 파일과 my-agent에 넘긴 job metadata.
 // 서버는 값이 채워진 지시문을 남기지 않아서, 준비 때 보낸 수집 정보(knownPda)를 다시 보내 같은 값을 만든다.
@@ -160,4 +161,4 @@ export const getTrainingScenario = (access: RecordingAccess, knownPda: Record<st
 
 // 기록 저장·평가 실패 후 재시도
 export const retryTraining = (access: RecordingAccess) =>
-  request<RecordStatus>(`${trainingPath(access)}/retry`, { method: 'POST' }, access)
+  request<RecordStatus>(`${trainingPath(access)}/retry`, { method: 'POST', signal: AbortSignal.timeout(10000) }, access)

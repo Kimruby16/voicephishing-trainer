@@ -215,7 +215,7 @@ class ScenarioStore:
         if task is not None:
             try:
                 await asyncio.wait_for(asyncio.shield(task), WAIT_SECONDS)
-            except TimeoutError:
+            except asyncio.TimeoutError:
                 timed_out = True
         scenario = await asyncio.to_thread(self.get, scenario_id)
         # 이 서버가 만들려던 파일(generation이 있음)만 기본 시나리오로 잇는다. 예전 형식의 깨진 파일은 모르는 ID로 본다.
