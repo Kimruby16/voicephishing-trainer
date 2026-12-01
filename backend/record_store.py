@@ -314,13 +314,14 @@ class RecordStore:
                            responseBehaviorScore=response_score).model_dump(mode="json")
         record["evaluation"] = state
         await asyncio.to_thread(write_json, path, record)
+        answered = None
         try:
             turns = prepare_turns(record)
             if not self.analyzer.configured:
                 raise EvaluationFailure("evaluation_not_configured", "서버의 평가 모델 설정을 확인해 주세요.")
-            async with asyncio.timeout(self.settings.evaluation_timeout_seconds):
-                output = await self.analyzer.analyze(turns)
-            events, result = validate_and_score(record, output)
+            # 분석기가 모델마다 시간 제한을 두고, 검증(validate_and_score)에 실패한 결과는 다음 모델로 넘어간다.
+            answered, (events, result) = await self.analyzer.analyze(
+                turns, lambda output: validate_and_score(record, output))
             record["redFlagEvents"] = events
             state.update(result)
         except asyncio.CancelledError:
@@ -343,7 +344,8 @@ class RecordStore:
                 503: ("evaluation_provider_unavailable", "평가 서비스가 일시적으로 응답하지 못했습니다."),
             }.get(getattr(error, "status_code", None), ("evaluation_provider_error", "평가 요청에 실패했습니다. 다시 시도해 주세요."))
             state.update(status="error", scoreStatus="unavailable", code=code, error=message)
-        state.update(model=self.settings.evaluation_model, startedAt=iso_time(started),
+        # 성공하면 실제로 답한 모델, 실패하면 설정한 모델 목록을 남긴다.
+        state.update(model=answered or self.settings.evaluation_model, startedAt=iso_time(started),
                      completedAt=iso_time(unix_ms()), latencyMs=round((time.monotonic() - clock) * 1000))
         record["evaluation"] = state
         validated = TrainingRecord.model_validate(record).model_dump(mode="json")
@@ -392,6 +394,7 @@ class RecordStore:
         if behavior is None or behavior["status"] == "complete":
             return  # Never backfill historical completed records or repeat successes on polling.
         started, clock = unix_ms(), time.monotonic()
+        # 성공하면 실제로 답한 모델로 바꾼다.
         model = self.settings.behavior_evaluation_model or self.settings.evaluation_model
         state = self.behavior_pending_state(behavior, "processing")
         state.update(model=model, startedAt=iso_time(started))
@@ -405,9 +408,9 @@ class RecordStore:
                 turns, candidates = prepare_behavior_input(record)
                 if not self.behavior_analyzer.configured:
                     raise EvaluationFailure("behavior_not_configured", "서버의 대응행동 평가 설정을 확인해 주세요.")
-                async with asyncio.timeout(self.settings.behavior_evaluation_timeout_seconds):
-                    output = await self.behavior_analyzer.analyze(turns, candidates)
-                state = evaluate_behavior_components(record, output, previous=state)
+                pending = state
+                model, state = await self.behavior_analyzer.analyze(
+                    turns, candidates, lambda output: evaluate_behavior_components(record, output, previous=pending))
         except asyncio.CancelledError:
             evaluation["responseBehavior"] = self.behavior_pending_state(state)
             await asyncio.to_thread(write_json, path, record)
