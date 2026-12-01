@@ -47,5 +47,14 @@ AI와의 실시간 모의 통화를 통해 보이스피싱 위험 신호를
 - 번호는 기관 사칭이면 `02-XXXX-XXXX`, 은행·카드사면 `1588-XXXX` 같은 대표번호 모양입니다.
 - `SCENARIO_GENERATION_ENABLED=true`이고 목록에 키가 설정된 모델이 하나 이상 있으면 생성합니다. 생성이 꺼져 있으면 기본 시나리오(`backend/scenarios/default.json`, `scenario-prosecutor-01`)를 줍니다. 앱이 서버에 닿지 못하면 같은 기본값(`frontend/src/mocks/scenario.ts`)을 씁니다.
 
+### 훈련 결과 평가 모델
+- 통화가 끝나면 서버가 전사를 평가 모델에 보내 RF 탐지·대응행동 점수를 매깁니다 (`backend/evaluation.py`, 예전 기록의 대응행동 평가는 `backend/response_behavior.py`).
+- `backend/.env`의 `RF_EVALUATION_MODEL`에 모델을 쉼표로 나열하면 차례로 한 번씩 시도합니다. 모델이 503(같은 모델로 한 번 더 물은 뒤)·시간 초과·덜 끝난 응답을 내거나, 결과의 형식·근거가 전사와 맞지 않아 검증에 실패하면 다음 모델로 넘어갑니다. 검증 기준은 모델과 상관없이 같습니다.
+- 비우면 `backend/settings.py`의 기본 순서(`DEFAULT_EVALUATION_MODELS`, `gemini-3.5-flash-lite`부터)를 씁니다. 모델 하나만 적으면 예전처럼 그 모델만 씁니다. 키가 없는 공급자의 모델은 건너뜁니다.
+- `RF_EVALUATION_TIMEOUT_SECONDS`는 모델 하나당 제한 시간입니다. 최악이면 모델 수 × 제한 시간을 기다리니, 너무 길면 목록을 줄입니다.
+- `BEHAVIOR_EVALUATION_MODEL`(`BEHAVIOR_EVALUATION_TIMEOUT_SECONDS`)도 같은 방식이고, 비우면 `RF_EVALUATION_MODEL` 목록을 씁니다.
+- 평가 결과(`record.json`의 `evaluation.model`, `responseBehavior.model`)에는 실제로 답한 모델이 남습니다. 모든 모델이 실패하면 마지막 모델의 오류 코드가 남고, 그때 `model`은 설정한 목록입니다.
+- 모델 하나의 품질을 재려면(`check_rf_quality.py`, `benchmark_rf.py`) `RF_EVALUATION_MODEL`에 그 모델 하나만 적습니다.
+
 ### 연동 시 교체할 임시 코드
 - `frontend/src/mocks/scenario.ts`: 기본 시나리오 ID·번호와 예방수칙 카드 (다음 전화 시나리오를 받지 못했을 때의 기본값으로 씀)

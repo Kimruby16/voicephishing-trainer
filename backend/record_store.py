@@ -12,8 +12,6 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from async_timeout import timeout
-
 from models import Evaluation, FinishRequest, ResponseBehaviorEvaluation, TrainingRecord
 from evaluation import EvaluationFailure, GeminiAnalyzer, prepare_turns, response_score_without_analysis, validate_and_score
 from response_behavior import (GeminiBehaviorAnalyzer, combine_behavior, component_error,
@@ -322,14 +320,14 @@ class RecordStore:
                            responseBehaviorScore=response_score_without_analysis(record)).model_dump(mode="json")
         record["evaluation"] = state
         await asyncio.to_thread(write_json, path, record)
-        provider_status = None
+        provider_status = answered = None
         try:
             turns = prepare_turns(record)
             if not self.analyzer.configured:
                 raise EvaluationFailure("evaluation_not_configured", "서버의 평가 모델과 API 키 설정을 확인한 뒤 다시 평가해 주세요.")
-            async with timeout(self.settings.evaluation_timeout_seconds):
-                output = await self.analyzer.analyze(turns)
-            events, result = validate_and_score(record, output)
+            # 분석기가 모델마다 시간 제한을 두고, 검증(validate_and_score)에 실패한 결과는 다음 모델로 넘어간다.
+            answered, (events, result) = await self.analyzer.analyze(
+                turns, lambda output: validate_and_score(record, output))
             record["redFlagEvents"] = events
             state.update(result)
         except asyncio.CancelledError:
@@ -361,7 +359,8 @@ class RecordStore:
             state.update(status="error", scoreStatus="unavailable", code=code, error=message)
         if state["code"]:
             logger.warning("통화 평가 %s: %s (API 상태 %s)", training_id, state["code"], provider_status)
-        state.update(model=self.settings.evaluation_model, startedAt=iso_time(started),
+        # 성공하면 실제로 답한 모델, 실패하면 설정한 모델 목록을 남긴다.
+        state.update(model=answered or self.settings.evaluation_model, startedAt=iso_time(started),
                      completedAt=iso_time(unix_ms()), latencyMs=round((time.monotonic() - clock) * 1000))
         record["evaluation"] = state
         validated = TrainingRecord.model_validate(record).model_dump(mode="json")
@@ -410,6 +409,7 @@ class RecordStore:
         if behavior is None or behavior["status"] == "complete":
             return  # Never backfill historical completed records or repeat successes on polling.
         started, clock = unix_ms(), time.monotonic()
+        # 성공하면 실제로 답한 모델로 바꾼다.
         model = self.settings.behavior_evaluation_model or self.settings.evaluation_model
         state = self.behavior_pending_state(behavior, "processing")
         state.update(model=model, startedAt=iso_time(started))
@@ -423,9 +423,9 @@ class RecordStore:
                 turns, candidates = prepare_behavior_input(record)
                 if not self.behavior_analyzer.configured:
                     raise EvaluationFailure("behavior_not_configured", "서버의 대응행동 평가 설정을 확인해 주세요.")
-                async with timeout(self.settings.behavior_evaluation_timeout_seconds):
-                    output = await self.behavior_analyzer.analyze(turns, candidates)
-                state = evaluate_behavior_components(record, output, previous=state)
+                pending = state
+                model, state = await self.behavior_analyzer.analyze(
+                    turns, candidates, lambda output: evaluate_behavior_components(record, output, previous=pending))
         except asyncio.CancelledError:
             evaluation["responseBehavior"] = self.behavior_pending_state(state)
             await asyncio.to_thread(write_json, path, record)

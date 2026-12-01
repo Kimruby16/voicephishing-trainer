@@ -757,7 +757,8 @@ def test_client_capture_manual_hangup_after_one_greeting(service, monkeypatch, p
         assert client.post(url + "/token", headers=headers).status_code == 200
     else:
         _, headers, url = connect(client)
-    analyze = AsyncMock(return_value={"redFlagEvents": [], "recognitionExpressions": [], "riskRequests": []})
+    analyze = AsyncMock(side_effect=lambda turns, check: ("gemini/fake-model", check(
+        {"redFlagEvents": [], "recognitionExpressions": [], "riskRequests": []})))
     monkeypatch.setattr(client.app.state.store, "analyzer", SimpleNamespace(configured=True, analyze=analyze))
     origin = time.time_ns() // 1_000_000 - 2500
     turn = {"speaker": "C1", "text": "안녕하세요.", "startMs": 0, "endMs": 400}
@@ -777,7 +778,9 @@ def test_client_capture_manual_hangup_after_one_greeting(service, monkeypatch, p
     assert record["evaluation"]["responseBehaviorCounts"] == {"successful": 0, "total": 0}
     assert record["evaluation"]["totalScore"] is None
     assert record["buttonPressEvents"] == []
-    analyze.assert_awaited_once_with([{"seq": 1, **turn}])
+    analyze.assert_awaited_once()
+    assert analyze.await_args.args[0] == [{"seq": 1, **turn}]
+    assert record["evaluation"]["model"] == "gemini/fake-model"
 
 
 # 발신자 말이 없는 전사는 평가할 수 없으므로 기록이 partial이 된다.
