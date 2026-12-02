@@ -8,8 +8,8 @@ from pydantic import ValidationError
 
 from models import AnalysisProposal, Evaluation
 from scoring import ScoreCalculationError, ratio_score, sum_scores
-from text_models import (completion_finished, completion_model, completion_token_limit, litellm, model_api_key,
-                         model_configured)
+from text_models import (completion_finished, completion_models, completion_token_limit, first_answer, litellm,
+                         model_api_key, model_configured)
 
 
 class EvaluationFailure(Exception):
@@ -78,24 +78,33 @@ def evaluation_thinking(model, legacy_budget):
 
 
 class GeminiAnalyzer:
+    """RF 평가 모델을 설정 순서대로 하나씩 시도한다 (text_models.first_answer).
+    모델마다 RF_EVALUATION_TIMEOUT_SECONDS 안에서 503이면 한 번 더 묻고, 그래도 실패하거나
+    응답이 덜 끝났거나 check(검증·채점)를 통과하지 못하면 다음 모델로 넘어간다."""
+
     def __init__(self, settings):
         self.settings = settings
 
     @property
-    def configured(self):
-        return model_configured(self.settings.evaluation_model, self.settings)
+    def models(self):
+        return completion_models(self.settings.evaluation_models)
 
-    async def analyze(self, turns):
+    @property
+    def configured(self):
+        return any(model_configured(model, self.settings) for model in self.models)
+
+    async def analyze(self, turns, check):
+        """check(모델 출력)이 통과한 첫 결과를 (답한 모델, check 결과)로 돌려준다. 모두 실패하면 마지막 오류."""
         settings = self.settings
-        model = completion_model(settings.evaluation_model)
         system = SYSTEM_INSTRUCTION + "\n" + Path(__file__).with_name("rf_rules.md").read_text(encoding="utf-8")
         messages = [{"role": "system", "content": system},
                     {"role": "user", "content": json.dumps({"turns": turns}, ensure_ascii=False)}]
         response_format = {"type": "json_schema", "json_schema": {
             "name": "AnalysisProposal", "schema": gemini_response_schema(AnalysisProposal)}}
-        # Retry an explicit service-unavailable response once within the original deadline.
-        async with asyncio.timeout(settings.evaluation_timeout_seconds):
-            for attempt in range(2):
+
+        async def attempt(model):
+            # Retry an explicit service-unavailable response once within this model's deadline.
+            for retry in range(2):
                 try:
                     response = await litellm.acompletion(
                         model=model, api_key=model_api_key(model, settings), messages=messages,
@@ -105,18 +114,28 @@ class GeminiAnalyzer:
                         **evaluation_thinking(model, settings.evaluation_thinking_budget),
                     )
                 except Exception as error:
-                    if getattr(error, "status_code", None) != 503 or attempt == 1:
+                    if getattr(error, "status_code", None) != 503 or retry == 1:
                         raise
                     await asyncio.sleep(1.5)
                 else:
                     break
-        choices = response.choices
-        if not completion_finished(model, choices):
-            raise EvaluationFailure("evaluation_invalid_output", "분석 결과가 완전하지 않습니다. 다시 시도해 주세요.")
-        text = choices[0].message.content
-        if not text or not text.strip() or len(text) > 2_000_000:
-            raise EvaluationFailure("evaluation_invalid_output", "분석 결과 형식을 확인하지 못했습니다.")
-        return text
+            choices = response.choices
+            if not completion_finished(model, choices):
+                raise EvaluationFailure("evaluation_invalid_output", "분석 결과가 완전하지 않습니다. 다시 시도해 주세요.")
+            text = choices[0].message.content
+            if not text or not text.strip() or len(text) > 2_000_000:
+                raise EvaluationFailure("evaluation_invalid_output", "분석 결과 형식을 확인하지 못했습니다.")
+            return model, check(text)
+
+        return await first_answer(
+            [model for model in self.models if model_configured(model, settings)], attempt,
+            timeout_seconds=settings.evaluation_timeout_seconds, purpose="RF 평가", final=input_problem)
+
+
+def input_problem(error):
+    """전사·통화 시각처럼 모델과 상관없는 입력 문제는 다른 모델로 다시 물어도 같다."""
+    return isinstance(error, EvaluationFailure) and error.code in (
+        "evaluation_input_incomplete", "behavior_input_incomplete", "behavior_rf_not_ready")
 
 
 def is_timed_utterance(turn):

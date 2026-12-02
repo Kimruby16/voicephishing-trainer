@@ -1,16 +1,16 @@
 """Legacy 20+40 evaluation for records with a separate behavior job."""
-import asyncio
 import json
 from pathlib import Path
 
 from pydantic import ValidationError
 
-from evaluation import EvaluationFailure, caller_window_ends, evaluation_thinking, gemini_response_schema, prepare_turns
+from evaluation import (EvaluationFailure, caller_window_ends, evaluation_thinking, gemini_response_schema, input_problem,
+                        prepare_turns)
 from models import (BehaviorAnalysisProposal, ExplicitSuspicionProposal, ExplicitSuspicionResult,
                     RefusalAnalysisProposal, RefusalResult, ResponseBehaviorEvaluation)
 from scoring import ScoreCalculationError, checked_score, ratio_score, sum_scores, suspicion_score
-from text_models import (completion_finished, completion_model, completion_token_limit, litellm, model_api_key,
-                         model_configured)
+from text_models import (completion_finished, completion_models, completion_token_limit, first_answer, litellm,
+                         model_api_key, model_configured)
 
 
 RULES = json.loads(Path(__file__).with_name("response_rules.json").read_text(encoding="utf-8"))
@@ -335,23 +335,27 @@ seq는 원본의 정수다. quote는 지정 seq에 실제 존재하는 연속 �
 
 
 class GeminiBehaviorAnalyzer:
+    """대응행동 평가 모델을 설정 순서대로 하나씩 시도한다. 비어 있으면 RF 평가 모델 목록을 쓴다."""
+
     def __init__(self, settings):
         self.settings = settings
 
     @property
-    def model(self):
-        return self.settings.behavior_evaluation_model or self.settings.evaluation_model
+    def models(self):
+        return completion_models(self.settings.behavior_evaluation_models)
 
     @property
     def configured(self):
-        return self.settings.behavior_evaluation_enabled and model_configured(self.model, self.settings)
+        return self.settings.behavior_evaluation_enabled and any(
+            model_configured(model, self.settings) for model in self.models)
 
-    async def analyze(self, turns, candidates):
+    async def analyze(self, turns, candidates, check):
+        """check(모델 출력)이 통과한 첫 결과를 (답한 모델, check 결과)로 돌려준다. 모두 실패하면 마지막 오류."""
         settings = self.settings
-        model = completion_model(self.model)
         system = SYSTEM_INSTRUCTION + "\n" + json.dumps(RULES, ensure_ascii=False)
         contents = json.dumps({"turns": turns, "candidateRequests": candidates}, ensure_ascii=False)
-        async with asyncio.timeout(settings.behavior_evaluation_timeout_seconds):
+
+        async def attempt(model):
             response = await litellm.acompletion(
                 model=model, api_key=model_api_key(model, settings),
                 messages=[{"role": "system", "content": system}, {"role": "user", "content": contents}],
@@ -360,10 +364,14 @@ class GeminiBehaviorAnalyzer:
                 timeout=settings.behavior_evaluation_timeout_seconds, **completion_token_limit(model, 32768),
                 num_retries=0, drop_params=True, **evaluation_thinking(model, settings.evaluation_thinking_budget),
             )
-        choices = response.choices
-        if not completion_finished(model, choices):
-            raise behavior_failure("behavior_invalid_output", "대응행동 분석 응답이 완전하지 않습니다.")
-        output = choices[0].message.content
-        if not output or not output.strip() or len(output) > 2_000_000:
-            raise behavior_failure("behavior_invalid_output", "대응행동 분석 형식을 확인하지 못했습니다.")
-        return output
+            choices = response.choices
+            if not completion_finished(model, choices):
+                raise behavior_failure("behavior_invalid_output", "대응행동 분석 응답이 완전하지 않습니다.")
+            output = choices[0].message.content
+            if not output or not output.strip() or len(output) > 2_000_000:
+                raise behavior_failure("behavior_invalid_output", "대응행동 분석 형식을 확인하지 못했습니다.")
+            return model, check(output)
+
+        return await first_answer(
+            [model for model in self.models if model_configured(model, settings)], attempt,
+            timeout_seconds=settings.behavior_evaluation_timeout_seconds, purpose="대응행동 평가", final=input_problem)

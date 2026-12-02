@@ -21,12 +21,12 @@ class BehaviorAnalyzer:
         self.error = error
         self.calls = 0
 
-    async def analyze(self, turns, candidates):
+    async def analyze(self, turns, candidates, check):
         self.calls += 1
         await asyncio.sleep(0)
         if self.error:
             raise self.error
-        return json.dumps(self.output, ensure_ascii=False)
+        return "gemini/fake-model", check(json.dumps(self.output, ensure_ascii=False))
 
 
 def install(store):
@@ -188,7 +188,7 @@ def test_cancelled_job_remains_resumable_and_does_not_turn_into_zero(tmp_path):
         entered = asyncio.Event()
 
         class WaitingAnalyzer(BehaviorAnalyzer):
-            async def analyze(self, turns, candidates):
+            async def analyze(self, turns, candidates, check):
                 entered.set()
                 await asyncio.Event().wait()
 

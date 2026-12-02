@@ -9,12 +9,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 from fastapi.testclient import TestClient
 
-from evaluation import GeminiAnalyzer, SYSTEM_INSTRUCTION, evaluation_thinking
+from evaluation import EvaluationFailure, GeminiAnalyzer, SYSTEM_INSTRUCTION, evaluation_thinking, validate_and_score
 from record_store import read_json, write_json
 from server import create_app
-from settings import CALLER, SCENARIO, Settings
+from settings import CALLER, DEFAULT_EVALUATION_MODEL, DEFAULT_EVALUATION_MODELS, SCENARIO, Settings
 from test_evaluation import assert_unknown_counts, proposal, sample
-from text_models import model_configured
+from text_models import first_answer, model_configured
 
 
 @contextmanager
@@ -83,7 +83,8 @@ def test_actual_sdk_serializes_single_request_and_reads_structured_output(monkey
     monkeypatch.setenv("RF_EVALUATION_MODEL", f"models/{model}")
     with provider(monkeypatch) as requests:
         analyzer = GeminiAnalyzer(Settings.from_env())
-        output = asyncio.run(analyzer.analyze(sample()["turns"]))
+        answered, output = asyncio.run(analyzer.analyze(sample()["turns"], lambda text: text))
+        assert answered == f"gemini/{model}"
         assert json.loads(output) == proposal()
         assert len(requests) == 1
         request = requests[0]
@@ -122,10 +123,11 @@ def test_evaluation_thinking_uses_budget_for_older_models():
 def test_finish_http_pipeline_and_provider_failures_preserve_record(
         tmp_path, monkeypatch, status, delay, output, finish_reason, expected_code):
     with provider(monkeypatch, status=status, delay=delay, output=output, finish_reason=finish_reason) as requests:
+        # 모델 하나만 적으면 대체 시도 없이 예전처럼 그 모델만 쓴다.
         settings = Settings(data_dir=tmp_path, gemini_api_key="local-test-key",
             livekit_url="wss://test.livekit.cloud", livekit_api_key="test-key",
             livekit_api_secret="test-secret-with-at-least-thirty-two-characters",
-            evaluation_timeout_seconds=6 if delay else 5)
+            evaluation_model="gemini-3.5-flash-lite", evaluation_timeout_seconds=6 if delay else 5)
         with TestClient(create_app(settings)) as client:
             response = client.post("/api/livekit/token", json={"scenarioId": SCENARIO["scenarioId"]})
             assert response.status_code == 200
@@ -170,3 +172,116 @@ def test_finish_http_pipeline_and_provider_failures_preserve_record(
                 assert_unknown_counts(evaluation)
                 assert record["redFlagEvents"] == []
                 assert "private provider detail" not in json.dumps(result)
+
+
+def gemini_body(output):
+    return json.dumps({"candidates": [{"content": {"role": "model", "parts": [{"text": output}]}, "finishReason": "STOP"}],
+        "usageMetadata": {"promptTokenCount": 20, "candidatesTokenCount": 10, "totalTokenCount": 30}}).encode()
+
+
+def test_evaluation_models_read_comma_list_and_default_order(monkeypatch):
+    monkeypatch.setenv("RF_EVALUATION_MODEL", " gemini-3.8-flash, ,models/gemini-3.5-flash-lite ")
+    monkeypatch.setenv("BEHAVIOR_EVALUATION_MODEL", "")
+    settings = Settings.from_env()
+    assert GeminiAnalyzer(settings).models == ("gemini/gemini-3.8-flash", "gemini/gemini-3.5-flash-lite")
+    assert settings.behavior_evaluation_models == settings.evaluation_models
+    monkeypatch.setenv("RF_EVALUATION_MODEL", "")
+    assert Settings.from_env().evaluation_models == DEFAULT_EVALUATION_MODELS == Settings().evaluation_models
+    assert DEFAULT_EVALUATION_MODELS[0] == DEFAULT_EVALUATION_MODEL
+
+
+@pytest.mark.parametrize("status,raw,expected_paths", [
+    # 503은 같은 모델로 한 번 더 묻고, 그래도 503이면 다음 모델로 넘어간다.
+    ((503, 503, 200), (), ["gemini-3.5-flash-lite", "gemini-3.5-flash-lite", "gemini-3.8-flash"]),
+    ((429, 200), (), ["gemini-3.5-flash-lite", "gemini-3.8-flash"]),
+    # 형식은 맞지만 근거가 전사와 다른 결과는 버리고 다음 모델로 넘어간다.
+    (200, (gemini_body('{"redFlagEvents": [{"rfCode":"RF25","countAtSeq":1,"occurrenceSeqs":[1],"evidence":[{"seq":1,"quote":"fabricated"}]}],"recognitionExpressions":[]}'),),
+     ["gemini-3.5-flash-lite", "gemini-3.8-flash"]),
+])
+def test_analyzer_falls_back_to_next_model_and_reports_the_one_that_answered(monkeypatch, status, raw, expected_paths):
+    with provider(monkeypatch, status=status, raw=raw) as requests:
+        settings = Settings(gemini_api_key="local-test-key", evaluation_model="gemini-3.5-flash-lite,gemini-3.8-flash")
+        record = sample()
+        answered, (events, result) = asyncio.run(GeminiAnalyzer(settings).analyze(
+            record["turns"], lambda output: validate_and_score(record, output)))
+        assert answered == "gemini/gemini-3.8-flash"
+        assert result["score"] == 40 and len(events) == 2
+        assert [request["path"] for request in requests] == [
+            f"/v1beta/models/{model}:generateContent" for model in expected_paths]
+
+
+def test_analyzer_raises_last_error_when_every_model_fails(monkeypatch):
+    with provider(monkeypatch, status=(503, 503, 404)) as requests:
+        settings = Settings(gemini_api_key="local-test-key", evaluation_model="gemini-3.5-flash-lite,gemini-3.8-flash")
+        with pytest.raises(Exception) as failure:
+            asyncio.run(GeminiAnalyzer(settings).analyze(sample()["turns"], lambda output: output))
+        assert getattr(failure.value, "status_code", None) == 404
+        assert len(requests) == 3
+
+
+def test_analyzer_does_not_try_other_models_for_input_problems(monkeypatch):
+    def check(_output):
+        raise EvaluationFailure("evaluation_input_incomplete", "통화 종료 시각을 확인하지 못했습니다.")
+
+    with provider(monkeypatch) as requests:
+        settings = Settings(gemini_api_key="local-test-key", evaluation_model="gemini-3.5-flash-lite,gemini-3.8-flash")
+        with pytest.raises(EvaluationFailure) as failure:
+            asyncio.run(GeminiAnalyzer(settings).analyze(sample()["turns"], check))
+        assert failure.value.code == "evaluation_input_incomplete"
+        assert len(requests) == 1
+
+
+def test_analyzer_skips_models_without_provider_key(monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    with provider(monkeypatch) as requests:
+        settings = Settings(gemini_api_key="local-test-key", evaluation_model="openai/gpt-5,gemini-3.8-flash")
+        analyzer = GeminiAnalyzer(settings)
+        assert analyzer.configured
+        answered, _ = asyncio.run(analyzer.analyze(sample()["turns"], lambda output: output))
+        assert answered == "gemini/gemini-3.8-flash" and len(requests) == 1
+    assert not GeminiAnalyzer(Settings(evaluation_model="openai/gpt-5")).configured
+
+
+def test_finish_records_the_model_that_answered(tmp_path, monkeypatch):
+    with provider(monkeypatch, status=(503, 503, 200)) as requests:
+        settings = Settings(data_dir=tmp_path, gemini_api_key="local-test-key",
+            livekit_url="wss://test.livekit.cloud", livekit_api_key="test-key",
+            livekit_api_secret="test-secret-with-at-least-thirty-two-characters",
+            evaluation_model="gemini-3.5-flash-lite,gemini-3.8-flash", evaluation_timeout_seconds=5)
+        with TestClient(create_app(settings)) as client:
+            recording = client.post("/api/livekit/token", json={"scenarioId": SCENARIO["scenarioId"]}).json()["recording"]
+            headers = {"Authorization": "Bearer " + recording["recordToken"]}
+            url = "/api/training/" + recording["trainingId"]
+            origin = time.time_ns() // 1_000_000 - 30000
+            write_json(tmp_path / recording["trainingId"] / "capture.json", {"startedAtUnixMs": origin,
+                "callers": [{**CALLER, "joinedAtMs": 0}], "issues": [], "turns": sample()["turns"]})
+            payload = {"endedAtUnixMs": origin + 30000, "endReason": "completed",
+                "clockUncertaintyMs": 0, "buttonPressEvents": []}
+            assert client.post(url + "/finish", headers=headers, json=payload).status_code == 202
+            deadline = time.monotonic() + 15
+            while True:
+                record = client.get(url, headers=headers).json().get("record")
+                if record and record["evaluation"]["status"] not in ("not_started", "processing"):
+                    break
+                assert time.monotonic() < deadline
+                time.sleep(0.01)
+            assert record["evaluation"]["status"] == "complete"
+            assert record["evaluation"]["model"] == "gemini/gemini-3.8-flash"
+            assert len(requests) == 3
+
+
+def test_first_answer_moves_past_a_hanging_model_but_not_cancellation():
+    async def attempt(model):
+        if model == "slow":
+            await asyncio.sleep(5)
+        return model
+
+    assert asyncio.run(first_answer(["slow", "fast"], attempt, timeout_seconds=0.05, purpose="테스트")) == "fast"
+
+    async def cancelled():
+        task = asyncio.create_task(first_answer(["slow", "fast"], attempt, timeout_seconds=5, purpose="테스트"))
+        await asyncio.sleep(0.01)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    asyncio.run(cancelled())

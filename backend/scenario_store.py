@@ -15,7 +15,7 @@ import time
 
 from record_store import read_json, unix_ms, write_json
 from settings import BACKEND, DEFAULT_SCENARIO
-from text_models import completion_finished, completion_model, litellm, model_api_key, model_configured
+from text_models import completion_finished, completion_models, first_answer, litellm, model_api_key, model_configured
 
 logger = logging.getLogger("voicephishing.scenario")
 # 피싱 사례 위키에서 전화로 기관·금융을 사칭한 사례만 뽑은 것. 다시 뽑기: python build_cases.py <wiki 폴더>
@@ -197,34 +197,33 @@ async def generate_instruction(settings, prompt, placeholders=()):
                 {"role": "user", "content": prompt}]
     response_format = {"type": "json_schema", "json_schema": {
         "name": "ScenarioInstructions", "schema": json.loads(GENERATOR_SCHEMA_PATH.read_text(encoding="utf-8"))}}
-    models = dict.fromkeys(completion_model(model) for model in (settings.scenario_models or GENERATOR_MODELS))
-    last_error = None
-    for model in models:
-        try:
-            response = await litellm.acompletion(
-                model=model, api_key=model_api_key(model, settings), messages=messages,
-                response_format=response_format, reasoning_effort="high",
-                timeout=GENERATOR_TIMEOUT_SECONDS, num_retries=0, drop_params=True,
-            )
-            choices = response.choices
-            if not completion_finished(model, choices):
-                raise ValueError("모델 응답이 완전하지 않습니다")
-            output = choices[0].message.content
-            if not output or not output.strip():
-                raise ValueError("모델 응답이 비었습니다")
-            config = json.loads(output)
-            agent = config["prompts"]["default_agent"]
-            if not agent["agent_instructions"] or not agent["greeting_instructions"] or not usable(config):
-                raise ValueError("Empty instruction")
-            unknown = set(TOKEN.findall(json.dumps(config["prompts"], ensure_ascii=False))) - RUNTIME_TOKENS - set(placeholders)
-            if unknown:
-                raise ValueError(f"채울 수 없는 자리표시자 {sorted(unknown)}")
-            return {"prompts": config["prompts"], "structured_output": config["structured_output"], "model": model}
-        # HTTP 오류, 시간 초과, 덜 끝난·깨진·빈 응답은 다음 모델로 넘어간다. 취소(CancelledError)는 잡히지 않는다.
-        except Exception as error:
-            last_error = error
-            logger.warning("시나리오 생성 모델 %s 실패 (%s: %s), 다음 모델을 시도합니다.", model, type(error).__name__, error)
-    raise OSError("모든 모델이 시나리오 생성에 실패했습니다.") from last_error
+
+    async def attempt(model):
+        response = await litellm.acompletion(
+            model=model, api_key=model_api_key(model, settings), messages=messages,
+            response_format=response_format, reasoning_effort="high",
+            timeout=GENERATOR_TIMEOUT_SECONDS, num_retries=0, drop_params=True,
+        )
+        choices = response.choices
+        if not completion_finished(model, choices):
+            raise ValueError("모델 응답이 완전하지 않습니다")
+        output = choices[0].message.content
+        if not output or not output.strip():
+            raise ValueError("모델 응답이 비었습니다")
+        config = json.loads(output)
+        agent = config["prompts"]["default_agent"]
+        if not agent["agent_instructions"] or not agent["greeting_instructions"] or not usable(config):
+            raise ValueError("Empty instruction")
+        unknown = set(TOKEN.findall(json.dumps(config["prompts"], ensure_ascii=False))) - RUNTIME_TOKENS - set(placeholders)
+        if unknown:
+            raise ValueError(f"채울 수 없는 자리표시자 {sorted(unknown)}")
+        return {"prompts": config["prompts"], "structured_output": config["structured_output"], "model": model}
+
+    try:
+        return await first_answer(completion_models(settings.scenario_models or GENERATOR_MODELS), attempt,
+                                  timeout_seconds=GENERATOR_TIMEOUT_SECONDS, purpose="시나리오 생성")
+    except Exception as error:
+        raise OSError("모든 모델이 시나리오 생성에 실패했습니다.") from error
 
 
 # my-agent의 UserDataTask가 fields로 도구 스키마를 만든다. Vercel 생성기 시절 파일(structured_output null)이나

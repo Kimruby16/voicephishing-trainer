@@ -437,12 +437,12 @@ class Analyzer:
         self.error = error
         self.calls = 0
 
-    async def analyze(self, turns):
+    async def analyze(self, turns, check):
         self.calls += 1
         await asyncio.sleep(0.01)
         if self.error:
             raise self.error
-        return json.dumps(self.output, ensure_ascii=False)
+        return "gemini/fake-model", check(json.dumps(self.output, ensure_ascii=False))
 
 
 def test_durable_evaluation_preserves_transcript_is_idempotent_and_retry_replaces(tmp_path):
@@ -491,10 +491,10 @@ def test_pending_and_processing_counts_stay_unknown_until_analysis_completes(tmp
         entered, release = asyncio.Event(), asyncio.Event()
 
         class WaitingAnalyzer(Analyzer):
-            async def analyze(self, turns):
+            async def analyze(self, turns, check):
                 entered.set()
                 await release.wait()
-                return await super().analyze(turns)
+                return await super().analyze(turns, check)
 
         store = RecordStore(Settings(data_dir=tmp_path), analyzer=WaitingAnalyzer())
         record = sample()
