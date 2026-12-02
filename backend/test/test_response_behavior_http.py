@@ -73,7 +73,8 @@ def test_behavior_actual_sdk_schema_and_single_request(monkeypatch):
     with behavior_provider(monkeypatch) as requests:
         turns, candidates = prepare_behavior_input(behavior_record())
         analyzer = GeminiBehaviorAnalyzer(Settings(gemini_api_key="local-test-only"))
-        output = asyncio.run(analyzer.analyze(turns, candidates))
+        answered, output = asyncio.run(analyzer.analyze(turns, candidates, lambda text: text))
+        assert answered == "gemini/gemini-3.5-flash-lite"
         assert json.loads(output) == successful_proposal()
         assert len(requests) == 1 and requests[0]["behavior"]
         config = requests[0]["body"]["generationConfig"]
@@ -88,9 +89,9 @@ def test_behavior_actual_sdk_schema_and_single_request(monkeypatch):
 def test_behavior_rejects_malformed_finish_reason(monkeypatch):
     with behavior_provider(monkeypatch, finish_reason="MALFORMED_RESPONSE") as requests:
         turns, candidates = prepare_behavior_input(behavior_record())
-        analyzer = GeminiBehaviorAnalyzer(Settings(gemini_api_key="local-test-only"))
+        analyzer = GeminiBehaviorAnalyzer(Settings(gemini_api_key="local-test-only", evaluation_model="gemini-3.5-flash-lite"))
         with pytest.raises(EvaluationFailure) as failure:
-            asyncio.run(analyzer.analyze(turns, candidates))
+            asyncio.run(analyzer.analyze(turns, candidates, lambda text: text))
         assert failure.value.code == "behavior_invalid_output"
         assert len(requests) == 1
 
@@ -135,3 +136,16 @@ def test_finish_persists_both_scores_with_one_provider_call(tmp_path, monkeypatc
             assert client.post(url + "/retry", headers=headers).status_code == 202
             time.sleep(0.03)
             assert len(requests) == 1
+
+
+def test_behavior_tries_each_listed_model_once(monkeypatch):
+    with behavior_provider(monkeypatch, behavior_status=503) as requests:
+        turns, candidates = prepare_behavior_input(behavior_record())
+        settings = Settings(gemini_api_key="local-test-only", behavior_evaluation_model="gemini-3.5-flash-lite, gemini-3.8-flash")
+        with pytest.raises(Exception) as failure:
+            asyncio.run(GeminiBehaviorAnalyzer(settings).analyze(turns, candidates, lambda text: text))
+        assert getattr(failure.value, "status_code", None) == 503
+        assert [request["body"] is not None for request in requests] == [True, True]
+    with behavior_provider(monkeypatch) as requests:
+        answered, _ = asyncio.run(GeminiBehaviorAnalyzer(settings).analyze(turns, candidates, lambda text: text))
+        assert answered == "gemini/gemini-3.5-flash-lite" and len(requests) == 1

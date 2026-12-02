@@ -26,8 +26,9 @@ async def check(samples, settings, *, stop_on_quota=False):
                   "call": {"startedAt": iso_time(0), "endReason": "completed",
                            "endedAt": iso_time(max(turn["endMs"] for turn in sample["turns"]))}}
         try:
-            output = await analyzer.analyze(sample["turns"])
-            events, evaluation = validate_and_score(record, output)
+            # 모델 목록을 적었으면 실제로 답한 모델을 사례마다 남긴다. 한 모델만 비교하려면 RF_EVALUATION_MODEL에 하나만 적는다.
+            result["model"], (events, evaluation) = await analyzer.analyze(
+                sample["turns"], lambda output: validate_and_score(record, output))
             actual = {(event["rfCode"], event["countAtSeq"]) for event in events}
             expected = {(event["rfCode"], event["countAtSeq"]) for event in sample["expectedRedFlags"]}
             recognition = {(event["traineeSeq"], event["kind"]) for event in evaluation["recognitionEvents"]}
