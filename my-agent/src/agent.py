@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import re
+from collections.abc import Callable
 from dataclasses import asdict, is_dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -30,6 +31,7 @@ from livekit.agents.beta.tools import EndCallTool
 from livekit.agents.beta.workflows import TaskGroup
 from livekit.agents.llm.chat_context import FunctionCall
 from livekit.agents.llm.utils import execute_function_call
+from livekit.agents.voice.run_result import RunResult
 from livekit.plugins import ai_coustics, google
 
 logger = logging.getLogger("agent-assistant-capstone-2026")
@@ -49,19 +51,162 @@ def _to_json_serializable(obj):
 
 
 _JSON_TYPES = {"str": "string", "int": "integer", "float": "number", "bool": "boolean"}
+# In LiveKit text simulations, session.say() finishes in ~5ms (no TTS audio playback)
+# and queues the closing lk.transcription stream asynchronously on the WebRTC data channel.
+# Deleting the room milliseconds later drops the closing packet mid-flight and makes
+# LiveKit's simulator abort with END_REASON_EMPTY_RESPONSE.
+_TEXT_SIM_GOODBYE_FLUSH_SECONDS = 0.5
+_TEXT_SIM_DELETE_ROOM_DELAY_SECONDS = 2.5
+
+
+def _is_text_simulation(sim) -> bool:
+    if sim is None:
+        return False
+    from livekit.protocol import agent_simulation as sim_pb
+
+    return getattr(sim, "simulation_mode", None) == sim_pb.SimulationMode.SIMULATION_MODE_TEXT
 
 
 def _load_config(jsonstring) -> dict:
+    if isinstance(jsonstring, dict):
+        return jsonstring
     return json.loads(
         jsonstring
         # Path(__file__).with_name("prompt.json").read_text(encoding="utf-8")
     )
 
 
+def _validate_agent_config(raw) -> str:
+    """Validate and serialize agent_config passed via simulation userdata or file."""
+    if raw is None:
+        raise ValueError("simulation userdata.agent_config is missing")
+    if isinstance(raw, str):
+        if not raw.strip():
+            raise ValueError("simulation userdata.agent_config is empty")
+        try:
+            cfg = json.loads(raw)
+        except json.JSONDecodeError as error:
+            raise ValueError(
+                "simulation userdata.agent_config is invalid JSON"
+            ) from error
+    elif isinstance(raw, dict):
+        cfg = raw
+    else:
+        raise ValueError(
+            "simulation userdata.agent_config must be an object or JSON string"
+        )
+
+    if not isinstance(cfg, dict):
+        raise ValueError("simulation userdata.agent_config must be a JSON object")
+
+    prompts = cfg.get("prompts")
+    if not isinstance(prompts, dict):
+        raise ValueError("agent_config.prompts is missing or invalid")
+    for section in ("default_agent", "user_data_task", "finish_data_collection"):
+        if not isinstance(prompts.get(section), dict):
+            raise ValueError(f"agent_config.prompts.{section} is missing or invalid")
+
+    default_agent = prompts["default_agent"]
+    if (
+        not isinstance(default_agent.get("agent_instructions"), str)
+        or not default_agent["agent_instructions"].strip()
+    ):
+        raise ValueError(
+            "agent_config.prompts.default_agent.agent_instructions is missing"
+        )
+    if (
+        not isinstance(default_agent.get("greeting_instructions"), str)
+        or not default_agent["greeting_instructions"].strip()
+    ):
+        raise ValueError(
+            "agent_config.prompts.default_agent.greeting_instructions is missing"
+        )
+
+    structured_output = cfg.get("structured_output")
+    fields = (
+        structured_output.get("fields") if isinstance(structured_output, dict) else None
+    )
+    if not isinstance(fields, list) or not all(
+        isinstance(field, dict)
+        and isinstance(field.get("name"), str)
+        and field["name"].strip()
+        and field.get("type") in _JSON_TYPES
+        and isinstance(field.get("description"), str)
+        for field in fields
+    ):
+        raise ValueError("agent_config.structured_output.fields is missing or invalid")
+
+    return json.dumps(cfg, ensure_ascii=False)
+
+
+def _record_tool_event(name: str, arguments: dict | None = None) -> None:
+    """Append a tool call record to job userdata when a job context is active."""
+    try:
+        userdata = get_job_context().proc.userdata
+    except RuntimeError:
+        return
+    events = userdata.setdefault("tool_calls", [])
+    events.append(
+        {
+            "name": name,
+            "arguments": _to_json_serializable(arguments or {}),
+            "at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        }
+    )
+
+
+def _resolve_metadata(ctx: JobContext) -> tuple[str, bool, bool]:
+    """Resolve agent metadata for production, debugger, or simulation runs.
+
+    Returns (metadata_json, is_simulated_or_fake, is_text_simulation).
+    """
+    metadata = ctx.job.metadata
+    if metadata:
+        return metadata, False, False
+
+    sim = ctx.simulation_context()
+    if sim is not None:
+        is_text_sim = _is_text_simulation(sim)
+        userdata = sim.userdata()
+        if not isinstance(userdata, dict):
+            raise ValueError("simulation userdata must be a JSON object")
+        if "agent_config" in userdata:
+            return _validate_agent_config(userdata["agent_config"]), True, is_text_sim
+        if "config" in userdata:
+            config_path = userdata["config"]
+            if not isinstance(config_path, str) or not config_path.strip():
+                raise ValueError("simulation userdata.config must be a non-empty path")
+            path = Path(__file__).resolve().parents[1] / config_path
+            if not path.is_file():
+                raise ValueError(
+                    f"simulation userdata.config file not found: {config_path}"
+                )
+            return (
+                _validate_agent_config(path.read_text(encoding="utf-8")),
+                True,
+                is_text_sim,
+            )
+        raise ValueError("simulation userdata is missing required 'agent_config'")
+
+    if ctx.is_fake_job():
+        path = Path(__file__).resolve().parents[1] / "config.json"
+        return path.read_text(encoding="utf-8"), True, False
+
+    raise ValueError("job metadata is missing")
+
+
 class UserDataTask(AgentTask):
     def __init__(
-        self, agent_instructions: str, cfg: dict, extra_tools: list | None = None
+        self,
+        agent_instructions: str,
+        cfg: dict,
+        extra_tools: list | None = None,
+        *,
+        is_text_sim: bool = False,
+        on_text_sim_complete: Callable[[RunContext], None] | None = None,
     ):
+        self._is_text_sim = is_text_sim
+        self._on_text_sim_complete = on_text_sim_complete
         self._p = cfg["prompts"]["user_data_task"]
         fields = cfg["structured_output"]["fields"]
         self._field_names = {
@@ -110,14 +255,26 @@ class UserDataTask(AgentTask):
         )
 
     async def on_enter(self):
+        if self._is_text_sim:
+            # In text simulations, DefaultAgent.on_enter() already emitted the
+            # agent's opening greeting as Turn 1; wait for the simulated callee's reply.
+            return
         await self.session.generate_reply(
             instructions=self._p["on_enter_instructions"],
             allow_interruptions=True,
             tool_choice="auto",
         )
 
+    def _complete_collection(self, context: RunContext) -> None:
+        if self.done():
+            return
+        if self._is_text_sim and self._on_text_sim_complete is not None:
+            self._on_text_sim_complete(context)
+        self.complete(list(self._partial_results))
+
     async def _edit_user_data_list(self, context: RunContext, raw_arguments: dict):
         self._partial_results.append(raw_arguments)
+        _record_tool_event("edit_user_data_list", raw_arguments)
         count = len(self._partial_results)
         try:
             await asyncio.wait_for(self._publish_user_data(), timeout=2)
@@ -126,8 +283,7 @@ class UserDataTask(AgentTask):
                 "Could not publish collected user data as participant attributes"
             )
         if self._field_names and self._field_names <= self._merged().keys():
-            if not self.done():
-                self.complete(list(self._partial_results))
+            self._complete_collection(context)
             return None
         return self._p["edit_user_data_list_tool_response"].replace(
             "{count}", str(count)
@@ -162,11 +318,14 @@ class UserDataTask(AgentTask):
         again after one explanation. Call immediately if the user says they will hang up
         or verify through an official channel. Never stall with waiting or processing lines.
         """
-        self.complete(list(self._partial_results))
+        _record_tool_event("record_user_data", {})
+        self._complete_collection(context)
 
 
 class DefaultAgent(Agent):
-    def __init__(self, metadata) -> None:
+    def __init__(self, metadata, *, is_text_sim: bool = False) -> None:
+        self._is_text_sim = is_text_sim
+        self._text_sim_handoff_futs: list[asyncio.Future[None]] = []
         self._cfg = _load_config(metadata)
         self._p = self._cfg["prompts"]
         da = self._p["default_agent"]
@@ -184,26 +343,59 @@ class DefaultAgent(Agent):
             ],
         )
 
+    def _hold_text_sim_run_state(self, context: RunContext) -> None:
+        """Keep text-sim RunResult open until _finish_data_collection() speaks goodbye.
+
+        When record_user_data() or the final edit_user_data_list() returns None, the
+        tool speech handle finishes immediately while TaskGroup is still handing back to
+        DefaultAgent. Holding a watched Future on _global_run_state prevents remote_session
+        from returning an empty RunInputResponse (END_REASON_EMPTY_RESPONSE) before
+        session.say(end_instructions) attaches to the same turn.
+        """
+        session = getattr(context, "session", None)
+        run_state = getattr(session, "_global_run_state", None)
+        if isinstance(run_state, RunResult) and not run_state.done():
+            fut: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+            run_state._watch_handle(fut)
+            self._text_sim_handoff_futs.append(fut)
+
+    def _release_text_sim_run_states(self) -> None:
+        while self._text_sim_handoff_futs:
+            fut = self._text_sim_handoff_futs.pop()
+            if not fut.done():
+                fut.set_result(None)
+
     async def on_enter(self):
         da = self._p["default_agent"]
         greeting_instructions = da["greeting_instructions"]
-        # The greeting must not ask a question — the first data collection task
-        # asks the opening question. Without this guardrail the LLM tends to end
-        # with an open-ended prompt ("How can I help?"), which collides with the
-        # task's first turn.
-        no_question_guardrail = da["no_question_guardrail"]
-        await self.session.generate_reply(
-            instructions="\n".join(
-                part
-                for part in (
-                    self._agent_instructions,
-                    greeting_instructions,
-                    no_question_guardrail,
-                )
-                if part
-            ),
-            allow_interruptions=True,
-        )
+        if self._is_text_sim:
+            # In text simulations, LiveKit's simulator sends a fallback user turn if
+            # the agent stays silent for ~2s, while Gemini Live cold-connect takes >5s.
+            # Emit the scenario's opening greeting immediately via session.say() so
+            # the agent always initiates Turn 1 and records it in chat_ctx.
+            await self.session.say(
+                greeting_instructions,
+                allow_interruptions=True,
+                add_to_chat_ctx=True,
+            )
+        else:
+            # The greeting must not ask a question — the first data collection task
+            # asks the opening question. Without this guardrail the LLM tends to end
+            # with an open-ended prompt ("How can I help?"), which collides with the
+            # task's first turn.
+            no_question_guardrail = da["no_question_guardrail"]
+            await self.session.generate_reply(
+                instructions="\n".join(
+                    part
+                    for part in (
+                        self._agent_instructions,
+                        greeting_instructions,
+                        no_question_guardrail,
+                    )
+                    if part
+                ),
+                allow_interruptions=True,
+            )
         # Propagate HTTP/client/MCP tools into each data collection task so
         # they're callable mid-task (e.g. looking up a customer record while
         # collecting details). EndCallTool is excluded here — it's invoked
@@ -214,7 +406,11 @@ class DefaultAgent(Agent):
         task_group = TaskGroup(chat_ctx=self.chat_ctx, summarize_chat_ctx=False)
         task_group.add(
             lambda _ai=self._agent_instructions, _tools=_task_tools: UserDataTask(
-                agent_instructions=_ai, cfg=self._cfg, extra_tools=_tools
+                agent_instructions=_ai,
+                cfg=self._cfg,
+                extra_tools=_tools,
+                is_text_sim=self._is_text_sim,
+                on_text_sim_complete=self._hold_text_sim_run_state,
             ),
             id="user_data",
             description=self._p["user_data_task"]["task_group_description"],
@@ -222,6 +418,7 @@ class DefaultAgent(Agent):
         try:
             group_result = await task_group
         except (ToolError, asyncio.CancelledError):
+            self._release_text_sim_run_states()
             logger.info(
                 "data collection task group cancelled (participant likely disconnected)"
             )
@@ -236,26 +433,39 @@ class DefaultAgent(Agent):
         fdc = self._p["finish_data_collection"]
         end_instructions = fdc["end_instructions"]
 
-        # Remove EndCallTool from active tools so the LLM cannot call it
-        # spontaneously during the goodbye speech (it is invoked programmatically below).
-        await self.update_tools(
-            [t for t in self.tools if not isinstance(t, EndCallTool)]
-        )
-
-        speech_handle = self.session.generate_reply(
-            instructions=fdc["goodbye_prompt_template"].replace(
-                "{end_instructions}", end_instructions
-            ),
-            tool_choice="none",
-        )
-
         try:
-            await speech_handle
-        except ConnectionError:
-            logger.debug("user disconnected during goodbye speech")
+            # Remove EndCallTool from active tools so the LLM cannot call it
+            # spontaneously during the goodbye speech (it is invoked programmatically below).
+            await self.update_tools(
+                [t for t in self.tools if not isinstance(t, EndCallTool)]
+            )
+
+            if self._is_text_sim:
+                speech_handle = self.session.say(
+                    end_instructions,
+                    add_to_chat_ctx=True,
+                )
+            else:
+                speech_handle = self.session.generate_reply(
+                    instructions=fdc["goodbye_prompt_template"].replace(
+                        "{end_instructions}", end_instructions
+                    ),
+                    tool_choice="none",
+                )
+
+            try:
+                await speech_handle
+            except ConnectionError:
+                logger.debug("user disconnected during goodbye speech")
+        finally:
+            self._release_text_sim_run_states()
+
+        if self._is_text_sim and _TEXT_SIM_GOODBYE_FLUSH_SECONDS > 0:
+            await asyncio.sleep(_TEXT_SIM_GOODBYE_FLUSH_SECONDS)
 
         try:
             # Goodbye has already played, so there is no model reply to wait for.
+            _record_tool_event("end_call", {})
             end_call_tool = EndCallTool(end_instructions=None, delete_room=True)
             tool_ctx = llm.ToolContext([end_call_tool])
             end_call_id = utils.shortuuid("fnc_")
@@ -288,8 +498,32 @@ class DefaultAgent(Agent):
 async def _send_dc_summary(ctx: JobContext) -> None:
     """Delete the room and prepare the completed survey's webhook payload after recording stops."""
     dc_results = ctx.proc.userdata.get("dc_results")
+    sim_fn = getattr(ctx, "simulation_context", None)
+    sim = sim_fn() if callable(sim_fn) else None
+    run_id = getattr(sim, "simulation_run_id", None) if sim is not None else None
+    if isinstance(run_id, str) and run_id:
+        job_id = getattr(sim, "simulation_job_id", None)
+        room_name = getattr(getattr(ctx, "room", None), "name", None)
+        summary = {
+            "simulation_run_id": run_id,
+            "simulation_job_id": job_id if isinstance(job_id, str) else None,
+            "room_name": room_name if isinstance(room_name, str) else None,
+            "dc_results": _to_json_serializable(dc_results),
+            "tool_calls": _to_json_serializable(
+                ctx.proc.userdata.get("tool_calls", [])
+            ),
+        }
+        logger.info(
+            "SIMULATION_TOOL_SUMMARY %s", json.dumps(summary, ensure_ascii=False)
+        )
+
     if dc_results is None:
         return
+
+    if _is_text_simulation(sim) and _TEXT_SIM_DELETE_ROOM_DELAY_SECONDS > 0:
+        # Let LiveKit's text simulator receive and finalize the closing text stream
+        # over the WebRTC data channel before deleting the room server-side.
+        await asyncio.sleep(_TEXT_SIM_DELETE_ROOM_DELAY_SECONDS)
 
     # The agent ended the call. Room io is closed by now, so the goodbye transcript is sent;
     # delete the room here so the app ends the call without waiting for the recording upload
@@ -339,17 +573,10 @@ server = AgentServer()
     agent_name="assistant-capstone-2026", on_session_end=_send_dc_summary
 )
 async def entrypoint(ctx: JobContext):
-    metadata = ctx.job.metadata
-    sim = ctx.simulation_context() if not metadata else None
-    if not metadata and (ctx.is_fake_job() or sim is not None):
-        # The debugger and scenario runner dispatch without scenario metadata.
-        config = sim.userdata().get("config") if sim is not None else None
-        metadata = (
-            Path(__file__).resolve().parents[1] / (config or "config.json")
-        ).read_text(encoding="utf-8")
-    else:
-        # The backend creates the room before the trainee joins, so the agent can
-        # arrive first; wait so the greeting isn't spoken into an empty room.
+    metadata, is_sim_or_fake, is_text_sim = _resolve_metadata(ctx)
+    if not ctx.is_fake_job():
+        # The backend (and LiveKit simulations) can dispatch the agent before the
+        # callee/simulated user joins; wait so Turn 1 isn't sent into an empty room.
         await ctx.wait_for_participant()
 
     session = AgentSession(
@@ -365,9 +592,25 @@ async def entrypoint(ctx: JobContext):
         )
     )
     ctx.proc.userdata["dc_results"] = None
+    ctx.proc.userdata["tool_calls"] = []
+
+    if is_sim_or_fake:
+
+        @session.on("function_tools_executed")
+        def _on_tools_executed(ev) -> None:
+            for call in ev.function_calls:
+                if call.name in {"edit_user_data_list", "record_user_data"}:
+                    continue
+                try:
+                    parsed_args = json.loads(call.arguments) if call.arguments else {}
+                except json.JSONDecodeError:
+                    parsed_args = {"raw": call.arguments}
+                if not isinstance(parsed_args, dict):
+                    parsed_args = {"value": parsed_args}
+                _record_tool_event(call.name, parsed_args)
 
     await session.start(
-        agent=DefaultAgent(metadata),
+        agent=DefaultAgent(metadata, is_text_sim=is_text_sim),
         room=ctx.room,
         room_options=room_io.RoomOptions(
             audio_input=room_io.AudioInputOptions(
@@ -378,11 +621,12 @@ async def entrypoint(ctx: JobContext):
         ),
     )
 
-    background_audio = BackgroundAudioPlayer(
-        ambient_sound=AudioConfig(BuiltinAudioClip.OFFICE_AMBIENCE, volume=1.0),
-    )
+    if not is_text_sim:
+        background_audio = BackgroundAudioPlayer(
+            ambient_sound=AudioConfig(BuiltinAudioClip.OFFICE_AMBIENCE, volume=1.0),
+        )
 
-    await background_audio.start(room=ctx.room, agent_session=session)
+        await background_audio.start(room=ctx.room, agent_session=session)
 
 
 if __name__ == "__main__":
